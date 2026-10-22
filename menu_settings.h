@@ -65,7 +65,11 @@ const char* const g_settings_descriptions[MOPT_COUNT] = {
     [MOPT_FPS_OVERLAY]               = "Show FPS (frame rate)",
     [MOPT_AUDIO_ENABLE]              = "Toggle game audio",
     [MOPT_FRAMESKIP]                 = "Skip frames for speed",
+#if RIGA8_BRANDING
+    [MOPT_DISPLAY_MODE]              = "DVI+A: with sound, DVI: no sound",
+#else
     [MOPT_DISPLAY_MODE]              = "HDMI or DVI",
+#endif
     [MOPT_EXTERNAL_AUDIO]            = "Play audio over audio line out jack",
     [MOPT_FONT_COLOR]                = "Menu text color (0-63)",
     [MOPT_FONT_BACK_COLOR]           = "Menu background color (0-63)",

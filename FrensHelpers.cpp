@@ -240,7 +240,7 @@ namespace Frens
         psRamEnabled = false;
         psramMemorySize = 0;
         // Initialize PSRAM if available
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         printf("GetInstance...\n");
         PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
         if (psram_.GetMemorySize() > 0)
@@ -274,6 +274,7 @@ namespace Frens
 #define STORAGE_CMD_DATA_BYTES 3
 #define STORAGE_CMD_TOTAL_BYTES (STORAGE_CMD_DUMMY_BYTES + STORAGE_CMD_DATA_BYTES)
 static uint32_t flashJedecId = 0;
+static int flashStatus2 = -1; // Status Register 2 (0x35), -1 = not read
 uint __not_in_flash_func(storage_get_flash_capacity)()
 {
     // This function needs to be called before any overclock settings are applied,
@@ -291,6 +292,15 @@ uint __not_in_flash_func(storage_get_flash_capacity)()
     // rxbuf[0] is clocked out while the command byte goes in; the ID follows.
     flashJedecId = (rxbuf[1] << 16) | (rxbuf[2] << 8) | rxbuf[3];
     capacity = 1 << rxbuf[3];
+    // Status Register 2 (Winbond 0x35). Bit 1 is Quad Enable (QE), which must be
+    // set when PSRAM shares the QSPI bus, see README "PSRAM with a non-Winbond
+    // flash chip". Logged at boot so bring-up can check it without extra tools.
+    uint8_t sr2tx[2] = {0x35, 0};
+    uint8_t sr2rx[2] = {0, 0};
+    irq = save_and_disable_interrupts();
+    flash_do_cmd(sr2tx, sr2rx, 2);
+    restore_interrupts(irq);
+    flashStatus2 = sr2rx[1];
     return capacity;
 }
 
@@ -301,6 +311,13 @@ uint32_t storage_get_flash_jedec_id()
 {
     storage_get_flash_capacity(); // no-op once cached; does the read on first call
     return flashJedecId;
+}
+
+// Flash Status Register 2 as read at boot (bit 1 = QE), -1 if never read.
+int storage_get_flash_status2()
+{
+    storage_get_flash_capacity();
+    return flashStatus2;
 }
 
 // JEDEC manufacturer IDs seen on Picos and Pico-compatible clones. Genuine
@@ -925,7 +942,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             return nullptr;
         }
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         if (isPsramEnabled())
         {
             PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
@@ -956,7 +973,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             return;
         }
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         if (isPsramEnabled())
         {
             PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
@@ -985,7 +1002,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             return nullptr;
         }
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         if (isPsramEnabled())
         {
             PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
@@ -1010,7 +1027,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 
     uint GetAvailableMemory()
     {
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         if (isPsramEnabled())
         {
             PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
@@ -1030,7 +1047,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         unsigned sram_free   = (unsigned)mi.fordblks;
         unsigned sram_arena  = (unsigned)mi.arena;
         unsigned sram_keep   = (unsigned)mi.keepcost; /* largest free contig */
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         if (isPsramEnabled())
         {
             PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
@@ -1054,7 +1071,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 
     void *flashromtoPsram(char *selectdRom, bool swapbytes, uint32_t &crc, int crcOffset)
     {
-#if PICO_RP2350 && PSRAM_CS_PIN
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         // Get filesize of rom
         FIL fil;
         FRESULT fr;

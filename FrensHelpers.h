@@ -30,7 +30,7 @@
 #include "external_audio.h"
 
 #ifndef PSRAM_CS_PIN
-#define PSRAM_CS_PIN 0 // 0 is no PSRAM
+#define PSRAM_CS_PIN -1 // -1 is no PSRAM. GPIO 0 is a valid QMI CS1 pin (RIGA-8 uses it)
 #endif
 #if !HSTX
 #define FILEXTFORSEARCH ".444"
@@ -240,6 +240,7 @@ namespace Frens
     const char* ms_to_d_hhmmss(uint64_t ms, char* buf, size_t bufSize);
     void setClocksAndStartStdio(uint32_t cpuFreqKHz, vreg_voltage voltage);
     uint32_t storage_get_flash_jedec_id();
+    int storage_get_flash_status2();
     const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId);
     uint32_t getFlashClockHz();
     // Use instead of flash_range_erase()/flash_range_program(): these keep the

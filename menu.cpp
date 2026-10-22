@@ -27,6 +27,14 @@
 #include "DefaultSS.h"
 #include <stdint.h>
 #include "wavplayer.h"
+
+// Label for the video mode that carries audio. RIGA-8 never shows the
+// connector trade name on screen; "DVI+A" is DVI timing plus audio packets.
+#if RIGA8_BRANDING
+#define VIDEO_LINK_LABEL "DVI+A"
+#else
+#define VIDEO_LINK_LABEL "HDMI"
+#endif
 const int8_t *g_settings_visibility;
 const uint8_t *g_available_screen_modes;
 
@@ -884,10 +892,10 @@ inline void showhdmilabel()
     }
     else
     {
-        putText(SCREEN_COLS - 5, 0, "HDMI", fgcolor, bgcolor);
+        putText(SCREEN_COLS - 5, 0, VIDEO_LINK_LABEL, fgcolor, bgcolor);
     }
 #else
-    putText(SCREEN_COLS - 5, 0, "HDMI", fgcolor, bgcolor);
+    putText(SCREEN_COLS - 5, 0, VIDEO_LINK_LABEL, fgcolor, bgcolor);
 #endif
 }
 
@@ -4448,7 +4456,7 @@ int showSettingsMenu(bool calledFromGame)
               case MenuSettingsIndex::MOPT_DISPLAY_MODE:
             {
                 label = "Display Mode";
-                value = working.flags.useDVIModeForHDMI ? "DVI" : "HDMI";
+                value = working.flags.useDVIModeForHDMI ? "DVI" : VIDEO_LINK_LABEL;
                 break;
             }
             case MenuSettingsIndex::MOPT_EXTERNAL_AUDIO:

@@ -7,8 +7,8 @@
 #include "vumeter.h"
 #if ENABLE_VU_METER
 #ifdef PICO_DEFAULT_WS2812_PIN
-#define LED_PIN 32    // Your data pin (GPIO32)
-#define LED_COUNT 5   // Number of LEDs in strip
+#define LED_PIN PICO_DEFAULT_WS2812_PIN // data pin from the board header (Fruit Jam: GPIO32)
+#define LED_COUNT VU_METER_LED_COUNT     // Number of LEDs in strip
 #define IS_RGBW false // Set true if you use RGBW pixels
 #define SAMPLES_PER_SCANLINE 4
 #define SCANLINES 240
@@ -25,13 +25,18 @@ static int sample_index = 0;
 static PIO pio;
 static uint sm;
 static uint offset;
-static uint32_t led_colors[5] = {
+#if LED_COUNT == 5
+static uint32_t led_colors[LED_COUNT] = {
     ((uint32_t)255 << 16) | ((uint32_t)0 << 8) | (uint32_t)0,   // LED 1: (0,255,0)
     ((uint32_t)191 << 16) | ((uint32_t)64 << 8) | (uint32_t)0,  // LED 2: (64,191,0)
     ((uint32_t)128 << 16) | ((uint32_t)128 << 8) | (uint32_t)0, // LED 3: (128,128,0)
     ((uint32_t)64 << 16) | ((uint32_t)191 << 8) | (uint32_t)0,  // LED 4: (191,64,0)
     ((uint32_t)0 << 16) | ((uint32_t)255 << 8) | (uint32_t)0    // LED 5: (255,0,0)
 };
+#else
+// Same green-to-red ramp, filled in by initializeNeoPixelStrip().
+static uint32_t led_colors[LED_COUNT];
+#endif
 // Send one pixel color to the PIO state machine
 static inline void sendPixelToStrip(uint32_t pixel_grb)
 {
@@ -103,6 +108,41 @@ void turnOffAllLeds()
         sendPixelToStrip(packColorGRB(0, 0, 0)); // off
     }
 }
+#if LED_BOOT_ANIMATION
+// Short boot sweep: a magenta head with a fading violet/cyan tail runs once
+// along the chain and back, then everything goes dark. About 0.7 s, blocking.
+// Brightness is kept to a quarter so a 6-LED chain stays well under 30 mA.
+static void playLedBootAnimation()
+{
+    static const uint8_t palette[3][3] = {
+        {64, 0, 40},  // head: magenta
+        {24, 0, 40},  // tail 1: violet
+        {0, 16, 32},  // tail 2: cyan
+    };
+    const int steps = 2 * LED_COUNT + 2;
+    for (int step = 0; step < steps; step++)
+    {
+        // Position of the head: 0..LED_COUNT-1, then back down.
+        int head = step < LED_COUNT + 1 ? step : steps - step - 1;
+        bool forward = step < LED_COUNT + 1;
+        for (int i = 0; i < LED_COUNT; i++)
+        {
+            int dist = forward ? head - i : i - head;
+            if (dist >= 0 && dist < 3)
+            {
+                sendPixelToStrip(packColorGRB(palette[dist][0], palette[dist][1], palette[dist][2]));
+            }
+            else
+            {
+                sendPixelToStrip(packColorGRB(0, 0, 0));
+            }
+        }
+        sleep_ms(50);
+    }
+    turnOffAllLeds();
+}
+#endif
+
 void initializeNeoPixelStrip()
 {
 
@@ -117,6 +157,16 @@ void initializeNeoPixelStrip()
         return;
     }
     ws2812_program_init(pio, sm, offset, LED_PIN, 800000, IS_RGBW);
+#if LED_COUNT != 5
+    for (int i = 0; i < LED_COUNT; i++)
+    {
+        uint8_t r = (uint8_t)((255 * i) / (LED_COUNT - 1));
+        led_colors[i] = packColorGRB(r, 255 - r, 0);
+    }
+#endif
+#if LED_BOOT_ANIMATION
+    playLedBootAnimation();
+#endif
 
 #if (VU_METER_TOGGLE_PIN >= 0)
     gpio_init(VU_METER_TOGGLE_PIN);

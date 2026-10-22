@@ -8,6 +8,10 @@
 #include "hardware/clocks.h"
 #include "hardware/sync.h"
 
+#ifndef PSRAM_MAX_FREQ_HZ
+#define PSRAM_MAX_FREQ_HZ 133000000
+#endif
+
 /// @brief Setup PSRAM
 /// @param psramCS Chip select pin for the PSRAM
 /// @return 0: no psram detected, > 0 psram size, -1 on failure
@@ -141,7 +145,8 @@ int32_t __no_inline_not_in_flash_func(SetupPsram)(int psramCS)
     // Using an rxdelay equal to the divisor isn't enough when running the APS6404 close to 133MHz.
     // So: don't allow running at divisor 1 above 100MHz (because delay of 2 would be too late),
     // and add an extra 1 to the rxdelay if the divided clock is > 100MHz (i.e. sys clock > 200MHz).
-    const int max_psram_freq = 133000000;
+    // PSRAM_MAX_FREQ_HZ comes from BoardConfigs.cmake (default 133 MHz).
+    const int max_psram_freq = PSRAM_MAX_FREQ_HZ;
     const int clock_hz = clock_get_hz(clk_sys);
     int divisor = (clock_hz + max_psram_freq - 1) / max_psram_freq;
     if (divisor == 1 && clock_hz > 100000000)

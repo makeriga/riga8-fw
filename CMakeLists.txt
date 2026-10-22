@@ -63,6 +63,11 @@ target_compile_definitions(pico_shared INTERFACE
  PWM_AUDIO_PIN_L=${PWM_AUDIO_PIN_L} # PWM audio jack, -1 = none (pwm_audio.h)
  PWM_AUDIO_PIN_R=${PWM_AUDIO_PIN_R}
  PWM_AUDIO_SMPS_PIN=${PWM_AUDIO_SMPS_PIN}
+ PSRAM_MAX_FREQ_HZ=${PSRAM_MAX_FREQ_HZ} # highest PSRAM clock (BoardConfigs.cmake)
+ VU_METER_LED_COUNT=${VU_METER_LED_COUNT} # NeoPixel chain length (vumeter.cpp)
+ VU_METER_TOGGLE_PIN=${VU_METER_TOGGLE_PIN} # -1 = no VU meter toggle button
+ LED_BOOT_ANIMATION=$<BOOL:${LED_BOOT_ANIMATION}>
+ RIGA8_BRANDING=$<BOOL:${RIGA8_BRANDING}>
 )
 pico_generate_pio_header(${projectname} ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 target_link_libraries(pico_shared 
