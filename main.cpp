@@ -42,6 +42,11 @@ static uint32_t start_tick_us = 0;
 static uint32_t fps = 0;
 static uint8_t framesbeforeAutoStateIsLoaded = 0;
 #define EMULATOR_CLOCKFREQ_KHZ 252000 //  Overclock frequency in kHz when using Emulator
+#if RIGA8_BRANDING
+#define MENU_TITLE "RIGA-8"
+#else
+#define MENU_TITLE "Pico-InfoNES+"
+#endif
 
 // Note: When using framebuffer, AUDIOBUFFERSIZE must be increased to 1024
 #if PICO_RP2350
@@ -1696,6 +1701,8 @@ int main()
                Frens::storage_get_flash_manufacturer_name((jedec >> 16) & 0xff),
                (1 << (jedec & 0xff)) / (1024 * 1024));
         printf("Flash freq: %d kHz\n", Frens::getFlashClockHz() / 1000);
+        int sr2 = Frens::storage_get_flash_status2();
+        printf("Flash SR2: 0x%02x (QE=%d)\n", sr2 & 0xff, (sr2 >> 1) & 1);
     }
     printf("Stack size: %d bytes\n", PICO_STACK_SIZE);
     printf("==========================================================================================\n");
@@ -1743,7 +1750,7 @@ int main()
         if (strlen(selectedRom) == 0)
         {
             const char *romExtensions = ".nes .fds .nsf";
-            menu("Pico-InfoNES+", ErrorMessage, isFatalError, showSplash, romExtensions, selectedRom); // With no psram this never returns, but reboots upon selecting a game
+            menu(MENU_TITLE, ErrorMessage, isFatalError, showSplash, romExtensions, selectedRom); // With no psram this never returns, but reboots upon selecting a game
             printf("Playing selected ROM from menu: %s\n", selectedRom);
           
         }
