@@ -25,6 +25,7 @@ samplesound.c
 wavplayer.cpp
 pwm_audio.c
 FlashParams.cpp
+videomode.cpp # HDMI video mode and the "Keep this picture?" probe (HSTX)
 # USB drive mode. Both compile to nothing unless the top-level CMakeLists
 # defines FRENS_USB_MSC=1, which it only does for RP2350 builds.
 usb_msc.cpp
@@ -58,10 +59,11 @@ else()
      set(BOOTLOADER_BUILD 0)
 endif()
 
-# HSTX video timing (drivers/pico_hdmi/video_output.h):
+# First HSTX video mode the probe tries, and the mode when none is saved
+# (videomode.cpp, drivers/pico_hdmi/video_output.h):
 #   0 = 640x480p60 (VIC 1), 1 = 720x480p60 (VIC 2), 2 = 720x576p50 (VIC 17).
 if (NOT DEFINED HDMI_VIDEO_MODE)
-    set(HDMI_VIDEO_MODE 0 CACHE STRING "HSTX video mode: 0 640x480p60, 1 720x480p60, 2 720x576p50")
+    set(HDMI_VIDEO_MODE 0 CACHE STRING "First HSTX video mode: 0 640x480p60, 1 720x480p60, 2 720x576p50")
 endif()
 target_compile_definitions(pico_shared INTERFACE
  NOHSTXCLOCK=1 # Do not set the hstx clock in the pico_hdmi driver, as it is already set FrensHelpers.cpp

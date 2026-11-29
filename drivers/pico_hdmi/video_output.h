@@ -8,132 +8,95 @@
 // Video Output Configuration
 // ============================================================================
 
-// Video mode selection.
+// Video modes.
 //
-// HDMI_VIDEO_MODE (set from CMake, default 0) picks the timing put on the wire:
-//   0  640x480p60   VIC 1   25.2 MHz pixel clock (clk_hstx 126 MHz). PC monitors
-//                          take it; some TVs answer "not supported", because
-//                          the format is only in their EDID as an IT timing or
-//                          not at all, although CTA-861 makes it mandatory.
-//   1  720x480p60   VIC 2   27.0 MHz pixel clock (clk_hstx 135 MHz), 59.94 Hz.
-//                          The SD format every HDMI TV has to accept.
-//   2  720x576p50   VIC 17  27.0 MHz pixel clock (clk_hstx 135 MHz), 50 Hz.
-//                          The European SD format, for 50 Hz-only TVs.
+// The mode is chosen at run time, once, before the clocks are set
+// (video_output_select_mode), because the 27 MHz modes need a different
+// clk_hstx (FrensHelpers.cpp setClocksAndStartStdio):
+//   VIDEO_MODE_640x480P60  VIC 1   25.2 MHz pixel clock, clk_hstx 126 MHz. PC
+//                                  monitors take it; some TVs answer "not
+//                                  supported" although CTA-861 makes it mandatory.
+//   VIDEO_MODE_720x480P60  VIC 2   27 MHz, clk_hstx 135 MHz, 59.94 Hz. The SD
+//                                  format every 60 Hz HDMI TV has to accept.
+//   VIDEO_MODE_720x576P50  VIC 17  27 MHz, clk_hstx 135 MHz, 50 Hz. The European
+//                                  SD format, for 50 Hz TVs.
 //
 // The emulator always draws a 640x480 picture (320x240 doubled). In the 720-wide
 // modes it is centred with MODE_H_CONTENT_OFFSET black pixels left and right,
 // and in 576p with MODE_V_CONTENT_OFFSET black lines above and below.
 //
-// VIDEO_MODE_320x240 is the old 240p experiment and is kept as it was.
+// HDMI_VIDEO_MODE (CMake, default 0) is the mode used when nothing else picks one.
+#ifdef VIDEO_MODE_320x240
+#error "VIDEO_MODE_320x240 is no longer supported, the modes are selected at run time"
+#endif
 #ifndef HDMI_VIDEO_MODE
 #define HDMI_VIDEO_MODE 0
 #endif
 
-#ifdef VIDEO_MODE_320x240
-
-// 1280x240 @ 60Hz - True 240p (Quad Clock Rate)
-// Pixel Clock: 25.2 MHz (15kHz scan rate)
-// H_TOTAL = 1600 pixels, V_TOTAL = 262 lines
-// Active: 1280 (320x4), Front: 32 (8x4), Sync: 192 (48x4), Back: 96 (24x4)
-#define MODE_H_FRONT_PORCH 32
-#define MODE_H_SYNC_WIDTH 192
-#define MODE_H_BACK_PORCH 96
-#define MODE_H_ACTIVE_PIXELS 1280
-
-#define MODE_V_FRONT_PORCH 4
-#define MODE_V_SYNC_WIDTH 4
-#define MODE_V_BACK_PORCH 14
-#define MODE_V_ACTIVE_LINES 240
-
-// HSTX clock divider: clk_sys / 1 = 126 MHz -> 25.2 MHz pixel clock (with CSR_CLKDIV=5)
-#define MODE_HSTX_CLK_DIV 1
-#define MODE_HSTX_CSR_CLKDIV 5
-#define MODE_PIXEL_CLOCK_HZ 25200000u
-#define MODE_VIC 1
-#define MODE_PIXEL_REPETITION 3
-#define MODE_H_CONTENT_PIXELS MODE_H_ACTIVE_PIXELS
-#define MODE_V_CONTENT_LINES MODE_V_ACTIVE_LINES
-
-#elif HDMI_VIDEO_MODE == 1
-
-// 720x480p @ 59.94 Hz (CTA-861 VIC 2, 4:3). H total 858, V total 525.
-// Both syncs negative, as in 640x480.
-#define MODE_H_FRONT_PORCH 16
-#define MODE_H_SYNC_WIDTH 62
-#define MODE_H_BACK_PORCH 60
-#define MODE_H_ACTIVE_PIXELS 720
-
-#define MODE_V_FRONT_PORCH 9
-#define MODE_V_SYNC_WIDTH 6
-#define MODE_V_BACK_PORCH 30
-#define MODE_V_ACTIVE_LINES 480
-
-#define MODE_HSTX_CLK_DIV 1
-#define MODE_HSTX_CSR_CLKDIV 5
-#define MODE_PIXEL_CLOCK_HZ 27000000u
-#define MODE_VIC 2
-#define MODE_PIXEL_REPETITION 0
-#define MODE_H_CONTENT_PIXELS 640
-#define MODE_V_CONTENT_LINES 480
-
-#elif HDMI_VIDEO_MODE == 2
-
-// 720x576p @ 50 Hz (CTA-861 VIC 17, 4:3). H total 864, V total 625.
-// Both syncs negative.
-#define MODE_H_FRONT_PORCH 12
-#define MODE_H_SYNC_WIDTH 64
-#define MODE_H_BACK_PORCH 68
-#define MODE_H_ACTIVE_PIXELS 720
-
-#define MODE_V_FRONT_PORCH 5
-#define MODE_V_SYNC_WIDTH 5
-#define MODE_V_BACK_PORCH 39
-#define MODE_V_ACTIVE_LINES 576
-
-#define MODE_HSTX_CLK_DIV 1
-#define MODE_HSTX_CSR_CLKDIV 5
-#define MODE_PIXEL_CLOCK_HZ 27000000u
-#define MODE_VIC 17
-#define MODE_PIXEL_REPETITION 0
-#define MODE_H_CONTENT_PIXELS 640
-#define MODE_V_CONTENT_LINES 480
-
-#else
-
-// 640x480 @ 60Hz (VIC 1) - Default mode
-// Pixel clock: 25.2 MHz
-#define MODE_H_FRONT_PORCH 16
-#define MODE_H_SYNC_WIDTH 96
-#define MODE_H_BACK_PORCH 48
-#define MODE_H_ACTIVE_PIXELS 640
-
-#define MODE_V_FRONT_PORCH 10
-#define MODE_V_SYNC_WIDTH 2
-#define MODE_V_BACK_PORCH 33
-#define MODE_V_ACTIVE_LINES 480
-
-// HSTX clock divider: 1 (no division)
-#define MODE_HSTX_CLK_DIV 1
-#define MODE_HSTX_CSR_CLKDIV 5
-#define MODE_PIXEL_CLOCK_HZ 25200000u
-#define MODE_VIC 1
-#define MODE_PIXEL_REPETITION 0
-#define MODE_H_CONTENT_PIXELS 640
-#define MODE_V_CONTENT_LINES 480
-
+#ifdef __cplusplus
+extern "C" {
 #endif
 
-// clk_hstx the mode needs: 5 HSTX clocks per pixel (10 TMDS bits, 2 per clock).
+enum
+{
+    VIDEO_MODE_640x480P60 = 0,
+    VIDEO_MODE_720x480P60 = 1,
+    VIDEO_MODE_720x576P50 = 2,
+    VIDEO_MODE_COUNT
+};
+
+typedef struct
+{
+    uint16_t h_front_porch, h_sync_width, h_back_porch, h_active_pixels;
+    uint16_t v_front_porch, v_sync_width, v_back_porch, v_active_lines;
+    uint32_t pixel_clock_hz;
+    uint8_t vic;
+    bool tv_format; // CTA-861 TV format: AVI InfoFrame says 4:3 and full-range RGB
+    const char *name;
+} video_mode_t;
+
+// The mode in use. Written by video_output_select_mode only.
+extern video_mode_t video_mode;
+
+/// Select the mode for this boot (VIDEO_MODE_*; out of range = HDMI_VIDEO_MODE).
+/// Call before the clocks are set and before video_output_init.
+void video_output_select_mode(int mode_id);
+int video_output_get_mode_id(void);
+const char *video_output_mode_name(int mode_id);
+/// clk_hstx a mode needs (5 HSTX clocks per pixel): 126 or 135 MHz.
+uint32_t video_output_mode_hstx_clock_hz(int mode_id);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define MODE_H_FRONT_PORCH (video_mode.h_front_porch)
+#define MODE_H_SYNC_WIDTH (video_mode.h_sync_width)
+#define MODE_H_BACK_PORCH (video_mode.h_back_porch)
+#define MODE_H_ACTIVE_PIXELS (video_mode.h_active_pixels)
+#define MODE_V_FRONT_PORCH (video_mode.v_front_porch)
+#define MODE_V_SYNC_WIDTH (video_mode.v_sync_width)
+#define MODE_V_BACK_PORCH (video_mode.v_back_porch)
+#define MODE_V_ACTIVE_LINES (video_mode.v_active_lines)
+#define MODE_PIXEL_CLOCK_HZ (video_mode.pixel_clock_hz)
+
+// Widest active line of any mode (line buffer size).
+#define MODE_H_ACTIVE_PIXELS_MAX 720
+
+#define MODE_HSTX_CLK_DIV 1
+#define MODE_HSTX_CSR_CLKDIV 5
 #define MODE_HSTX_CLOCK_HZ (MODE_PIXEL_CLOCK_HZ * MODE_HSTX_CSR_CLKDIV)
-// Where the emulator's picture sits inside the active area.
+
+// The picture the emulator draws, and where it sits inside the active area.
+#define MODE_H_CONTENT_PIXELS 640
+#define MODE_V_CONTENT_LINES 480
 #define MODE_H_CONTENT_OFFSET ((MODE_H_ACTIVE_PIXELS - MODE_H_CONTENT_PIXELS) / 2)
 #define MODE_V_CONTENT_OFFSET ((MODE_V_ACTIVE_LINES - MODE_V_CONTENT_LINES) / 2)
 
 #define MODE_H_TOTAL_PIXELS (MODE_H_FRONT_PORCH + MODE_H_SYNC_WIDTH + MODE_H_BACK_PORCH + MODE_H_ACTIVE_PIXELS)
 #define MODE_V_TOTAL_LINES (MODE_V_FRONT_PORCH + MODE_V_SYNC_WIDTH + MODE_V_BACK_PORCH + MODE_V_ACTIVE_LINES)
 // Frame rate in millihertz: 60000 for 640x480, 59940 for 480p, 50000 for 576p.
-// No casts, so that #if can test it too.
-#define MODE_REFRESH_MILLIHZ ((MODE_PIXEL_CLOCK_HZ * 1000ull) / (MODE_H_TOTAL_PIXELS * MODE_V_TOTAL_LINES))
+#define MODE_REFRESH_MILLIHZ ((uint32_t)(((uint64_t)MODE_PIXEL_CLOCK_HZ * 1000u) / ((uint32_t)MODE_H_TOTAL_PIXELS * MODE_V_TOTAL_LINES)))
 
 // Frame dimensions (set via video_output_init)
 extern uint16_t frame_width;

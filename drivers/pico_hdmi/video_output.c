@@ -69,6 +69,46 @@
 // Audio/Video State
 // ============================================================================
 
+// Mode table, in VIDEO_MODE_* order. Timings per CTA-861; every mode has
+// negative H and V sync, which the SYNC_* symbols below encode.
+static const video_mode_t video_modes[VIDEO_MODE_COUNT] = {
+    // 640x480p60, VIC 1: H total 800, V total 525, 60.00 Hz
+    {16, 96, 48, 640, 10, 2, 33, 480, 25200000u, 1, false, "640x480 60Hz"},
+    // 720x480p60, VIC 2 (4:3): H total 858, V total 525, 59.94 Hz
+    {16, 62, 60, 720, 9, 6, 30, 480, 27000000u, 2, true, "720x480 60Hz"},
+    // 720x576p50, VIC 17 (4:3): H total 864, V total 625, 50.00 Hz
+    {12, 64, 68, 720, 5, 5, 39, 576, 27000000u, 17, true, "720x576 50Hz"},
+};
+
+video_mode_t video_mode = {16, 96, 48, 640, 10, 2, 33, 480, 25200000u, 1, false, "640x480 60Hz"};
+static int video_mode_id = VIDEO_MODE_640x480P60;
+
+static int valid_mode_id(int mode_id)
+{
+    return (mode_id >= 0 && mode_id < VIDEO_MODE_COUNT) ? mode_id : HDMI_VIDEO_MODE;
+}
+
+void video_output_select_mode(int mode_id)
+{
+    video_mode_id = valid_mode_id(mode_id);
+    video_mode = video_modes[video_mode_id];
+}
+
+int video_output_get_mode_id(void)
+{
+    return video_mode_id;
+}
+
+const char *video_output_mode_name(int mode_id)
+{
+    return video_modes[valid_mode_id(mode_id)].name;
+}
+
+uint32_t video_output_mode_hstx_clock_hz(int mode_id)
+{
+    return video_modes[valid_mode_id(mode_id)].pixel_clock_hz * MODE_HSTX_CSR_CLKDIV;
+}
+
 uint16_t frame_width = 0;
 uint16_t frame_height = 0;
 volatile uint32_t video_frame_count = 0;
@@ -112,7 +152,7 @@ static bool dvi_mode = false; // Default to HDMI mode (full features with audio)
 // current active line, the scanline callback fills line_buffer[fill_idx] with
 // the next line's pixels. This removes the write/read race and lets us
 // reconfigure the DMA *before* calling the (slow) scanline callback.
-static uint16_t line_buffer[2][MODE_H_ACTIVE_PIXELS] __attribute__((aligned(4)));
+static uint16_t line_buffer[2][MODE_H_ACTIVE_PIXELS_MAX] __attribute__((aligned(4)));
 static uint8_t line_buf_fill_idx = 0;  // buffer the callback writes into
 static uint8_t line_buf_dma_idx = 0;   // buffer the next pixel-data DMA reads
 static uint32_t v_scanline = 2;
@@ -134,32 +174,29 @@ static volatile int resync_count = 0;
 // Command Lists
 // ============================================================================
 
-// Pure DVI command lists (no Data Islands)
-static uint32_t vblank_line_vsync_off[] = {HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH,
-                                           SYNC_V1_H1,
-                                           HSTX_CMD_NOP,
-                                           HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,
-                                           SYNC_V1_H0,
-                                           HSTX_CMD_NOP,
-                                           HSTX_CMD_RAW_REPEAT | (MODE_H_BACK_PORCH + MODE_H_ACTIVE_PIXELS),
-                                           SYNC_V1_H1,
-                                           HSTX_CMD_NOP};
-
-static uint32_t vblank_line_vsync_on[] = {HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH,
-                                          SYNC_V0_H1,
-                                          HSTX_CMD_NOP,
-                                          HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,
-                                          SYNC_V0_H0,
-                                          HSTX_CMD_NOP,
-                                          HSTX_CMD_RAW_REPEAT | (MODE_H_BACK_PORCH + MODE_H_ACTIVE_PIXELS),
-                                          SYNC_V0_H1,
-                                          HSTX_CMD_NOP};
-
+// Pure DVI command lists (no Data Islands). Built by build_dvi_cmdlists()
+// for the selected mode.
+static uint32_t vblank_line_vsync_off[9];
+static uint32_t vblank_line_vsync_on[9];
 // Active video line for DVI mode (no Data Island, just sync + pixels)
-static uint32_t vactive_line_dvi[] = {
-    HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH, SYNC_V1_H1, HSTX_CMD_NOP,
-    HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,  SYNC_V1_H0, HSTX_CMD_NOP,
-    HSTX_CMD_RAW_REPEAT | MODE_H_BACK_PORCH,  SYNC_V1_H1, HSTX_CMD_TMDS | MODE_H_ACTIVE_PIXELS};
+static uint32_t vactive_line_dvi[9];
+
+static void build_dvi_cmdlists(void)
+{
+    const uint32_t blank_rest = MODE_H_BACK_PORCH + MODE_H_ACTIVE_PIXELS;
+    const uint32_t off[9] = {HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH, SYNC_V1_H1, HSTX_CMD_NOP,
+                             HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,  SYNC_V1_H0, HSTX_CMD_NOP,
+                             HSTX_CMD_RAW_REPEAT | blank_rest,         SYNC_V1_H1, HSTX_CMD_NOP};
+    const uint32_t on[9] = {HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH, SYNC_V0_H1, HSTX_CMD_NOP,
+                            HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,  SYNC_V0_H0, HSTX_CMD_NOP,
+                            HSTX_CMD_RAW_REPEAT | blank_rest,         SYNC_V0_H1, HSTX_CMD_NOP};
+    const uint32_t act[9] = {HSTX_CMD_RAW_REPEAT | MODE_H_FRONT_PORCH, SYNC_V1_H1, HSTX_CMD_NOP,
+                             HSTX_CMD_RAW_REPEAT | MODE_H_SYNC_WIDTH,  SYNC_V1_H0, HSTX_CMD_NOP,
+                             HSTX_CMD_RAW_REPEAT | MODE_H_BACK_PORCH,  SYNC_V1_H1, HSTX_CMD_TMDS | MODE_H_ACTIVE_PIXELS};
+    memcpy(vblank_line_vsync_off, off, sizeof(off));
+    memcpy(vblank_line_vsync_on, on, sizeof(on));
+    memcpy(vactive_line_dvi, act, sizeof(act));
+}
 
 static uint32_t vactive_di_ping[128], vactive_di_pong[128], vactive_di_null[128];
 static uint32_t vactive_di_len, vactive_di_null_len;
@@ -560,6 +597,7 @@ void video_output_init(uint16_t width, uint16_t height)
 {
     frame_width = width;
     frame_height = height;
+    build_dvi_cmdlists();
 
     // Configure clk_hstx for the current video mode
     // After set_sys_clock_khz(), clk_hstx needs to be reconfigured
@@ -580,15 +618,14 @@ void video_output_init(uint16_t width, uint16_t height)
     hstx_packet_t packet;
     hstx_data_island_t island;
 
-#if HDMI_VIDEO_MODE == 0 || defined(VIDEO_MODE_320x240)
-    // 640x480: the InfoFrame as it has always been sent (VIC 1, no aspect).
-    // 320x240 uses PR=3 (4x repetition) for 1280x240.
-    hstx_packet_set_avi_infoframe(&packet, MODE_VIC, MODE_PIXEL_REPETITION);
-#else
-    // TV formats: say 4:3 and full-range RGB. Without the Q bits a TV assumes
-    // limited range for a CE format and the picture looks too contrasty.
-    hstx_packet_set_avi_infoframe_tv(&packet, MODE_VIC, MODE_PIXEL_REPETITION, true);
-#endif
+    if (video_mode.tv_format) {
+        // TV formats: say 4:3 and full-range RGB. Without the Q bits a TV assumes
+        // limited range for a CE format and the picture looks too contrasty.
+        hstx_packet_set_avi_infoframe_tv(&packet, video_mode.vic, 0, true);
+    } else {
+        // 640x480: the InfoFrame as it has always been sent (VIC 1, no aspect).
+        hstx_packet_set_avi_infoframe(&packet, video_mode.vic, 0);
+    }
     hstx_encode_data_island(&island, &packet, false, true);
     vblank_avi_infoframe_len = build_line_with_di(vblank_avi_infoframe, island.words, false, false);
 

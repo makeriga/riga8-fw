@@ -43,29 +43,30 @@ void hstx_paceFrame(bool init)
     //
     // If the caller overran a frame, resync to the current counter instead of
     // stalling, which would otherwise harmonic-lock the loop to 30fps.
-#if MODE_REFRESH_MILLIHZ < 59000
-    // The display runs slower than the game (576p50): a vsync wait would play
-    // NTSC games at 5/6 speed, so pace on the timer at the same 59.8261 Hz
-    // instead. The panel shows the newest picture at each of its 50 frames,
-    // i.e. one in six game frames is never shown.
-    static absolute_time_t next_frame_time;
-    static bool timer_inited = false;
-    const uint32_t frame_us = 16715; // 1 / 59.8261 Hz
-    if (init || !timer_inited)
+    if (MODE_REFRESH_MILLIHZ < 59000u)
     {
-        next_frame_time = make_timeout_time_us(0);
-        timer_inited = true;
+        // The display runs slower than the game (576p50): a vsync wait would play
+        // NTSC games at 5/6 speed, so pace on the timer at the same 59.8261 Hz
+        // instead. The panel shows the newest picture at each of its 50 frames,
+        // i.e. one in six game frames is never shown.
+        static absolute_time_t next_frame_time;
+        static bool timer_inited = false;
+        const uint32_t frame_us = 16715; // 1 / 59.8261 Hz
+        if (init || !timer_inited)
+        {
+            next_frame_time = make_timeout_time_us(0);
+            timer_inited = true;
+        }
+        absolute_time_t now_t = get_absolute_time();
+        if (absolute_time_diff_us(now_t, next_frame_time) <= -(int64_t)frame_us)
+        {
+            // More than a frame behind (menu, loading): drop the backlog.
+            next_frame_time = now_t;
+        }
+        sleep_until(next_frame_time);
+        next_frame_time = delayed_by_us(next_frame_time, frame_us);
+        return;
     }
-    absolute_time_t now_t = get_absolute_time();
-    if (absolute_time_diff_us(now_t, next_frame_time) <= -(int64_t)frame_us)
-    {
-        // More than a frame behind (menu, loading): drop the backlog.
-        next_frame_time = now_t;
-    }
-    sleep_until(next_frame_time);
-    next_frame_time = delayed_by_us(next_frame_time, frame_us);
-    return;
-#endif
     static uint32_t target_frame = 0;
     static uint32_t pace_accum = 0;   // scaled by 10000
     if (init)
@@ -75,7 +76,7 @@ void hstx_paceFrame(bool init)
     }
     // accum += display rate / 59.8261, both scaled by 10000
     // (60 Hz at 640x480, 59.94 Hz at 720x480p).
-    pace_accum += (uint32_t)MODE_REFRESH_MILLIHZ * 10u;
+    pace_accum += MODE_REFRESH_MILLIHZ * 10u;
     uint32_t step = pace_accum / 598261u;   // 1 or 2
     pace_accum -= step * 598261u;
     target_frame += step;

@@ -15,6 +15,12 @@
 // clk_sys jitter from the TMDS clock (dots on some displays at 378 MHz and up),
 // but PLL_USB can then no longer give the built-in USB port its 48 MHz.
 #define FLASHPARAM_OPT_HSTX_ON_PLL_USB (1u << 0)
+// HDMI video mode the person kept in the "Keep this picture?" probe
+// (videomode.cpp). Without FLASHPARAM_OPT_VIDEO_MODE_SAVED no mode is saved and
+// the probe runs at boot. The mode is VIDEO_MODE_* (drivers/pico_hdmi/video_output.h).
+#define FLASHPARAM_OPT_VIDEO_MODE_SAVED (1u << 1)
+#define FLASHPARAM_OPT_VIDEO_MODE_SHIFT 2
+#define FLASHPARAM_OPT_VIDEO_MODE_MASK (0x3u << FLASHPARAM_OPT_VIDEO_MODE_SHIFT)
 
 
 

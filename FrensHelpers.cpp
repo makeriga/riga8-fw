@@ -35,6 +35,7 @@
 #include "PicoPlusPsram.h"
 #include "vumeter.h"
 #include "pwm_audio.h"
+#include "videomode.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined
@@ -2286,18 +2287,18 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     // so USB drive mode has to borrow it back for the duration.
     static bool pllUsbTakenForHstx = false;
 #if HSTX
-    // clk_hstx for the video mode (video_output.h): 126 MHz for 640x480,
-    // 135 MHz for the 27 MHz TV formats (HDMI_VIDEO_MODE 1 and 2).
-    static const uint32_t hstxClockHz = MODE_HSTX_CLOCK_HZ;
+    // clk_hstx for this boot's video mode (videomode.cpp, set in
+    // setClocksAndStartStdio): 126 MHz for 640x480, 135 MHz for the 27 MHz TV
+    // formats 720x480p60 and 720x576p50.
+    static uint32_t hstxClockHz = 126000000u;
     // Run PLL_USB at hstxClockHz (12 MHz crystal, REFDIV 1).
     static void pllUsbInitForHstx()
     {
         pll_deinit(pll_usb);
-#if MODE_HSTX_CLOCK_HZ == 135000000
-        pll_init(pll_usb, 1, 1080000000, 4, 2); // 1080 / (4*2) = 135 MHz
-#else
-        pll_init(pll_usb, 1, 756000000, 6, 1); // 756 / (6*1) = 126 MHz
-#endif
+        if (hstxClockHz == 135000000u)
+            pll_init(pll_usb, 1, 1080000000, 4, 2); // 1080 / (4*2) = 135 MHz
+        else
+            pll_init(pll_usb, 1, 756000000, 6, 1); // 756 / (6*1) = 126 MHz
     }
 #endif
     static bool usbClockBorrowed = false;
@@ -2483,6 +2484,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 #else
         const bool force_pll_usb_hstx = false;
 #endif
+        // The video mode decides clk_hstx, so it has to be chosen first.
+        videomode::selectForBoot();
+        hstxClockHz = video_output_mode_hstx_clock_hz(video_output_get_mode_id());
         const bool sys_divides_hstx = ((uint64_t)cpuFreqKHz * 1000u) % hstxClockHz == 0;
 #if !CFG_TUH_RPI_PIO_USB
         // 720x480p / 720x576p need clk_hstx at 135 MHz, which 252 and 378 MHz
