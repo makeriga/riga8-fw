@@ -1,21 +1,23 @@
 // RĪGA-8 cover browser: the rom browser as a strip of box art with a preview "TV" (a looping
-// clip or a slideshow) and an info card for the highlighted game, from metadata files next to
-// the roms (Game.txt, Game.r8m; format and tool: tools/r8meta.py in the firmware repo).
-// Drawn by the menu skin (riga8ui) when the folder on display has any such file; folders
-// without metadata keep the plain list.
+// clip, a slideshow or the box art) and an info card with a scrolling description for the
+// highlighted game, plus a details page (START). The metadata is the pico-infonesPlus
+// standard on the SD card, keyed by the ROM's CRC: /metadata/NES/descr, images/160, and the
+// RĪGA-8 preview clips in /metadata/NES/video (METADATA.md in the firmware repo).
+// Drawn by the menu skin (riga8ui) when the card has a /metadata/NES folder; otherwise the
+// plain list.
 #pragma once
 #if RIGA8_BRANDING && HSTX
 #include "RomLister.h"
 
 namespace r8covers
 {
-    // Index the metadata of the listed folder (the current directory). True when the folder
-    // gets the cover view. Cheap when called again for the same listing.
+    // Index the listed folder (the current directory). True when it gets the cover view.
+    // Cheap when called again for the same listing.
     bool begin(Frens::RomLister &list, const char *dirName);
     // Forget the cached listing and pictures: the card was changed behind our back (USB
     // drive mode) or the list was re-read.
     void invalidate();
-    // Free everything (leaving the browser, starting a game).
+    // Free everything (leaving the browser, starting a game). Saves new CRCs first.
     void end();
     bool active();
     // The highlighted entry (index into the listing).
@@ -28,5 +30,18 @@ namespace r8covers
     void setHints(const char *a, const char *b);
     // Frames without input before the screensaver: longer here, the preview keeps playing.
     int idleFrames();
+
+    // Details page of the highlighted game (START). Only for files, not folders.
+    bool canOpenDetails();
+    void openDetails();
+    bool detailsOpen();
+    enum DetailsAction
+    {
+        DETAILS_NONE,
+        DETAILS_PLAY,
+        DETAILS_CLOSE
+    };
+    // Buttons while the page is open: up / down scroll the description.
+    DetailsAction detailsInput(bool up, bool down, bool play, bool back);
 }
 #endif

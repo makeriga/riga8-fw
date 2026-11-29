@@ -1078,7 +1078,7 @@ void displayRoms(Frens::RomLister &romlister, int startIndex)
     ClearScreen(settings.bgcolor);
 #if RIGA8_BRANDING && HSTX
     {
-        // A folder with game metadata (Game.txt, Game.r8m) gets the cover browser, which
+        // With game metadata on the card (/metadata/NES, METADATA.md) a folder gets the cover browser, which
         // draws the whole screen itself; the text grid stays empty.
         if (r8covers::begin(romlister, settings.currentDir))
         {
@@ -6446,6 +6446,25 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
 #endif
         DrawScreen(settings.selectedRow);
         RomSelect_PadState(&PAD1_Latch);
+#if RIGA8_BRANDING && HSTX
+        if (coverView() && r8covers::detailsOpen())
+        {
+            // The details page has the buttons: A plays, B or START goes back, UP/DOWN scroll.
+            auto act = r8covers::detailsInput((PAD1_Latch & UP) != 0, (PAD1_Latch & DOWN) != 0,
+                                              (PAD1_Latch & A) != 0, (PAD1_Latch & (B | START)) != 0);
+            if (act == r8covers::DETAILS_PLAY)
+                startGame = true;
+            if (PAD1_Latch)
+                totalFrames = frameCount; // reading is not idling
+            PAD1_Latch = 0;
+        }
+        else if (coverView() && (PAD1_Latch & START) && !(PAD1_Latch & SELECT) && r8covers::canOpenDetails())
+        {
+            r8covers::openDetails();
+            PAD1_Latch = 0;
+            totalFrames = frameCount;
+        }
+#endif
         if (coverView())
         {
             // The strip runs left to right: LEFT/RIGHT step through the games (the list's
