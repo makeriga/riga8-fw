@@ -15,6 +15,9 @@
 //      try travels across the reboot in a watchdog scratch register; a power
 //      cycle clears it and the probe starts again from the saved or first mode.
 //
+// Only on boards that set VIDEO_MODE_PROBE (BoardConfigs.cmake, RIGA-8); the
+// others always use HDMI_VIDEO_MODE (640x480p60 unless the build says otherwise).
+//
 // The mode has to be known before the clocks are set: the 720-wide modes need
 // clk_hstx at 135 MHz instead of 126 (FrensHelpers.cpp setClocksAndStartStdio).
 #include <stdint.h>

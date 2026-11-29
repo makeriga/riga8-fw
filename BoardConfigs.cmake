@@ -694,7 +694,28 @@ elseif ( HW_CONFIG EQUAL 16 )
     # upstream blocking boot comet is off.
     set(LED_BOOT_ANIMATION 0 CACHE BOOL "Play a short LED animation at boot")
     set(RIGA8_BRANDING 1 CACHE BOOL "RIGA-8 on-screen branding")
+    # One hardware, one firmware: always at the overclock (378 MHz, 1.50 V), no
+    # Overclock setting. HSTX always clocked from PLL_USB (126 MHz for 640x480,
+    # 135 MHz for 720x480p / 720x576p), which keeps clk_sys jitter out of the TMDS
+    # clock at 378 MHz (dots on some displays) and is the only way to the 135 MHz
+    # the TV modes need. That leaves the built-in USB port without its 48 MHz, so
+    # there are no USB gamepads and no USB drive mode on this board.
+    set(FIXED_OVERCLOCK 1 CACHE BOOL "Always run at the overclock, no Overclock setting")
+    set(HSTX_ALWAYS_ON_PLL_USB 1 CACHE BOOL "Always clock HSTX from PLL_USB (built-in USB port off)")
+    set(ENABLE_USB_MSC OFF CACHE BOOL "Show the SD card on a PC over USB from the settings menu")
+    # "Keep this picture?" at first boot, cycling 640x480p60 / 720x480p60 /
+    # 720x576p50 until the display shows one (videomode.cpp).
+    set(VIDEO_MODE_PROBE 1 CACHE BOOL "Find a video mode the display accepts at first boot")
 endif ( )
+if ( NOT DEFINED VIDEO_MODE_PROBE )
+    set(VIDEO_MODE_PROBE 0 CACHE BOOL "Find a video mode the display accepts at first boot")
+endif()
+if ( NOT DEFINED FIXED_OVERCLOCK )
+    set(FIXED_OVERCLOCK 0 CACHE BOOL "Always run at the overclock, no Overclock setting")
+endif()
+if ( NOT DEFINED HSTX_ALWAYS_ON_PLL_USB )
+    set(HSTX_ALWAYS_ON_PLL_USB 0 CACHE BOOL "Always clock HSTX from PLL_USB (built-in USB port off)")
+endif()
 if ( NOT DEFINED FLASH_RESERVED_TOP )
     set(FLASH_RESERVED_TOP 0 CACHE STRING "Bytes at the end of flash that ROMs must not overwrite")
 endif()

@@ -37,6 +37,12 @@ namespace videomode
 
     int selectForBoot()
     {
+#if !VIDEO_MODE_PROBE
+        // Boards without the probe always use the build's mode.
+        s_probing = false;
+        video_output_select_mode(HDMI_VIDEO_MODE);
+        return video_output_get_mode_id();
+#endif
         int mode;
         uint32_t scratch = watchdog_hw->scratch[PROBE_SCRATCH];
         if ((scratch & PROBE_MAGIC_MASK) == PROBE_MAGIC && (int)(scratch & 0xFF) < VIDEO_MODE_COUNT)
@@ -197,6 +203,9 @@ namespace videomode
 
     void runProbe()
     {
+#if !VIDEO_MODE_PROBE
+        return;
+#endif
         if (!s_probing && !selectHeld())
             return;
         s_probing = true;

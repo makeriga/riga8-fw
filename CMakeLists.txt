@@ -79,6 +79,9 @@ target_compile_definitions(pico_shared INTERFACE
  LED_BOOT_ANIMATION=$<BOOL:${LED_BOOT_ANIMATION}>
  RIGA8_BRANDING=$<BOOL:${RIGA8_BRANDING}>
  HDMI_VIDEO_MODE=${HDMI_VIDEO_MODE} # HSTX video timing, see drivers/pico_hdmi/video_output.h
+ FIXED_OVERCLOCK=$<BOOL:${FIXED_OVERCLOCK}> # always at the overclock (BoardConfigs.cmake)
+ VIDEO_MODE_PROBE=$<BOOL:${VIDEO_MODE_PROBE}> # "Keep this picture?" probe (videomode.cpp)
+ HSTX_ALWAYS_ON_PLL_USB=$<BOOL:${HSTX_ALWAYS_ON_PLL_USB}> # HSTX on PLL_USB, built-in USB off
 )
 pico_generate_pio_header(${projectname} ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 target_link_libraries(pico_shared 

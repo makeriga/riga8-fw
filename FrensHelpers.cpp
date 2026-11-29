@@ -2478,6 +2478,10 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         bool hstx_ok = true;
 #if (SGX || GENESIS_OVERCLOCK_HSTX_FIX || NES_OVERCLOCK_FIX || SNES_OVERCLOCK_FIX) && CFG_TUH_RPI_PIO_USB
         const bool force_pll_usb_hstx = true;
+#elif !CFG_TUH_RPI_PIO_USB && HSTX_ALWAYS_ON_PLL_USB
+        // The board always clocks HSTX from PLL_USB (BoardConfigs.cmake).
+        builtinUsbDisabled = true;
+        const bool force_pll_usb_hstx = true;
 #elif !CFG_TUH_RPI_PIO_USB
         builtinUsbDisabled = (getFlashParamsOptions() & FLASHPARAM_OPT_HSTX_ON_PLL_USB) != 0;
         const bool force_pll_usb_hstx = builtinUsbDisabled;
