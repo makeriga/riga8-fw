@@ -91,21 +91,21 @@ int8_t g_settings_visibility_nes[MOPT_COUNT] = {
     [MOPT_SCREENMODE]              = 1,                    // Screen Mode
     [MOPT_SCANLINES]               = 0,                    // Scanlines toggle (superseded by Screen Mode)
     [MOPT_SCANLINE_TYPE]           = HSTX,                 // Scanline Type (HSTX only)
-    [MOPT_FPS_OVERLAY]             = 1,                    // FPS Overlay
+    [MOPT_FPS_OVERLAY]             = !RIGA8_BRANDING,      // FPS Overlay (RIGA-8: a developer tool, hidden)
     [MOPT_AUDIO_ENABLE]            = 0,                    // Audio Enable
     [MOPT_FRAMESKIP]               = 0,                    // Frame Skip
     [MOPT_DISPLAY_MODE]            = HSTX && ENABLEDVI,    // Display Mode (HDMI or DVI, only when HSTX is enabled, because non-HSTX builds always use HDMI)
     [MOPT_EXTERNAL_AUDIO]          = EXT_AUDIO_IS_ENABLED, // External Audio
-    [MOPT_FONT_COLOR]              = 1,                    // Font Color
-    [MOPT_FONT_BACK_COLOR]         = 1,                    // Font Back Color
+    [MOPT_FONT_COLOR]              = !RIGA8_BRANDING,      // Font Color (RIGA-8: the menu has its own look)
+    [MOPT_FONT_BACK_COLOR]         = !RIGA8_BRANDING,      // Font Back Color
     [MOPT_FRUITJAM_VUMETER]        = ENABLE_VU_METER,      // VU Meter
     [MOPT_FRUITJAM_VOLUME_CONTROL] = (HW_CONFIG == 8),     // Fruit Jam Volume Control
     [MOPT_DMG_PALETTE]             = 0,                    // DMG Palette (NES emulator does not use GameBoy palettes)
     [MOPT_BORDER_MODE]             = 0,                    // Border Mode (Super Gameboy style borders not applicable for NES)
     [MOPT_RAPID_FIRE_ON_A]         = 1,                    // Rapid Fire on A
     [MOPT_RAPID_FIRE_ON_B]         = 1,                    // Rapid Fire on B
-    [MOPT_AUTO_INSERT_FDS_DISK_A]  = 1,                    // Auto Insert Disk A
-    [MOPT_AUTO_SWAP_FDS_DISK]      = 1,                    // Auto Swap FDS
+    [MOPT_AUTO_INSERT_FDS_DISK_A]  = !RIGA8_BRANDING,      // Auto Insert Disk A (RIGA-8: shown once an FDS image loads)
+    [MOPT_AUTO_SWAP_FDS_DISK]      = !RIGA8_BRANDING,      // Auto Swap FDS
     [MOPT_FDS_DISK_SWAP]           = 0,                    // FDS Disk Swap (toggled on after fdsParse succeeds)
     [MOPT_OVERCLOCK]               = 0,                    // Overclock (CPU high clock toggle set at runtime, depends on HSTX and PSRAM available)
     [MOPT_FM_AUDIO]                = 0,                    // YM2413 FM (SMS only, RP2350-only with HSTX)
@@ -242,24 +242,45 @@ void saveNVRAM()
     }
     snprintf(pad, FF_MAX_LFN, "%s/%s.SAV", GAMESAVEDIR, fileName);
     printf("Save SRAM to %s\n", pad);
-    FIL fil;
-    FRESULT fr;
-    fr = f_open(&fil, pad, FA_CREATE_ALWAYS | FA_WRITE);
-    if (fr != FR_OK)
+    // Two tries. A card that stops answering mid-write leaves FatFs with a
+    // sector it cannot flush, and every later access fails on it, so the
+    // second try starts from a fresh mount. The SD driver already retried
+    // the sectors themselves before this level sees an error.
+    for (int attempt = 0; attempt < 2; attempt++)
     {
-        snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
-        printf("%s\n", ErrorMessage);
+        if (attempt > 0)
+        {
+            printf("Save failed, remounting the SD card and trying again\n");
+            if (!Frens::remountSDCard())
+            {
+                break; // remountSDCard() wrote ErrorMessage
+            }
+        }
+        FIL fil;
+        FRESULT fr = f_open(&fil, pad, FA_CREATE_ALWAYS | FA_WRITE);
+        if (fr != FR_OK)
+        {
+            snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
+            printf("%s\n", ErrorMessage);
+            continue;
+        }
+        UINT bytesWritten = 0;
+        fr = f_write(&fil, pSave, saveSize, &bytesWritten);
+        FRESULT frClose = f_close(&fil); // writes the size into the directory entry
+        if (fr != FR_OK || bytesWritten < saveSize || frClose != FR_OK)
+        {
+            snprintf(ErrorMessage, ERRORMESSAGESIZE, "Error writing save: %d %d/%d written", fr != FR_OK ? fr : frClose, (int)bytesWritten, (int)saveSize);
+            printf("%s\n", ErrorMessage);
+            continue;
+        }
+        if (attempt > 0)
+        {
+            ErrorMessage[0] = 0; // the first try failed, the second worked: nothing to report
+        }
+        printf("done\n");
+        SRAMwritten = false;
         return;
     }
-    size_t bytesWritten;
-    fr = f_write(&fil, pSave, saveSize, &bytesWritten);
-    if (bytesWritten < saveSize)
-    {
-        snprintf(ErrorMessage, ERRORMESSAGESIZE, "Error writing save: %d %d/%d written", fr, (int)bytesWritten, (int)saveSize);
-        printf("%s\n", ErrorMessage);
-    }
-    f_close(&fil);
-    printf("done\n");
     SRAMwritten = false;
 }
 
@@ -394,6 +415,7 @@ bool loadMapperNVRAM()
 static DWORD prevButtons[2]{};
 static int rapidFireMask[2]{};
 static int rapidFireCounter = 0;
+static int bootselHoldFrames = 0; // frames the BOOTSEL combo has been held on player 1
 static bool reset = false;
 static bool resetGame = false;
 void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
@@ -529,9 +551,19 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
 
         dst = rv;
 
-        // Reboot to BOOTSEL mode for flashing (player 1 only)
-        if (i == 0 && (v & (SELECT | START | UP | A)) == (SELECT | START | UP | A)) {
-             reset_usb_boot(0, 0);
+        // Reboot to BOOTSEL mode for flashing (player 1 only). A pad that reads every
+        // button pressed (open LATCH, dead pull-up, unplugged cable on some ports) must
+        // not trigger it, so opposite directions together reject the combo and it has
+        // to be held for about 2 s (120 frames).
+        if (i == 0)
+        {
+            bool combo = (v & (SELECT | START | UP | A)) == (SELECT | START | UP | A);
+            bool impossible = (v & (UP | DOWN)) == (UP | DOWN) || (v & (LEFT | RIGHT)) == (LEFT | RIGHT);
+            bootselHoldFrames = (combo && !impossible) ? bootselHoldFrames + 1 : 0;
+            if (bootselHoldFrames >= 120)
+            {
+                reset_usb_boot(0, 0);
+            }
         }
 
         auto p1 = v;
@@ -1824,7 +1856,11 @@ int main()
                 romSelector_.initRaw(ROM_FILE_ADDR);
             }
             else if (!romSelector_.init(ROM_FILE_ADDR) ) {
+#if RIGA8_BRANDING
+                strcpy(ErrorMessage, "Not a game ROM file.");
+#else
                 strcpy(ErrorMessage, "Not a NES ROM file.");
+#endif
                 break;
             }
 
@@ -1865,6 +1901,17 @@ int main()
         } while (resetGame);
 #if !EMBEDDED_NES_ROM
         selectedRom[0] = 0;
+        // A save that failed on the way out may have left FatFs holding a sector
+        // it could not write; start the browser from a fresh mount so the list
+        // is not empty.
+        if (ErrorMessage[0] != 0)
+        {
+            printf("Remounting the SD card after: %s\n", ErrorMessage);
+            char keep[ERRORMESSAGESIZE];
+            strcpy(keep, ErrorMessage);
+            Frens::remountSDCard();
+            strcpy(ErrorMessage, keep); // still shown in the browser
+        }
 #endif
         showSplash = false;
     }

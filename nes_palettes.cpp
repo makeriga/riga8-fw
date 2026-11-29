@@ -206,10 +206,17 @@ const WORD NesPaletteTables[NES_PALETTE_COUNT][64] = {
     },
 };
 
+// RIGA-8 shows no console or connector trade names on screen (Riga-8 08-firmware/firmware.md).
+#if RIGA8_BRANDING
+#define R8TEXT(riga, upstream) riga
+#else
+#define R8TEXT(riga, upstream) upstream
+#endif
+
 const char *const NesPaletteNames[NES_PALETTE_COUNT] = {
     "Default",
     "Composite Direct (FBX)",
-    "NES Classic (FBX)",
+    R8TEXT("Classic Mini (FBX)", "NES Classic (FBX)"),
     "PC-10",
     "PVM Style D93 (FBX)",
     "Smooth (FBX)",
@@ -221,12 +228,17 @@ const char *const NesPaletteNames[NES_PALETTE_COUNT] = {
 // Shown below the settings menu while the palette option is highlighted.
 const char *const NesPaletteDescriptions[NES_PALETTE_COUNT] = {
     "The palette used by all earlier versions of this emulator on this board.",
-    "Direct capture of the NES composite signal. Capture devices clip some extreme colors to a different hue: the Super Mario Bros. sky looks purplish.",
-    "Colors captured over HDMI from the NES Classic Edition that Nintendo released in 2016.",
+    R8TEXT("Direct capture of the original console's composite signal. Capture devices clip some extreme colors to a different hue: the Super Mario Bros. sky looks purplish.",
+    "Direct capture of the NES composite signal. Capture devices clip some extreme colors to a different hue: the Super Mario Bros. sky looks purplish."),
+    R8TEXT("Colors captured over a digital video link from the classic mini console released in 2016.",
+    "Colors captured over HDMI from the NES Classic Edition that Nintendo released in 2016."),
     "RGB values taken from the original PlayChoice-10 arcade PPU chips.",
-    "Approximates how an NTSC NES looks on a Sony PVM monitor running at D93 color temperature.",
-    "FirebrandX's final NTSC palette: measured NES output levels, slightly tweaked for digital displays. Wide dark-to-light range.",
+    R8TEXT("Approximates how the original NTSC console looks on a Sony PVM monitor running at D93 color temperature.",
+    "Approximates how an NTSC NES looks on a Sony PVM monitor running at D93 color temperature."),
+    R8TEXT("FirebrandX's final NTSC palette: measured console output levels, slightly tweaked for digital displays. Wide dark-to-light range.",
+    "FirebrandX's final NTSC palette: measured NES output levels, slightly tweaked for digital displays. Wide dark-to-light range."),
     "Approximates the RGB decoding of NTSC by certain consumer Sony TV sets. Original author unknown.",
-    "Nakedarthur's approximation of NES colors on consumer NTSC TVs. A more saturated version of Smooth (FBX).",
+    R8TEXT("Nakedarthur's approximation of the original colors on consumer NTSC TVs. A more saturated version of Smooth (FBX).",
+    "Nakedarthur's approximation of NES colors on consumer NTSC TVs. A more saturated version of Smooth (FBX)."),
     "Reduced saturation for LCD and OLED screens. Contributed by dragonkn9 in issue #256.",
 };
