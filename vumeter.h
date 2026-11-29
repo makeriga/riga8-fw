@@ -1,7 +1,21 @@
 #pragma once
+#include "pico.h" // board header: RIGA8_BOARD
 #ifndef ENABLE_VU_METER
 #define ENABLE_VU_METER 0
 #endif
+
+// RIGA-8 boot timeline, in frames at 60 fps. Shared by the boot screen and chime
+// (riga8splash in menu.cpp) and the LEDs (ledsSplashFrame in riga8lights.cpp).
+#define RIGA8_BOOT_SWEEP0 8   // a point of light opens into the horizon bar...
+#define RIGA8_BOOT_SWEEP1 38  // ...reaching the screen edges here
+#define RIGA8_BOOT_NOTE1 10   // the three climbing chime notes
+#define RIGA8_BOOT_NOTE2 22
+#define RIGA8_BOOT_NOTE3 34
+#define RIGA8_BOOT_SKY0 20    // sky, sun and floor fade in out of black
+#define RIGA8_BOOT_SKY1 90
+#define RIGA8_BOOT_CHORD 84   // the wordmark lands on the chord
+#define RIGA8_BOOT_GLINT 88   // a glint runs across the wordmark
+#define RIGA8_BOOT_END 255    // fade to the menu starts here (about 4.3 s)
 
 #if ENABLE_VU_METER
 #ifdef PICO_DEFAULT_WS2812_PIN
@@ -21,5 +35,12 @@ void addSampleToVUMeter(int16_t sample);
 void initializeNeoPixelStrip();
 void turnOffAllLeds();
 bool isVUMeterToggleButtonPressed();
+#if defined(RIGA8_BOARD)
+// RIGA-8 lights (riga8lights.cpp): 8 light-line LEDs, then 4 sheet LEDs under the art.
+void ledsAllDark();             // everything off (start of the splash)
+void ledsBootWait(int frame, int frames); // black screen while the display syncs: sheet breathes up
+void ledsSplashFrame(int frame); // one boot frame: the line follows the chime, the sheet the sky
+void ledsMenuIdle();            // sheet glowing, line a dim static gradient
+#endif
 #endif
 #endif

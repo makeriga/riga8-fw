@@ -5,7 +5,7 @@
 #include "hardware/pio.h"
 #include "ws2812.pio.h" // Generated PIO program for WS2812
 #include "vumeter.h"
-#if ENABLE_VU_METER
+#if ENABLE_VU_METER && !defined(RIGA8_BOARD) // RIGA-8: see riga8lights.cpp
 #ifdef PICO_DEFAULT_WS2812_PIN
 #define LED_PIN PICO_DEFAULT_WS2812_PIN // data pin from the board header (Fruit Jam: GPIO32)
 #define LED_COUNT VU_METER_LED_COUNT     // Number of LEDs in strip

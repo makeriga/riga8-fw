@@ -2,7 +2,7 @@
  * RIGA-8 console main board: RP2350A (QFN-60), 16 MB W25Q128JVSIQ flash,
  * 8 MB APS6404L PSRAM on QMI CS1 (GPIO 0), HSTX video on GPIO 12-19 in the
  * Adafruit Fruit Jam lane order, microSD on SPI1 (GPIO 8-11), two serial
- * controller ports (GPIO 2-7), 6 x XL-1615 RGB LEDs on GPIO 20.
+ * controller ports (GPIO 2-7), 12 x TZ-3528S2RGB RGB LEDs on GPIO 20.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -37,7 +37,7 @@ pico_board_cmake_set(PICO_PLATFORM, rp2350)
 #endif
 
 // --- LED ---
-// No single status LED. The XL-1615 (WS2812-class) chain starts at GPIO 20,
+// No single status LED. The TZ-3528S2RGB (WS2812-class) chain starts at GPIO 20,
 // through a non-inverting 2N7002 level shifter.
 #ifndef PICO_DEFAULT_WS2812_PIN
 #define PICO_DEFAULT_WS2812_PIN 20

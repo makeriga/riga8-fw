@@ -73,7 +73,11 @@ const char* const g_settings_descriptions[MOPT_COUNT] = {
     [MOPT_EXTERNAL_AUDIO]            = "Play audio over audio line out jack",
     [MOPT_FONT_COLOR]                = "Menu text color (0-63)",
     [MOPT_FONT_BACK_COLOR]           = "Menu background color (0-63)",
+#if RIGA8_BRANDING
+    [MOPT_FRUITJAM_VUMETER]          = "MUSIC: the lights dance to game sound",
+#else
     [MOPT_FRUITJAM_VUMETER]          = "RGB LEDs show audio level (VU)",
+#endif
     [MOPT_FRUITJAM_VOLUME_CONTROL]   = "Fruit Jam change volume (-63 to +23 dB)",
     [MOPT_DMG_PALETTE]               = "Color Palette for mono / DMG games",
     [MOPT_BORDER_MODE]               = "Select border artwork",
@@ -96,7 +100,11 @@ const char* const g_settings_descriptions[MOPT_COUNT] = {
     [MOPT_GENESIS_PAD]               = "3 or 6 button pad (Auto: game decides)",
     [MOPT_NES_PALETTE]               = "Colors used to draw the game",
     [MOPT_HSTX_CLOCK_FIX]            = "Fixes dots or lines on some TVs", // the USB controller cost is in the box, see menu.cpp
+#if RIGA8_BRANDING
+    [MOPT_BUTTON_LAYOUT]             = "Y/B: a 12-button pad's Y,B act as B,A",
+#else
     [MOPT_BUTTON_LAYOUT]             = "SNES: Y and B are NES B and A in game",
+#endif
     [MOPT_TATE_MODE]                 = "Picture for a monitor turned on its side",
 };
 

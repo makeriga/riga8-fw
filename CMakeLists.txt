@@ -17,6 +17,9 @@ progress_bar.cpp
 #ffwrappers.cpp
 crc32.cpp
 vumeter.cpp
+riga8lights.cpp # RIGA-8 LED chain; replaces vumeter.cpp when RIGA8_BOARD is set
+riga8ui.cpp # RIGA-8 boot screen, menu skin, logo and chime
+riga8covers.cpp # RIGA-8 cover browser (box art, preview, info card)
 soundrecorder.cpp
 samplesound.c
 wavplayer.cpp
@@ -73,6 +76,7 @@ pico_generate_pio_header(${projectname} ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 target_link_libraries(pico_shared 
                       INTERFACE 
                       pico_rand
+                      hardware_adc # riga8lights.cpp reads the USB-C CC lines
                       pico_fatfs
                       pico_audio_i2s
                       i2c_bus_recovery

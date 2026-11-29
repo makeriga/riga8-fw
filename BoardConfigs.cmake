@@ -641,7 +641,7 @@ elseif ( HW_CONFIG EQUAL 16 )
     #   so stdio UART0 moves to the debug pads on GPIO 28 (TX) / 29 (RX).
     # SD card: SPI1, MISO 8, CS 9, SCK 10, MOSI 11.
     # Controller port A: DATA 2, LATCH 3, CLK 4. Port B: CLK 5, LATCH 6, DATA 7.
-    # LEDs: 6 x XL-1615 (WS2812 protocol) on GPIO 20, non-inverting shifter.
+    # LEDs: 12 x TZ-3528S2RGB (WS2812 protocol) on GPIO 20, non-inverting shifter.
     # --------------------------------------------------------------------
     set(PICO_BOARD "riga8")
     set(DVICONFIG "dviConfig_AdafruitFruitJam" CACHE STRING "Select a default pin configuration from common_dvi_pin_configs.h")
@@ -685,11 +685,14 @@ elseif ( HW_CONFIG EQUAL 16 )
     # APS6404L at 3.3 V: keep the PSRAM clock at or below 109 MHz
     # (252 MHz -> /3 = 84 MHz, 378 MHz -> /4 = 94.5 MHz).
     set(PSRAM_MAX_FREQ_HZ 109000000 CACHE STRING "Highest PSRAM (QMI CS1) clock in Hz")
-    # NeoPixel chain: reuse the Fruit Jam VU meter, 6 LEDs on GPIO 20, no toggle button.
+    # NeoPixel chain: reuse the Fruit Jam VU meter, 12 TZ-3528S2RGB on GPIO 20 (MALA), no toggle button.
+    # Chain order: LED1-8 the light line left to right on the face, LED9-12 the sheet LEDs right to left.
     set(ENABLE_VU_METER 1 CACHE BOOL "Enable VU meter (NeoPixel leds)")
-    set(VU_METER_LED_COUNT 6 CACHE STRING "Number of LEDs in the NeoPixel chain")
+    set(VU_METER_LED_COUNT 12 CACHE STRING "Number of LEDs in the NeoPixel chain")
     set(VU_METER_TOGGLE_PIN -1 CACHE STRING "GPIO of the VU meter toggle button, -1 = none")
-    set(LED_BOOT_ANIMATION 1 CACHE BOOL "Play a short LED animation at boot")
+    # RIGA-8 runs its own light show (pico_shared/riga8lights.cpp, synced to the splash), so the
+    # upstream blocking boot comet is off.
+    set(LED_BOOT_ANIMATION 0 CACHE BOOL "Play a short LED animation at boot")
     set(RIGA8_BRANDING 1 CACHE BOOL "RIGA-8 on-screen branding")
 endif ( )
 if ( NOT DEFINED FLASH_RESERVED_TOP )

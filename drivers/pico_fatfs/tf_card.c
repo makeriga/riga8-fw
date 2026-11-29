@@ -5,6 +5,7 @@
 #include "pio_spi.h"
 
 #include "pico/stdlib.h"
+#include <stdio.h>
 
 /*--------------------------------------------------------------------------
    SPI and Pin selection
@@ -107,6 +108,20 @@ static inline uint32_t _millis(void)
     return to_ms_since_boot(get_absolute_time());
 }
 
+/* How long a card may hold DO low while it programs a block. The SD spec
+   allows 250 ms (SDSC) or 500 ms (SDHC) per block, and old small cards
+   exceed that now and then, mostly when they erase internally. Waiting
+   longer costs nothing when the card is ready: the loop exits at once. */
+#define BUSY_TIMEOUT_MS 1500
+
+/* Error recovery: a failed read or write re-initialises the card and tries
+   again, sector by sector on the last tries. Without this one timeout left
+   the card in the middle of a multi-block write, every later command
+   failed, and the rom browser came back empty until a power cycle. */
+#define IO_ATTEMPTS 3
+
+static int  _recoveries = 0;         /* card re-inits since boot, for the log */
+
 /*-----------------------------------------------------------------------*/
 /* SPI controls (Platform dependent)                                     */
 /*-----------------------------------------------------------------------*/
@@ -166,7 +181,11 @@ static void pico_fatfs_init_spi_pio(void)
 
     uint f_clk_sys = frequency_count_khz(CLOCKS_FC0_SRC_VALUE_CLK_SYS);
 
-    uint offset = pio_add_program(_pio_spi.pio, &spi_cpha0_program);
+    /* disk_initialize() runs again when a card is recovered after an error
+       (see card_recover()), so load the program only once. */
+    static int loaded_offset = -1;
+    if (loaded_offset < 0) loaded_offset = (int) pio_add_program(_pio_spi.pio, &spi_cpha0_program);
+    uint offset = (uint) loaded_offset;
     pio_spi_init(_pio_spi.pio, _pio_spi.sm, offset,
         8,       // 8 bits per SPI frame
         (float) f_clk_sys / (_config.clk_slow / KHZ) / 4,  // 4 PIO input clock cycles to generate one SPI clock cycle
@@ -331,7 +350,7 @@ int _select (void)  /* 1:OK, 0:Timeout */
 {
     CS_LOW();       /* Set CS# low */
     xchg_spi(0xFF); /* Dummy clock (force DO enabled) */
-    if (wait_ready(500)) return 1;  /* Wait for card ready */
+    if (wait_ready(BUSY_TIMEOUT_MS)) return 1;  /* Wait for card ready */
 
     deselect();
     return 0;   /* Timeout */
@@ -495,6 +514,74 @@ DSTATUS disk_status (
 
 
 /*-----------------------------------------------------------------------*/
+/* Error recovery                                                        */
+/*-----------------------------------------------------------------------*/
+
+/* Bring a card back after a failed transfer: end a multi-block write it may
+   still be in, wait for it to finish programming, and run the power-up
+   sequence again. From the second recovery on, the fast clock is halved
+   (down to 4 MHz) in case the failures are signal integrity. 1: card ready. */
+static
+int card_recover (
+    const char* what,
+    LBA_t sector,
+    UINT count,
+    int attempt
+)
+{
+    _recoveries++;
+    printf("SD: %s of %u sector(s) at %lu failed, re-initialising the card (try %d, recovery %d since boot)\n",
+           what, count, (unsigned long) sector, attempt + 1, _recoveries);
+    CS_LOW();
+    xchg_spi(0xFD);                 /* STOP_TRAN token; an idle card ignores it */
+    wait_ready(BUSY_TIMEOUT_MS);
+    deselect();
+
+    if (_recoveries >= 2 && _config.clk_fast > 8 * MHZ) {
+        _config.clk_fast /= 2;
+        printf("SD: fast clock lowered to %u kHz\n", _config.clk_fast / KHZ);
+    }
+
+    Stat |= STA_NOINIT;
+    disk_initialize(0);
+    if (Stat & STA_NOINIT) {
+        printf("SD: card did not come back\n");
+        return 0;
+    }
+    return 1;
+}
+
+/* One try at reading count sectors. 1: OK, 0: error. */
+static
+int read_sectors_once (
+    BYTE* buff,
+    LBA_t sector,
+    UINT count
+)
+{
+    DWORD addr = (CardType & CT_BLOCK) ? (DWORD) sector : (DWORD) sector * 512; /* byte addressing cards */
+    int ok = 0;
+
+    if (count == 1) {   /* Single sector read */
+        ok = (send_cmd(CMD17, addr) == 0)   /* READ_SINGLE_BLOCK */
+             && rcvr_datablock(buff, 512);
+    }
+    else {              /* Multiple sector read */
+        if (send_cmd(CMD18, addr) == 0) {  /* READ_MULTIPLE_BLOCK */
+            UINT left = count;
+            do {
+                if (!rcvr_datablock(buff, 512)) break;
+                buff += 512;
+            } while (--left);
+            ok = (left == 0);
+            send_cmd(CMD12, 0);             /* STOP_TRANSMISSION */
+        }
+    }
+    deselect();
+    return ok;
+}
+
+/*-----------------------------------------------------------------------*/
 /* Read sector(s)                                                        */
 /*-----------------------------------------------------------------------*/
 
@@ -506,28 +593,14 @@ DRESULT disk_read (
 )
 {
     if (drv || !count) return RES_PARERR;       /* Check parameter */
-    if (Stat & STA_NOINIT) return RES_NOTRDY;   /* Check if drive is ready */
 
-    if (!(CardType & CT_BLOCK)) sector *= 512;  /* LBA ot BA conversion (byte addressing cards) */
-
-    if (count == 1) {   /* Single sector read */
-        if ((send_cmd(CMD17, sector) == 0)  /* READ_SINGLE_BLOCK */
-            && rcvr_datablock(buff, 512)) {
-            count = 0;
-        }
+    for (int attempt = 0; attempt < IO_ATTEMPTS; attempt++) {
+        if (attempt > 0 && !card_recover("read", sector, count, attempt)) continue;
+        if (Stat & STA_NOINIT) return RES_NOTRDY;   /* Check if drive is ready */
+        if (read_sectors_once(buff, sector, count)) return RES_OK;
     }
-    else {              /* Multiple sector read */
-        if (send_cmd(CMD18, sector) == 0) { /* READ_MULTIPLE_BLOCK */
-            do {
-                if (!rcvr_datablock(buff, 512)) break;
-                buff += 512;
-            } while (--count);
-            send_cmd(CMD12, 0);             /* STOP_TRANSMISSION */
-        }
-    }
-    deselect();
-
-    return count ? RES_ERROR : RES_OK;  /* Return result */
+    printf("SD: read at sector %lu failed after %d attempts\n", (unsigned long) sector, IO_ATTEMPTS);
+    return RES_ERROR;
 }
 
 
@@ -568,17 +641,64 @@ int xmit_datablock (    /* 1:OK, 0:Error */
 )
 {
     BYTE resp;
-    if (!wait_ready(500)) return 0;
+    if (!wait_ready(BUSY_TIMEOUT_MS)) {
+        printf("SD: card busy for more than %d ms before token %02X\n", BUSY_TIMEOUT_MS, token);
+        return 0;
+    }
     xchg_spi(token); /* Xmit data token */
     if (token != 0xFD) { /* Is data token */
         xmit_spi_multi(buff, 512); /* Xmit the data block to the MMC */
         xchg_spi(0xFF); /* CRC (Dummy) */
         xchg_spi(0xFF);
-        resp = xchg_spi(0xFF); /* Reveive data response */
-        if ((resp & 0x1F) != 0x05) /* If not accepted, return with error */
+        /* The data response follows the CRC at once on most cards; allow a
+           few idle bytes before it for the ones that are slower. */
+        int n = 8;
+        do {
+            resp = xchg_spi(0xFF); /* Reveive data response */
+        } while (resp == 0xFF && --n);
+        if ((resp & 0x1F) != 0x05) { /* If not accepted, return with error */
+            printf("SD: data block rejected, response %02X\n", resp);
             return 0;
+        }
     }
     return 1;
+}
+
+/* One try at writing count sectors. 1: OK, 0: error. */
+static
+int write_sectors_once (
+    const BYTE* buff,
+    LBA_t sector,
+    UINT count
+)
+{
+    DWORD addr = (CardType & CT_BLOCK) ? (DWORD) sector : (DWORD) sector * 512; /* byte addressing cards */
+    int ok = 0;
+
+    if (count == 1) {   /* Single sector write */
+        ok = (send_cmd(CMD24, addr) == 0)   /* WRITE_BLOCK */
+             && xmit_datablock(buff, 0xFE);
+    }
+    else {              /* Multiple sector write */
+        if (CardType & CT_SDC) send_cmd(ACMD23, count); /* Predefine number of sectors */
+        if (send_cmd(CMD25, addr) == 0) {  /* WRITE_MULTIPLE_BLOCK */
+            UINT left = count;
+            do {
+                if (!xmit_datablock(buff, 0xFC)) break;
+                buff += 512;
+            } while (--left);
+            ok = (left == 0);
+            if (!xmit_datablock(0, 0xFD)) ok = 0;    /* STOP_TRAN token */
+        }
+    }
+    /* Let the card finish programming here, so a card that never comes back
+       is reported against this write and not against the next command. */
+    if (ok && !wait_ready(BUSY_TIMEOUT_MS)) {
+        printf("SD: card still busy %d ms after a write\n", BUSY_TIMEOUT_MS);
+        ok = 0;
+    }
+    deselect();
+    return ok;
 }
 
 /*-----------------------------------------------------------------------*/
@@ -593,32 +713,27 @@ DRESULT disk_write (
 )
 {
     if (drv || !count) return RES_PARERR;       /* Check parameter */
-    if (Stat & STA_NOINIT) return RES_NOTRDY;   /* Check drive status */
     if (Stat & STA_PROTECT) return RES_WRPRT;   /* Check write protect */
 
-    if (!(CardType & CT_BLOCK)) sector *= 512;  /* LBA ==> BA conversion (byte addressing cards) */
-
-    if (!_select()) return RES_NOTRDY;
-
-    if (count == 1) {   /* Single sector write */
-        if ((send_cmd(CMD24, sector) == 0)  /* WRITE_BLOCK */
-            && xmit_datablock(buff, 0xFE)) {
-            count = 0;
-        }
-    }
-    else {              /* Multiple sector write */
-        if (CardType & CT_SDC) send_cmd(ACMD23, count); /* Predefine number of sectors */
-        if (send_cmd(CMD25, sector) == 0) { /* WRITE_MULTIPLE_BLOCK */
-            do {
-                if (!xmit_datablock(buff, 0xFC)) break;
+    for (int attempt = 0; attempt < IO_ATTEMPTS; attempt++) {
+        if (attempt > 0 && !card_recover("write", sector, count, attempt)) continue;
+        if (Stat & STA_NOINIT) return RES_NOTRDY;
+        if (attempt == 0) {
+            if (write_sectors_once(buff, sector, count)) return RES_OK;
+        } else {
+            /* After a failure go one sector at a time: no multi-block
+               state for the card to get stuck in, and the sectors that
+               made it are not sent again. */
+            while (count && write_sectors_once(buff, sector, 1)) {
                 buff += 512;
-            } while (--count);
-            if (!xmit_datablock(0, 0xFD)) count = 1;    /* STOP_TRAN token */
+                sector++;
+                count--;
+            }
+            if (!count) return RES_OK;
         }
     }
-    deselect();
-
-    return count ? RES_ERROR : RES_OK;  /* Return result */
+    printf("SD: write at sector %lu failed after %d attempts\n", (unsigned long) sector, IO_ATTEMPTS);
+    return RES_ERROR;
 }
 #endif
 

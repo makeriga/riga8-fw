@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
+#include <stdlib.h>
 #include <memory>
 #include "pico.h"
 #include "pico/stdlib.h"
@@ -24,6 +26,8 @@
 #include "settings.h"
 #include "ffwrappers.h"
 #include "vumeter.h"
+#include "riga8ui.h"
+#include "riga8covers.h"
 #include "DefaultSS.h"
 #include <stdint.h>
 #include "wavplayer.h"
@@ -34,6 +38,13 @@
 #define VIDEO_LINK_LABEL "DVI+A"
 #else
 #define VIDEO_LINK_LABEL "HDMI"
+#endif
+// On-screen wording: RIGA-8 shows neither console nor connector trade names, and its
+// pads plug into ports A and B (there is no Wii port).
+#if RIGA8_BRANDING
+#define R8TEXT(riga, upstream) riga
+#else
+#define R8TEXT(riga, upstream) upstream
 #endif
 const int8_t *g_settings_visibility;
 const uint8_t *g_available_screen_modes;
@@ -167,6 +178,71 @@ void menuApplyOverscan(int mode)
     s_colOffset = (mode >= 2) ? 1 : 0;
     menuScreenRows = MAX_SCREEN_ROWS - 2 * s_rowOffset;
     menuScreenCols = MAX_SCREEN_COLS - 2 * s_colOffset;
+}
+
+// True while the rom browser shows the RIGA-8 cover view (riga8covers.cpp).
+static inline bool coverView()
+{
+#if RIGA8_BRANDING && HSTX
+    return r8ui::menuLayout == r8ui::LAYOUT_COVERS;
+#else
+    return false;
+#endif
+}
+
+// RIGA-8 skin extras for the text-grid screens, both cleared by ClearScreen(): the title
+// band (skinTitle) and a glass card behind a centred message (menuCard).
+static const char *s_screenTitle = nullptr;
+static int8_t s_cardRow0 = -1, s_cardRow1 = -1;
+static const int CHINT_KEY = 0x27; // amber in the skin: button names
+static const int CHINT_DIM = 0x00; // lilac in the skin: descriptions, quiet text
+static const int CVALUE = 0x2C;    // cyan in the skin: setting values
+
+// Title of a text-grid screen. With the RIGA-8 skin it goes into the title band and true is
+// returned; otherwise the caller puts its own "-- Title --" line.
+static bool skinTitle(const char *title)
+{
+#if RIGA8_BRANDING && HSTX
+    s_screenTitle = title;
+    return true;
+#else
+    (void)title;
+    return false;
+#endif
+}
+
+// A glass card behind grid rows row0..row1 (RIGA-8 skin; ignored otherwise).
+static void menuCard(int row0, int row1)
+{
+    s_cardRow0 = (int8_t)row0;
+    s_cardRow1 = (int8_t)row1;
+}
+
+// "KEY WORD  KEY WORD" centred on a row: keys amber, words in fg. '_' in a word is a space.
+__attribute__((unused)) static void putHints(int row, const char *hints, int fg, int bg)
+{
+    int col = (SCREEN_COLS - (int)strlen(hints)) / 2;
+    if (col < 0)
+        col = 0;
+    char tok[24];
+    int token = 0;
+    for (const char *p = hints; *p;)
+    {
+        if (*p == ' ')
+        {
+            p++, col++;
+            continue;
+        }
+        int n = 0;
+        while (p[n] && p[n] != ' ' && n < (int)sizeof(tok) - 1)
+        {
+            tok[n] = p[n] == '_' ? ' ' : p[n];
+            n++;
+        }
+        tok[n] = 0;
+        putText(col, row, tok, (token & 1) ? fg : CHINT_KEY, bg);
+        col += n, p += n, token++;
+    }
 }
 
 static char *selectedRomOrFolder;
@@ -517,6 +593,67 @@ void RomSelect_PadState(DWORD *pdwPad1, bool ignorepushed = false)
 void RomSelect_DrawLine(int line, int selectedRow, int pixelsToSkip = 0)
 {
     WORD fgcolor, bgcolor;
+#if RIGA8_BRANDING && HSTX
+    {
+        // RIGA-8 skin (riga8ui.cpp): the text grid drawn over the face-art scene, on glass, in
+        // the R8 pixel font with a drop shadow, theme colours instead of the palette's, and a
+        // glowing bar for the selected row. Every menu screen goes through here unchanged.
+        const int frame = (int)hstx_getframecounter();
+        const int x0 = ((pixelsToSkip % SCREENWIDTH) / FONT_CHAR_WIDTH) * FONT_CHAR_WIDTH;
+        const int listY0 = (STARTROW + s_rowOffset) * FONT_CHAR_HEIGHT - 2;
+        const int listY1 = (ENDROW + 1 + s_rowOffset) * FONT_CHAR_HEIGHT + 3;
+        r8ui::menuBackgroundRow(line, frame, listY0, listY1);
+        const bool browser = r8ui::menuLayout == r8ui::LAYOUT_BROWSER;
+        const bool covers = r8ui::menuLayout == r8ui::LAYOUT_COVERS;
+        if (covers)
+        {
+            r8covers::row(line, frame);
+            selectedRow = -1; // the strip shows the highlight
+        }
+        else
+        {
+            if (s_cardRow0 >= 0)
+                r8ui::cardRow(line, 20, SCREENWIDTH - 20, (s_cardRow0 + s_rowOffset) * FONT_CHAR_HEIGHT - 7,
+                              (s_cardRow1 + 1 + s_rowOffset) * FONT_CHAR_HEIGHT + 6);
+            if (s_screenTitle && line < (s_rowOffset + 2) * FONT_CHAR_HEIGHT)
+            {
+                // two rows and 2x letters when the screen leaves row 1 empty
+                bool tall = true;
+                for (int col = 0; col < SCREEN_COLS && tall; col++)
+                {
+                    const charCell &c1 = screenBuffer[SCREEN_COLS + col];
+                    tall = c1.charvalue == ' ' && c1.bgcolor == s_marginColor;
+                }
+                r8ui::headerRow(line, s_rowOffset * FONT_CHAR_HEIGHT, s_screenTitle, tall);
+            }
+        }
+        if (selectedRow >= 0)
+        {
+            const int bx0 = browser ? 12 : 8;
+            r8ui::selectionRow(line, (selectedRow + s_rowOffset) * FONT_CHAR_HEIGHT, bx0, SCREENWIDTH - bx0);
+        }
+        const int row = line / FONT_CHAR_HEIGHT - s_rowOffset;
+        if (row >= 0 && row < SCREEN_ROWS)
+        {
+            // the row's text, set at the font's 6 px pitch (r8ui::gridRow)
+            r8ui::GridCell cells[MAX_SCREEN_COLS];
+            for (int col = 0; col < SCREEN_COLS; col++)
+            {
+                const int px = (col + s_colOffset) * FONT_CHAR_WIDTH;
+                const charCell &cell = screenBuffer[row * SCREEN_COLS + col];
+                const bool sel = row == selectedRow;
+                r8ui::GridCell &g = cells[col];
+                g.ch = px < x0 ? ' ' : (char)cell.charvalue;
+                g.tile = !sel && px >= x0 && cell.bgcolor != s_marginColor;
+                if (g.ch != ' ')
+                    g.fg = sel ? r8ui::C3{255, 255, 255} : r8ui::themeColour(NesMenuPalette[cell.fgcolor]);
+            }
+            r8ui::gridRow(line, (row + s_rowOffset) * FONT_CHAR_HEIGHT, cells, SCREEN_COLS, s_colOffset * FONT_CHAR_WIDTH);
+        }
+        r8ui::outputRow(WorkLineRom, 256, x0);
+        return;
+    }
+#endif
 
     auto pixelRow = WorkLineRom + pixelsToSkip;
     const WORD marginColor = NesMenuPalette[s_marginColor];
@@ -800,7 +937,8 @@ void DrawScreen(int selectedRow, int w = 0, int h = 0, uint16_t *imagebuffer = n
     char buttonLabel1[2];
     char buttonLabel2[2];
     getButtonLabels(buttonLabel1, buttonLabel2);
-    if (selectedRow != -1)
+    // RIGA-8: the browser writes its own footer (displayRoms); other screens have their help.
+    if (selectedRow != -1 && !(RIGA8_BRANDING && HSTX))
     {
         if (EXT_AUDIO_DACERROR())
         {
@@ -872,6 +1010,11 @@ void DrawScreen(int selectedRow, int w = 0, int h = 0, uint16_t *imagebuffer = n
 
 void ClearScreen(int color)
 {
+    s_screenTitle = nullptr;
+    s_cardRow0 = s_cardRow1 = -1;
+#if RIGA8_BRANDING && HSTX
+    r8ui::menuLayout = r8ui::LAYOUT_GENERIC; // displayRoms switches to the browser layout
+#endif
     s_marginColor = color;
     for (auto i = 0; i < SCREENBUFCELLS; i++)
     {
@@ -933,6 +1076,76 @@ void displayRoms(Frens::RomLister &romlister, int startIndex)
     auto y = STARTROW;
     auto entries = romlister.GetEntries();
     ClearScreen(settings.bgcolor);
+#if RIGA8_BRANDING && HSTX
+    {
+        // A folder with game metadata (Game.txt, Game.r8m) gets the cover browser, which
+        // draws the whole screen itself; the text grid stays empty.
+        if (r8covers::begin(romlister, settings.currentDir))
+        {
+            char b1[2], b2[2];
+            getButtonLabels(b1, b2);
+            r8covers::setHints(b1, b2);
+            r8ui::menuLayout = r8ui::LAYOUT_COVERS;
+            r8covers::select(settings.selectedRow - STARTROW + startIndex);
+            return;
+        }
+        // Logo band above STARTROW and the list panel are drawn by the skin. Games are listed
+        // by name (no extension), folders end in "/" in cyan; the footer names the buttons.
+        r8ui::menuLayout = r8ui::LAYOUT_BROWSER;
+        const int CDIM = 0x00, CAMBER = 0x27, CCYAN = 0x2C;
+        const int maxw = SCREEN_COLS - 4;
+        for (auto index = startIndex; index < romlister.Count() && y <= ENDROW; index++, y++)
+        {
+            auto info = entries[index];
+            if (info.IsDirectory)
+            {
+                snprintf(buffer, sizeof(buffer), "%.*s/", maxw - 1, info.Path);
+                putText(2, y, buffer, CCYAN, settings.bgcolor);
+            }
+            else
+            {
+                snprintf(buffer, sizeof(buffer), "%s", info.Path);
+                char *dot = strrchr(buffer, '.');
+                if (dot && dot != buffer)
+                    *dot = 0;
+                buffer[maxw] = 0;
+                putText(2, y, buffer, settings.fgcolor, settings.bgcolor);
+            }
+        }
+        if (romlister.Count() == 0)
+        {
+            putText(SCREEN_COLS / 2 - 6, STARTROW + 2, "NO GAMES HERE", CAMBER, settings.bgcolor);
+            putText(SCREEN_COLS / 2 - 15, STARTROW + 4, "COPY .NES FILES TO THE SD CARD", settings.fgcolor, settings.bgcolor);
+        }
+        // footer: "A PLAY   B BACK   SELECT SETTINGS", button names in amber
+        char b1[2], b2[2];
+        getButtonLabels(b1, b2);
+        const int hy = ENDROW + 2;
+        const int hx = (SCREEN_COLS - 31) / 2;
+        putText(hx, hy, b1, CAMBER, settings.bgcolor);
+        putText(hx + 2, hy, "PLAY", settings.fgcolor, settings.bgcolor);
+        putText(hx + 8, hy, b2, CAMBER, settings.bgcolor);
+        putText(hx + 10, hy, "BACK", settings.fgcolor, settings.bgcolor);
+        putText(hx + 16, hy, "SELECT", CAMBER, settings.bgcolor);
+        putText(hx + 23, hy, "SETTINGS", settings.fgcolor, settings.bgcolor);
+        if (isArtWorkEnabled())
+        {
+            putText(SCREEN_COLS / 2 - 5, hy + 1, "START", CAMBER, settings.bgcolor);
+            putText(SCREEN_COLS / 2 + 1, hy + 1, "INFO", settings.fgcolor, settings.bgcolor);
+        }
+        // bottom row, quiet: the folder on the left, the build on the right
+        const char *dir = settings.currentDir;
+        if (dir[0] && strcmp(dir, "/") != 0)
+        {
+            snprintf(s, sizeof(s), "%.24s", dir);
+            putText(1, SCREEN_ROWS - 1, s, CDIM, settings.bgcolor);
+        }
+        char versionStr[30];
+        getVersionString(versionStr, sizeof(versionStr));
+        putText(SCREEN_COLS - strlen(versionStr) - 1, SCREEN_ROWS - 1, versionStr, CDIM, settings.bgcolor);
+        return;
+    }
+#endif
     snprintf(s, sizeof(s), "- %s -", menutitle);
     putText(SCREEN_COLS / 2 - strlen(s) / 2, 0, s, settings.fgcolor, settings.bgcolor);
     snprintf(buffer, sizeof(buffer), "%uMHZ", clock_get_hz(clk_sys) / 1000000);
@@ -1065,16 +1278,24 @@ static void showMessageBox(const char *message1, unsigned short fgcolor, const c
     ClearScreen(settings.bgcolor);
     waitForNoButtonPress();
     int row = SCREEN_ROWS / 2 - 1;
+#if RIGA8_BRANDING && HSTX
+    // centred in a card, the last line (what to press) quiet
+    row = SCREEN_ROWS / 2 - (message2 ? 1 : 0) - (message3 ? 1 : 0);
+    menuCard(row - 1, row + (message2 ? 2 : 0) + (message3 ? 2 : 0) + 1);
+    const int quiet = CHINT_DIM;
+#else
+    const int quiet = settings.fgcolor;
+#endif
     putText(centerColClamped(strlen(message1)), row, message1, fgcolor, settings.bgcolor);
     if (message2)
     {
         row += 2;
-        putText(centerColClamped(strlen(message2)), row, message2, settings.fgcolor, settings.bgcolor);
+        putText(centerColClamped(strlen(message2)), row, message2, message3 ? settings.fgcolor : quiet, settings.bgcolor);
     }
     if (message3)
     {
         row += 2;
-        putText(centerColClamped(strlen(message3)), row, message3, settings.fgcolor, settings.bgcolor);
+        putText(centerColClamped(strlen(message3)), row, message3, quiet, settings.bgcolor);
     }
     DWORD waitPad;
     do
@@ -1105,13 +1326,18 @@ static bool showDialogYesNo(const char *message)
     putText(centerColClamped(strlen(message)), row, message, settings.fgcolor, settings.bgcolor);
 
     getButtonLabels(buttonLabel1, buttonLabel2);
+#if RIGA8_BRANDING && HSTX
+    menuCard(row - 1, row + 3);
+    snprintf(tmpMsg, sizeof(tmpMsg), "%s YES  %s NO", buttonLabel1, buttonLabel2);
+    putHints(row + 2, tmpMsg, settings.fgcolor, settings.bgcolor);
+#else
     snprintf(tmpMsg, sizeof(tmpMsg), "%s:Yes", buttonLabel1);
-    const char *optionNo = buttonLabel2;
     row += 2;
     putText(centerColClamped(strlen(tmpMsg)), row, tmpMsg, settings.fgcolor, settings.bgcolor);
     row += 1;
     snprintf(tmpMsg, sizeof(tmpMsg), "%s:No_", buttonLabel2);
     putText(centerColClamped(strlen(tmpMsg)), row, tmpMsg, settings.fgcolor, settings.bgcolor);
+#endif
     waitForNoButtonPress();
     DWORD waitPad;
     while (true)
@@ -1358,8 +1584,8 @@ static bool showVideoClockFixWarning()
         "lines in the picture.",
         "",
         "A USB controller can then no",
-        "longer be used. Use a NES,",
-        "SNES or Wii controller instead.",
+        R8TEXT("longer be used. Use a pad on", "longer be used. Use a NES,"),
+        R8TEXT("port A or B instead.", "SNES or Wii controller instead."),
         "",
         "To undo, delete the settings",
         "file on the SD card.",
@@ -1538,11 +1764,11 @@ static const char *ctPadTypeName(uint8_t type)
     switch (type)
     {
     case NESPAD_TYPE_NES:
-        return "NES pad, 8 buttons";
+        return R8TEXT("Pad, 8 buttons", "NES pad, 8 buttons");
     case NESPAD_TYPE_SNES:
-        return "SNES pad, 12 buttons";
+        return R8TEXT("Pad, 12 buttons", "SNES pad, 12 buttons");
     default:
-        return "NES or SNES pad";
+        return R8TEXT("Port pad", "NES or SNES pad");
     }
 }
 
@@ -1612,7 +1838,8 @@ static void showControllerTestScreen()
 
         ClearScreen(settings.bgcolor);
         const char *title = "-- Controller Test --";
-        putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
+        if (!skinTitle("Controller test"))
+            putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
         if (active < 0)
         {
             const char *prompt = "Press any button on a controller";
@@ -1769,7 +1996,8 @@ static bool showUsbDriveScreen()
         const char *w1 = "This board cannot drive the screen";
         const char *w2 = "while the card is on your computer.";
         const char *w3 = "The screen goes black until you finish.";
-        putText(centerColClamped(strlen(w0)), 0, w0, settings.fgcolor, settings.bgcolor);
+        if (!skinTitle("USB drive mode"))
+            putText(centerColClamped(strlen(w0)), 0, w0, settings.fgcolor, settings.bgcolor);
         putText(centerColClamped(strlen(w1)), 5, w1, settings.fgcolor, settings.bgcolor);
         putText(centerColClamped(strlen(w2)), 6, w2, settings.fgcolor, settings.bgcolor);
         putText(centerColClamped(strlen(w3)), 8, w3, settings.fgcolor, settings.bgcolor);
@@ -1855,7 +2083,8 @@ static bool showUsbDriveScreen()
 
         ClearScreen(settings.bgcolor);
         const char *title = "-- USB Drive Mode --";
-        putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
+        if (!skinTitle("USB drive mode"))
+            putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
 
         if (mounted)
         {
@@ -1966,8 +2195,257 @@ void DisplayFatalError(char *error)
     }
 }
 
+#if RIGA8_BRANDING && HSTX
+// ---------------------------------------------------------------------------
+// RĪGA-8 boot screen and screensaver (drawing kit, logo and chime: riga8ui.cpp).
+//
+// Boot: first 2.5 s of black while the TV locks on to the signal and opens its audio
+// (an LG set needed about that long; starting at once cost the first notes of the chime).
+// The LEDs breathe up meanwhile so the console visibly is on. Then, about 4.8 s, straight
+// into the menu with no button needed (any button skips it): a point of light opens into the
+// amber horizon bar while three bell notes climb; the sky, the sun with its three slats and
+// the grid floor fade in; the PCB's "RĪGA-8" wordmark drops into place in chrome on a wide
+// chord and a glint runs across it; "IZKLAIDES SISTĒMA" fades in below it, spaced to the
+// wordmark's width exactly as on the board. The LEDs run the same timeline (ledsSplashFrame).
+//
+// Screensaver: the same scene, slowly drifting (horizon, sun and grid all move, so nothing
+// stays put on the panel), with the logo and the credits bouncing around.
+// ---------------------------------------------------------------------------
+namespace riga8splash
+{
+    using namespace r8ui;
+    static const int SYNC_HOLD = 150;          // frames of black before the show
+    static const int RISE0 = 24, RISE_LEN = 80; // sunrise, frames
+    static const int GRID0 = 40, GRID_LEN = 50;
+    static const int WM_LEN = 24;               // the wordmark drop, ending on the chord
+    static const int WM0 = RIGA8_BOOT_CHORD - WM_LEN;
+    static const int GLINT_LEN = 30;
+    static const int SUB0 = 100, VER0 = 110;
+    static const int BOOT_FADE = 30;
+    static const int CREDIT_LEN = 150;          // screensaver: frames per credit
+
+    struct Credit
+    {
+        const char *role, *name;
+    };
+    static const Credit CREDITS[] = {
+        {"EMULATOR", "@jay_kumogata"},
+        {"PICO PORT", "@shuichi_takano"},
+        {"VIDEO DRIVER", "fliperama86"},
+        {"MENU & SD CARD", "@frenskefrens"},
+        {"CONTROLLERS", "@PaintYourDragon @adafruit"},
+        {"BASED ON", "PicoPlus-devel/pico-infonesPlus"},
+        {"MAKE RIGA 2026", "github.com/makeriga/RIGA-8  GPL-3.0"},
+    };
+    static const int N_CREDITS = sizeof(CREDITS) / sizeof(CREDITS[0]);
+
+    static void boot()
+    {
+        DWORD PAD1_Latch;
+        // Black while the display syncs. Audio packets already flow (silence), so the
+        // set's audio path is open by the time the chime starts.
+        for (int y = 0; y < H; y++)
+            memset(hstx_getlineFromFramebuffer(y), 0, W * sizeof(uint16_t));
+        for (int i = 0; i < SYNC_HOLD; i++)
+        {
+            Menu_LoadFrame();
+#if ENABLE_VU_METER
+            ledsBootWait(i, SYNC_HOLD);
+#endif
+        }
+
+        HZ = 140;
+        initStars(HZ - 30);
+        char ver[30];
+        getVersionString(ver, sizeof(ver), true);
+
+        const int wmW = logoWidth(LOGO_BOOT);
+        const int wmX = (W - wmW) / 2;
+        const int wmTop = 8;
+        const int subX = (W - subWidth()) / 2;
+        const int subTop = subTopBelow(wmTop);
+        const int verX = W - textWidth(ver, 1, 0) - 6;
+        const C3 flareC = {255, 214, 236};
+
+        chime::begin();
+        int f = 0, exitAt = -1, scroll = 0;
+        while (true)
+        {
+            chime::topUp();
+            Menu_LoadFrame();
+            chime::topUp();
+            RomSelect_PadState(&PAD1_Latch);
+            if (exitAt < 0 && ((PAD1_Latch > 0 && f > 10) || f >= RIGA8_BOOT_END))
+            {
+                exitAt = f;
+                chime::fadeOut(BOOT_FADE);
+            }
+            int fade = exitAt < 0 ? 256 : 256 - (f - exitAt) * 256 / BOOT_FADE;
+            if (fade <= 0)
+                break;
+
+            // Timeline
+            int skyA = ease(f, RIGA8_BOOT_SKY0, RIGA8_BOOT_SKY1 - RIGA8_BOOT_SKY0);
+            int rise = ease(f, RISE0, RISE_LEN);
+            int sunY = HZ - 6 + ((SUN_R + 14) * (256 - rise) >> 8);
+            int gridA = ease(f, GRID0, GRID_LEN);
+            scroll += 92;
+            // the horizon opening: half width of the lit bar, and the flare along it
+            int hw = f < RIGA8_BOOT_SWEEP0 ? -1 : 1 + (159 * ease(f, RIGA8_BOOT_SWEEP0, RIGA8_BOOT_SWEEP1 - RIGA8_BOOT_SWEEP0) >> 8);
+            int flare = f < RIGA8_BOOT_SWEEP0 ? 0 : 256 - ease(f, RIGA8_BOOT_SWEEP1, 46);
+            int wmA = ease(f, WM0, WM_LEN);
+            int wmY = wmTop - ((14 * (256 - wmA)) >> 8); // drops into place
+            int glint = NO_GLINT;
+            if (f >= RIGA8_BOOT_GLINT && f < RIGA8_BOOT_GLINT + GLINT_LEN)
+                glint = wmX - 30 + (f - RIGA8_BOOT_GLINT) * (wmW + 60) / GLINT_LEN;
+            int stA = ease(f, SUB0, 24);
+            int verA = ease(f, VER0, 30) * 3 / 4;
+
+            for (int y = 0; y < H; y++)
+            {
+                if ((y & 31) == 0)
+                    chime::topUp();
+                sceneRow(y, f, sunY, gridA, scroll);
+                if (y == HZ || y == HZ + 1)
+                {
+                    // the bar is lit only where the opening has reached
+                    for (int x = 0; x < W; x++)
+                    {
+                        int dx = x - SUN_X;
+                        if (dx < 0)
+                            dx = -dx;
+                        if (dx > hw)
+                            r8ui::R[x] = (uint8_t)((r8ui::R[x] * skyA) >> 8), r8ui::G[x] = (uint8_t)((r8ui::G[x] * skyA) >> 8), r8ui::B[x] = (uint8_t)((r8ui::B[x] * skyA) >> 8);
+                    }
+                }
+                else if (skyA < 256)
+                {
+                    scaleRow(skyA);
+                }
+                if (flare > 0 && hw >= 0)
+                {
+                    // a glow along the open bar: strongest on the bar, at its centre and at
+                    // the two running fronts
+                    int dy = y < HZ ? HZ - y : (y > HZ + 1 ? y - HZ - 1 : 0);
+                    if (dy < 9)
+                    {
+                        int rowA = flare * (9 - dy) / 9;
+                        for (int x = SUN_X - hw; x <= SUN_X + hw; x++)
+                        {
+                            if (x < 0 || x >= W)
+                                continue;
+                            int dx = x - SUN_X;
+                            if (dx < 0)
+                                dx = -dx;
+                            int front = hw - dx;
+                            int k = front < 14 ? 256 - front * 18 : 0;
+                            int c = 200 - dx * 200 / (hw + 1);
+                            int a = ((k > c ? k : c) * rowA) >> 8;
+                            if (dy > 0)
+                                a = a * 2 / 3;
+                            if (a > 0)
+                                blendPx(x, flareC, a > 256 ? 256 : a);
+                        }
+                    }
+                }
+                logoRow(y, LOGO_BOOT, wmX, wmY, wmA, glint);
+                subRow(y, subX + 1, subTop + 1, SHADOW, stA);
+                subRow(y, subX, subTop, CYAN, stA);
+                textRow(y, ver, verX + 1, 229, 1, 0, SHADOW, verA);
+                textRow(y, ver, verX, 228, 1, 0, DIMTEXT, verA);
+                outputRow(hstx_getlineFromFramebuffer(y), fade);
+            }
+#if ENABLE_VU_METER
+            ledsSplashFrame(f);
+#endif
+            f++;
+        }
+        chime::finish();
+    }
+
+    static void screensaver()
+    {
+        DWORD PAD1_Latch;
+        const int HZ_MID = 134, HZ_SWING = 8;
+        initStars(HZ_MID - HZ_SWING - 30);
+        const int BW = 264;                       // the bouncing block: logo, subtitle, credit panel
+        const int wmW = logoWidth(LOGO_BOOT);
+        const int subOff = subTopBelow(0);        // subtitle top, relative to the logo top
+        const int panelOff = subOff + subHeight() + 10;
+        const int BH = panelOff + 32;
+        int bx = rand() % (W - BW + 1);
+        int by = 4 + rand() % (H - BH - 8 + 1);
+        int dx = (rand() & 1) ? 1 : -1, dy = (rand() & 1) ? 1 : -1;
+        int ci = rand() % N_CREDITS;
+        int f = 0, scroll = 0;
+        while (true)
+        {
+            Menu_LoadFrame();
+            RomSelect_PadState(&PAD1_Latch);
+            if (PAD1_Latch > 0)
+                break;
+
+            // everything drifts: the horizon over 90 s, the sun sinking and rising over 60 s
+            HZ = HZ_MID + (int)(HZ_SWING * sinf(f * (6.2831853f / 5400.0f)));
+            int sunY = HZ - 6 + (int)(15.0f * (1.0f - cosf(f * (6.2831853f / 3600.0f))));
+            scroll += 36;
+            if ((f & 1) == 0)
+            {
+                bx += dx;
+                if (bx <= 0 || bx >= W - BW)
+                {
+                    bx = bx <= 0 ? 0 : W - BW;
+                    dx = -dx;
+                }
+            }
+            if (f % 3 == 0)
+            {
+                by += dy;
+                if (by <= 4 || by >= H - BH - 4)
+                {
+                    by = by <= 4 ? 4 : H - BH - 4;
+                    dy = -dy;
+                }
+            }
+            int u = f % CREDIT_LEN;
+            if (u == 0 && f > 0)
+                ci = (ci + 1) % N_CREDITS;
+            int cA = u < 16 ? u * 16 : (u > CREDIT_LEN - 16 ? (CREDIT_LEN - u) * 16 : 256);
+            int g = f % 600; // a glint every 10 s
+            const int wmX = bx + (BW - wmW) / 2;
+            int glint = g < GLINT_LEN ? wmX - 30 + g * (wmW + 60) / GLINT_LEN : NO_GLINT;
+            const int subX = bx + (BW - subWidth()) / 2;
+            const int py0 = by + panelOff, py1 = by + BH;
+            const Credit &cr = CREDITS[ci];
+            const int roleX = bx + (BW - textWidth(cr.role, 1, 0)) / 2;
+            const int nameX = bx + (BW - textWidth(cr.name, 1, 0)) / 2;
+            int inA = ease(f, 0, 40);
+
+            for (int y = 0; y < H; y++)
+            {
+                sceneRow(y, f, sunY, 256, scroll);
+                logoRow(y, LOGO_BOOT, wmX, by, 256, glint);
+                subRow(y, subX + 1, by + subOff + 1, SHADOW, 256);
+                subRow(y, subX, by + subOff, CYAN, 256);
+                glassRow(y, 224, bx, bx + BW, py0, py1);
+                textRow(y, cr.role, roleX, py0 + 7, 1, 0, AMBER, cA);
+                textRow(y, cr.name, nameX, py0 + 19, 1, 0, CREAM, cA);
+                outputRow(hstx_getlineFromFramebuffer(y), inA);
+            }
+            f++;
+        }
+        HZ = 140;
+        waitForNoButtonPress(); // the wake-up press must not act on the menu
+    }
+} // namespace riga8splash
+#endif // RIGA8_BRANDING && HSTX
+
 void showSplashScreen()
 {
+#if RIGA8_BRANDING && HSTX
+    riga8splash::boot();
+    return;
+#endif
     DWORD PAD1_Latch;
     // Every emulator lays its splash out for all 30 rows. Its text already stays off the
     // edges; only the colored border is drawn there.
@@ -2114,6 +2592,14 @@ void screenSaverWithArt(bool showdefault = false)
             }
             if (fr != FR_OK || buffer == nullptr)
             {
+#if RIGA8_BRANDING && HSTX
+                if (buffer)
+                    Frens::f_free(buffer);
+                Frens::f_free(PATH);
+                Frens::f_free(CHOSEN);
+                riga8splash::screensaver();
+                return;
+#endif
                 buffer = (uint8_t *)Frens::f_malloc(DEFAULT_SS_LEN);
                 memcpy(buffer, DEFAULT_SS, DEFAULT_SS_LEN);
             }
@@ -2191,6 +2677,18 @@ void screenSaverWithArt(bool showdefault = false)
 
 void screenSaver()
 {
+#if RIGA8_BRANDING && HSTX
+    // RIGA-8: box art from the SD card's metadata when it is there, otherwise the
+    // animated RIGA-8 scene (replaces the built-in bouncing image).
+    if (!wavplayer::isPlaying())
+    {
+        if (isArtWorkEnabled())
+            screenSaverWithArt(false);
+        else
+            riga8splash::screensaver();
+    }
+    return;
+#endif
 #if 0
     if (artworkEnabled)
     {
@@ -2515,6 +3013,7 @@ static void showLoadingScreen(const char *message = nullptr, int framesToWait = 
 #endif // 0
 #endif // HSTX
         ClearScreen(settings.bgcolor);
+        menuCard(SCREEN_ROWS / 2 - 1, SCREEN_ROWS / 2 + 1);
         if (message)
         {
             putText(SCREEN_COLS / 2 - strlen(message) / 2, SCREEN_ROWS / 2, message, settings.fgcolor, settings.bgcolor);
@@ -2977,7 +3476,8 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             char linebuf[48];
             ClearScreen(settings.bgcolor);
             getButtonLabels(buttonLabel1, buttonLabel2);
-            putText(9, 0, "-- Save/Load State --", settings.fgcolor, settings.bgcolor);
+            if (!skinTitle("Save and load"))
+                putText(9, 0, "-- Save/Load State --", settings.fgcolor, settings.bgcolor);
             putText(0, 2, "Choose slot:", settings.fgcolor, settings.bgcolor);
 
             for (int i = 0; i < MAXSAVESTATESLOTS && (4 + i) < ENDROW - 2; i++)
@@ -3373,7 +3873,8 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
         ClearScreen(settings.bgcolor);
         getButtonLabels(buttonLabel1, buttonLabel2);
         const char *title = "-- Recently Played --";
-        putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
+        if (!skinTitle("Recently played"))
+            putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
         snprintf(linebuf, sizeof(linebuf), "%d game%s%s", list->count,
                  list->count == 1 ? "" : "s", showReady ? "___[READY]:already in flash" : "");
         putText(1, 1, linebuf, settings.fgcolor, settings.bgcolor);
@@ -3881,10 +4382,16 @@ bool menuConfirmPrompt(const char *line1, const char *line2, const char *line3)
     char tmp[16];
     getButtonLabels(buttonLabel1, buttonLabel2);
     row++;
+#if RIGA8_BRANDING && HSTX
+    menuCard(SCREEN_ROWS / 2 - 4, row + 1);
+    snprintf(tmp, sizeof(tmp), "%s YES  %s NO", buttonLabel1, buttonLabel2);
+    putHints(row, tmp, settings.fgcolor, settings.bgcolor);
+#else
     snprintf(tmp, sizeof(tmp), "%s:Yes", buttonLabel1);
     putText(centerColClamped(strlen(tmp)), row++, tmp, settings.fgcolor, settings.bgcolor);
     snprintf(tmp, sizeof(tmp), "%s:No_", buttonLabel2);
     putText(centerColClamped(strlen(tmp)), row++, tmp, settings.fgcolor, settings.bgcolor);
+#endif
 
     waitForNoButtonPress();
     bool yes = false;
@@ -3914,6 +4421,7 @@ void menuNoticeScreen(const char *line1, const char *line2,
     if (line2) putText(centerColClamped(strlen(line2)), row++, line2, settings.fgcolor, settings.bgcolor);
     if (line3) putText(centerColClamped(strlen(line3)), row++, line3, settings.fgcolor, settings.bgcolor);
     if (line4) putText(centerColClamped(strlen(line4)), row++, line4, settings.fgcolor, settings.bgcolor);
+    menuCard(SCREEN_ROWS / 2 - 6, row);
     drawAllLines(-1);
     Menu_LoadFrame();
 
@@ -4302,7 +4810,9 @@ int showSettingsMenu(bool calledFromGame)
         int titleCol = (SCREEN_COLS - titleLen) / 2;
         if (titleCol < 0)
             titleCol = 0;
-        putText(titleCol, row++, "-- Settings --", CBLACK, CWHITE);
+        if (!skinTitle(calledFromGame ? "Game menu" : "Settings"))
+            putText(titleCol, row, "-- Settings --", CBLACK, CWHITE);
+        row++;
         // Blank spacer line
         putText(0, row++, "", CBLACK, CWHITE);
         // Up-scroll indicator (centered): shown when there are options above the window
@@ -4515,8 +5025,8 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_FRUITJAM_VUMETER:
             {
-                label = "Fruit Jam VU Meter";
-                value = working.flags.enableVUMeter ? "ON" : "OFF";
+                label = R8TEXT("Light line", "Fruit Jam VU Meter");
+                value = working.flags.enableVUMeter ? R8TEXT("MUSIC", "ON") : R8TEXT("CALM", "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_OVERCLOCK:
@@ -4642,7 +5152,7 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_NES_PALETTE:
             {
-                label = "NES Palette";
+                label = R8TEXT("Game Palette", "NES Palette");
                 // Listed only when a palette list is registered, see visibleIndices.
                 const int idx = working.flags.nesPalette;
                 value = (idx < s_paletteList->count) ? s_paletteList->names[idx] : "?";
@@ -4657,7 +5167,7 @@ int showSettingsMenu(bool calledFromGame)
             case MenuSettingsIndex::MOPT_BUTTON_LAYOUT:
             {
                 label = "Button Layout";
-                value = working.flags.snesButtonLayout ? "SNES" : "NES";
+                value = working.flags.snesButtonLayout ? R8TEXT("Y/B", "SNES") : R8TEXT("B/A", "NES");
                 break;
             }
             case MenuSettingsIndex::MOPT_TATE_MODE:
@@ -4762,7 +5272,26 @@ int showSettingsMenu(bool calledFromGame)
                 break;
             }
             snprintf(line, sizeof(line), "%s%s%s", label, (optIndex == MOPT_EXIT_GAME || optIndex == MOPT_SAVE_RESTORE_STATE || optIndex == MOPT_ENTER_BOOTSEL_MODE || optIndex == MOPT_REBOOT_TO_LOADER || optIndex == MOPT_RESET_GAME || optIndex == MOPT_CONTROLLER_TEST || optIndex == MOPT_RECENT_GAMES || optIndex == MOPT_USB_DRIVE_MODE) ? "" : ": ", value);
+#if RIGA8_BRANDING && HSTX
+            {
+                // label in cream, value in cyan in its own column
+                const bool action = !strstr(line, ": ");
+                putText(1, row, label, CBLACK, CWHITE);
+                if (!action && value && value[0])
+                {
+                    int vc = 23, ll = (int)strlen(label);
+                    if (vc < ll + 3)
+                        vc = ll + 3;
+                    char v[MAX_SCREEN_COLS + 1];
+                    int room = SCREEN_COLS - vc - 1;
+                    snprintf(v, sizeof(v), "%.*s", room > 0 ? room : 0, value);
+                    putText(vc, row, v, CVALUE, CWHITE);
+                }
+                row++;
+            }
+#else
             putText(0, row++, line, CBLACK, CWHITE);
+#endif
         }
         // Down-scroll indicator (centered): shown when there are options below the window
         putText(SCREEN_COLS / 2, downIndicatorRow,
@@ -4780,7 +5309,11 @@ int showSettingsMenu(bool calledFromGame)
             int col3 = startCol;
             for (int ai = 0; ai < 3; ++ai)
             {
+#if RIGA8_BRANDING && HSTX
+                int fg = (onActionRow && actionSubSelect == ai) ? CHINT_KEY : CBLACK;
+#else
                 int fg = (onActionRow && actionSubSelect == ai) ? CWHITE : CBLACK;
+#endif
                 int bg = (onActionRow && actionSubSelect == ai) ? CBLACK : CWHITE;
                 putText(col3, row, labels[ai], fg, bg);
                 col3 += lens[ai] + gap;
@@ -4844,9 +5377,43 @@ int showSettingsMenu(bool calledFromGame)
             putText(0, boxStartRow + 1,
                     "Turn this on if your TV or monitor shows small dots or lines in the picture. "
                     "A USB controller can then no longer be used. "
-                    "Use a NES, SNES or Wii controller instead.",
+                    R8TEXT("Use a pad on port A or B instead.", "Use a NES, SNES or Wii controller instead."),
                     CBLUE, CWHITE, true);
         }
+#if RIGA8_BRANDING && HSTX
+        {
+            const bool selectable = !onActionRow && visibleCount > 0 &&
+                                    (visibleIndices[selectedOptionIndex] == MOPT_EXIT_GAME ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_SAVE_RESTORE_STATE ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_ENTER_BOOTSEL_MODE ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_REBOOT_TO_LOADER ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_RESET_GAME ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_CONTROLLER_TEST ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_RECENT_GAMES ||
+                                     visibleIndices[selectedOptionIndex] == MOPT_USB_DRIVE_MODE);
+            // the description of the highlighted option, quiet, under the SAVE row
+            if (!onActionRow && visibleCount > 0)
+                putText(1, helpRowScreen, g_settings_descriptions[visibleIndices[selectedOptionIndex]], CHINT_DIM, CWHITE);
+            else
+            {
+                const char *actionHints[3] = {"Keep the changes", "Forget the changes", "Back to the defaults"};
+                putText(centerColClamped(strlen(actionHints[actionSubSelect])), helpRowScreen, actionHints[actionSubSelect], CHINT_DIM, CWHITE);
+            }
+            // two short hint lines: moving and changing, then leaving
+            if (onActionRow)
+                snprintf(line, sizeof(line), "LEFT/RIGHT CHOOSE  %s CONFIRM", buttonLabel1);
+            else if (selectable)
+                snprintf(line, sizeof(line), "UP/DOWN MOVE  %s OPEN", buttonLabel1);
+            else
+                snprintf(line, sizeof(line), "UP/DOWN MOVE  LEFT/RIGHT CHANGE");
+            putHints(SCREEN_ROWS - 2, line, CBLACK, CWHITE);
+            if (onActionRow)
+                snprintf(line, sizeof(line), "%s BACK", buttonLabel2);
+            else
+                snprintf(line, sizeof(line), "%s BACK  SELECT GO_TO_SAVE", buttonLabel2);
+            putHints(SCREEN_ROWS - 1, line, CBLACK, CWHITE);
+        }
+#else
         // Help text (dynamic button labels)
 
         if (!onActionRow && visibleCount > 0)
@@ -4914,6 +5481,7 @@ int showSettingsMenu(bool calledFromGame)
         if (col < 0)
             col = 0;
         putText(col, row++, line, CBLACK, CWHITE);
+#endif
 #if 0
         putText(0, helpRowScreen + 3, "System info:", CBLACK, CWHITE);
         Frens::getFsInfo(line, sizeof(line));
@@ -5259,7 +5827,7 @@ int showSettingsMenu(bool calledFromGame)
                         // menu again to switch the fix back off.
                         if (!working.flags.hstxClockFix && !nonUsbControllerFound())
                         {
-                            showMessageBox("No NES, SNES or Wii controller found.", CRED,
+                            showMessageBox(R8TEXT("No pad found on port A or B.", "No NES, SNES or Wii controller found."), CRED,
                                            "Connect one and press a button on it.");
                             startFrames = -1; // time spent on the message must not trip the screensaver
                             break;
@@ -5676,7 +6244,16 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
     EXT_AUDIO_DISABLE();
 #endif
 #if ENABLE_VU_METER
+#if defined(RIGA8_BOARD)
+    // The splash runs its own light show from dark; otherwise go straight to the menu's
+    // resting state (art lit, dim gradient on the line).
+    if (showSplash && strlen(errorMessage) == 0 && !watchdog_enable_caused_reboot())
+        ledsAllDark();
+    else
+        ledsMenuIdle();
+#else
     turnOffAllLeds();
+#endif
 #endif
     // artworkEnabled = isArtWorkEnabled();
     crcOffset = FrensSettings::getEmulatorType() == FrensSettings::emulators::NES ? 16 : 0; // crc offset according to  https://github.com/ducalex/retro-go-covers
@@ -5732,6 +6309,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
 #if !BOOTLOADER_BUILD
         printf("Showing splash screen\n");
         showSplashScreen();
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+        ledsMenuIdle();
+#endif
 #else
         printf("Bootloader build, skipping splash screen\n");
 #endif
@@ -5857,8 +6437,30 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         }
 #endif
         errorInSavingRom = false;
+#if RIGA8_BRANDING && HSTX
+        if (coverView())
+        {
+            r8covers::select(index);
+            r8covers::tick(frameCount); // slides the strip, reads a slice of the metadata
+        }
+#endif
         DrawScreen(settings.selectedRow);
         RomSelect_PadState(&PAD1_Latch);
+        if (coverView())
+        {
+            // The strip runs left to right: LEFT/RIGHT step through the games (the list's
+            // UP/DOWN below) and UP/DOWN turn a page (the list's LEFT/RIGHT).
+            DWORD v = PAD1_Latch & ~(DWORD)(UP | DOWN | LEFT | RIGHT);
+            if (PAD1_Latch & LEFT)
+                v |= UP;
+            if (PAD1_Latch & RIGHT)
+                v |= DOWN;
+            if (PAD1_Latch & UP)
+                v |= LEFT;
+            if (PAD1_Latch & DOWN)
+                v |= RIGHT;
+            PAD1_Latch = v;
+        }
         if (resetScreenSaver)
         {
             resetScreenSaver = false;
@@ -5884,8 +6486,11 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
 #endif
             // reset horizontal scroll of highlighted row
             settings.horzontalScrollIndex = 0;
-            putText(3, settings.selectedRow, selectedRomOrFolder, settings.fgcolor, settings.bgcolor);
-            putText(SCREEN_COLS - 1, settings.selectedRow, " ", settings.bgcolor, settings.bgcolor);
+            if (!coverView())
+            {
+                putText(3, settings.selectedRow, selectedRomOrFolder, settings.fgcolor, settings.bgcolor);
+                putText(SCREEN_COLS - 1, settings.selectedRow, " ", settings.bgcolor, settings.bgcolor);
+            }
             // if ((PAD1_Latch & Y) == Y)
             // {
             //     fgcolor++;
@@ -6054,6 +6659,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                 if (settingsResult == 1)
                 {
                     // reload rom list to apply possible changes
+#if RIGA8_BRANDING && HSTX
+                    r8covers::invalidate(); // USB drive mode may have changed the files
+#endif
                     romlister.list(settings.currentDir);
                 }
                 if (settingsResult == 2)
@@ -6145,6 +6753,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                     wavplayer::reset();
                     lastWavPath[0] = '\0';
 #endif
+#if RIGA8_BRANDING && HSTX
+                    r8covers::end(); // the game needs the memory
+#endif
                     showLoadingScreen();
                     fr = f_getcwd(curdir, sizeof(curdir)); // f_getcwd(curdir, sizeof(curdir));
                     printf("Current dir: %s\n", curdir);
@@ -6152,6 +6763,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                     {
                         break; // from while(1) loop, so we can reboot or return to main.cpp
                     }
+#if RIGA8_BRANDING && HSTX
+                    displayRoms(romlister, settings.firstVisibleRowINDEX); // back to the browser
+#endif
                 }
             }
             else if (((PAD1_Latch & A) == A || (PAD1_Latch & START) == START) && selectedRomOrFolder && isWav)
@@ -6193,7 +6807,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         selectedRomOrFolder = (romlister.Count() > 0) ? entries[newIdx].Path : nullptr;
 
         // scroll selected row horizontally if textsize exceeds rowlength
-        if (selectedRomOrFolder)
+        if (selectedRomOrFolder && !coverView())
         {
             if ((frameCount % 30) == 0)
             {
@@ -6213,7 +6827,12 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         {
             totalFrames = frameCount;
         }
-        if ((frameCount - totalFrames) > 800)
+#if RIGA8_BRANDING && HSTX
+        const int idleLimit = coverView() ? r8covers::idleFrames() : 800;
+#else
+        const int idleLimit = 800;
+#endif
+        if ((frameCount - totalFrames) > idleLimit)
         {
             // printf("Starting screensaver\n");
             totalFrames = -1;
@@ -6227,6 +6846,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
             }
         }
     } // while 1
+#if RIGA8_BRANDING && HSTX
+    r8covers::end();
+#endif
 
     // A game picked from the recently played list is started here, outside the
     // browser loop, so it takes exactly the same path as a normal launch.

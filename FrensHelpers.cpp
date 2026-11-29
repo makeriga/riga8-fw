@@ -1751,6 +1751,19 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 #if NES_PIN_CLK_1 != -1
         nespad_begin(1, CPUFreqKHz, NES_PIN_CLK_1, NES_PIN_DATA_1, NES_PIN_LAT_1, NES_PIO_1);
 #endif
+#if defined(RIGA8_BOARD)
+        // EMC review (Riga-8 08-firmware/firmware.md): the controller ports' CLK and LATCH
+        // leave the box on the cables, so drive them at 2 mA with slow edges. They see
+        // 1 k series resistors and a 74HC165, which is fine with that at 77 kHz.
+        {
+            const uint portPins[] = {NES_PIN_CLK, NES_PIN_LAT, NES_PIN_CLK_1, NES_PIN_LAT_1};
+            for (uint pin : portPins)
+            {
+                gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_2MA);
+                gpio_set_slew_rate(pin, GPIO_SLEW_RATE_SLOW);
+            }
+        }
+#endif
         // Initialize the Wii Pad, but only if the pins are defined and WIIPAD_DELAYED_START is not set
         // This allows for delayed initialization if needed to avoid conflicts with other I2C devices
         // like the DAC on Fruit Jam.
