@@ -43,23 +43,26 @@ theirs. `&amp; &lt; &gt; &quot; &apos;` and `&#NNN;` are decoded.
 | Tag | Shown as | Notes |
 |---|---|---|
 | `name` | the card's title (2 lines at most) | standard |
-| `tagline` | the line under the title | RĪGA-8; the card falls back to `genre` |
+| `tagline` | the line under the title | RĪGA-8; the card falls back to `genre`. Must wrap (at word breaks) into 2 lines of 24 |
 | `genre` | in the info line, and on the details page | standard |
 | `players` | "1-2 PLAYERS" | standard |
 | `releasedate` | the year (details page: month and year) | standard, `YYYYMMDDT000000` |
 | `developer`, `publisher` | details page | standard |
 | `rating` | stars on the details page | standard, `0.0` to `1.0`; leave it out for our own games |
-| `desc` | the scrolling description | standard. Plain text; a blank line (two newlines) starts a new paragraph. Write 300-1200 characters: the card scrolls it, the details page shows all of it. |
+| `desc` | the scrolling description | standard. Plain text; a blank line inside the tag (two newlines) starts a new paragraph, single newlines are spaces. Write 300-1200 characters: the card scrolls it, the details page shows all of it. |
 
-The console's font has capital letters only (Latvian ones included) and the card is 24
-characters wide: keep `name` short enough for two lines, `tagline` for one or two.
+The console's font has capital letters only: lower case is shown as capitals. It draws
+printable ASCII and the Latvian letters Ā Č Ē Ģ Ī Ķ Ļ Ņ Š Ū Ž (either case); typographic
+quotes, dashes and the ellipsis become their ASCII look-alikes, anything else is left out
+(no `·`, no emoji). The card is 24 characters wide: `name` and `tagline` must each wrap
+into 2 lines. On the details page a name of at most 13 characters per line is drawn at 2x.
 
 ## Box art: `images/160/<C>/<CRC>.555`
 
 Little endian: `uint16 width`, `uint16 height`, then `width * height` pixels, row by row.
 `.555` pixels are `r << 10 | g << 5 | b` (5 bits each), `.444` pixels `r << 8 | g << 4 | b`
-(4 bits each). Width 160 (the standard), height up to 224: a portrait box cover, like the
-upstream packs. The strip shows it at 44 x 60, the preview screen and the details page
+(4 bits each). Width 160 (the standard), height up to 224 (the console takes up to 240): a
+portrait box cover, like the upstream packs. The console box-filters it to the sizes it shows. The strip shows it at 44 x 60, the preview screen and the details page
 larger, so draw it to read at that size: a big title and a clear picture.
 
 ## Preview: `video/<C>/<CRC>.r8m` (RĪGA-8)
