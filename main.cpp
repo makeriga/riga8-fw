@@ -1704,6 +1704,15 @@ int main()
 
     vreg_voltage voltage = VREG_VOLTAGE_1_30;
 #if HSTX
+#if FIXED_OVERCLOCK
+    // One hardware, one firmware: always at the overclock. Normal and high clock
+    // are both the overclock, so nothing (settings, FlashParams, the menu) can
+    // switch it off, and FlashParams written at another clock are ignored.
+    Frens::setOverclockLimits(Frens::getMaxFreqKHz(), Frens::getMaxFreqKHz(),
+                              Frens::getMaxVoltage(), Frens::getMaxVoltage());
+    CPUFreqKHz = Frens::getMaxFreqKHz();
+    voltage = Frens::getMaxVoltage();
+#endif
     Frens::FlashParams *flashParams;
     // assign flashParams to point to flash location
     bool freqOverruled = false;
@@ -1750,6 +1759,10 @@ int main()
     //     - When using framebuffer, AUDIOBUFFERSIZE must be increased to 1024
     //     - Top and bottom margins are reset to zero
     isFatalError = !Frens::initAll(selectedRom, CPUFreqKHz, 4, 4, AUDIOBUFFERSIZE, false, true);
+#if FIXED_OVERCLOCK
+    // Games that ask for Overclock ON (Lagrange Point) find it on.
+    settings.flags.overclock = 1;
+#endif
 #if HSTX
     // No HDMI mode saved yet, or SELECT held: "Keep this picture?" (videomode.h).
     // Reboots into the next mode, or after saving this one; returns otherwise.
@@ -1774,6 +1787,11 @@ int main()
     // The Video Clock Fix only matters at the overclock (378 MHz). It costs the
     // built-in USB port, so PIO-USB builds force it instead (NES_OVERCLOCK_FIX).
     g_settings_visibility_nes[MOPT_HSTX_CLOCK_FIX] = g_settings_visibility_nes[MOPT_OVERCLOCK] && !CFG_TUH_RPI_PIO_USB;
+#if FIXED_OVERCLOCK || HSTX_ALWAYS_ON_PLL_USB
+    // Fixed by the board (BoardConfigs.cmake): nothing to choose.
+    g_settings_visibility_nes[MOPT_OVERCLOCK] = 0;
+    g_settings_visibility_nes[MOPT_HSTX_CLOCK_FIX] = 0;
+#endif
     g_settings_visibility = g_settings_visibility_nes;
     g_available_screen_modes = g_available_screen_modes_nes;
     while (true)
