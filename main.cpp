@@ -15,6 +15,7 @@
 #include "rom_selector.h"
 #include "menu.h"
 #include "nespad.h"
+#include "videomode.h"
 #include "wiipad.h"
 #include "FrensHelpers.h"
 #include "settings.h"
@@ -1749,6 +1750,11 @@ int main()
     //     - When using framebuffer, AUDIOBUFFERSIZE must be increased to 1024
     //     - Top and bottom margins are reset to zero
     isFatalError = !Frens::initAll(selectedRom, CPUFreqKHz, 4, 4, AUDIOBUFFERSIZE, false, true);
+#if HSTX
+    // No HDMI mode saved yet, or SELECT held: "Keep this picture?" (videomode.h).
+    // Reboots into the next mode, or after saving this one; returns otherwise.
+    videomode::runProbe();
+#endif
 
     scaleMode8_7_ = Frens::applyScreenMode(settings.screenMode);
     menuSetPaletteList(&nesPaletteList);
