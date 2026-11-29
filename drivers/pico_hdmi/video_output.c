@@ -390,11 +390,15 @@ static inline void __not_in_flash_func(video_output_handle_active_start)(dma_cha
     //    optional scanline darken). DMA is already armed, so if this overruns
     //    the active region we still chain to a valid cmdlist rather than
     //    zero-length garbage.
-    uint32_t *dst32 = (uint32_t *)line_buffer[fill_idx];
-    if (scanline_callback) {
-        scanline_callback(v_scanline, active_line, dst32);
+    //    In the 720-wide modes only the centred MODE_H_CONTENT_PIXELS are
+    //    ever written: the borders keep the zeros (black) the buffers start
+    //    with. Lines above and below the picture (576p) are blanked here.
+    uint32_t *dst32 = (uint32_t *)line_buffer[fill_idx] + MODE_H_CONTENT_OFFSET / 2;
+    uint32_t content_line = active_line - MODE_V_CONTENT_OFFSET; // wraps when above the picture
+    if (scanline_callback && content_line < MODE_V_CONTENT_LINES) {
+        scanline_callback(v_scanline, content_line, dst32);
     } else {
-        for (uint32_t i = 0; i < MODE_H_ACTIVE_PIXELS / 2; i++) {
+        for (uint32_t i = 0; i < MODE_H_CONTENT_PIXELS / 2; i++) {
             dst32[i] = 0;
         }
     }
@@ -482,43 +486,36 @@ void __not_in_flash_func(dma_irq_handler)(void)
 // Public Interface
 // ============================================================================
 
-// ACR N/CTS lookup for 25.2 MHz pixel clock (HDMI spec Table 7-1/7-2)
+// ACR N/CTS for the mode's pixel clock. N is the value HDMI 1.4 Table 7-1
+// recommends for each rate; CTS = f_pixel * N / (128 * fs) is then exact at
+// both 25.2 MHz (e.g. 48 kHz: 6144/25200) and 27 MHz (48 kHz: 6144/27000,
+// 44.1 kHz: 6272/30000).
 static void get_acr_params(uint32_t sample_rate, uint32_t *n, uint32_t *cts)
 {
+    uint32_t base;
     switch (sample_rate) {
         case 32000:
             *n = 4096;
-            *cts = 25200;
+            base = 32000;
             break;
         case 44100:
-            *n = 6272;
-            *cts = 28000;
+        case 88200:
+        case 176400:
+            *n = 6272 * (sample_rate / 44100);
+            base = sample_rate;
             break;
         case 48000:
-            *n = 6144;
-            *cts = 25200;
-            break;
-        case 88200:
-            *n = 12544;
-            *cts = 28000;
-            break;
         case 96000:
-            *n = 12288;
-            *cts = 25200;
-            break;
-        case 176400:
-            *n = 25088;
-            *cts = 28000;
-            break;
         case 192000:
-            *n = 24576;
-            *cts = 25200;
+            *n = 6144 * (sample_rate / 48000);
+            base = sample_rate;
             break;
         default:
             *n = 6144;
-            *cts = 25200;
+            base = 48000;
             break; // fallback to 48kHz
     }
+    *cts = (uint32_t)(((uint64_t)MODE_PIXEL_CLOCK_HZ * *n) / (128ull * base));
 }
 
 // Last rate handed to configure_audio_packets. Lets hstx_restart_core1
@@ -583,11 +580,14 @@ void video_output_init(uint16_t width, uint16_t height)
     hstx_packet_t packet;
     hstx_data_island_t island;
 
-#ifdef VIDEO_MODE_320x240
-    // PR=3 (4x repetition) for 1280x240 representing 320x240
-    hstx_packet_set_avi_infoframe(&packet, 1, 3);
+#if HDMI_VIDEO_MODE == 0 || defined(VIDEO_MODE_320x240)
+    // 640x480: the InfoFrame as it has always been sent (VIC 1, no aspect).
+    // 320x240 uses PR=3 (4x repetition) for 1280x240.
+    hstx_packet_set_avi_infoframe(&packet, MODE_VIC, MODE_PIXEL_REPETITION);
 #else
-    hstx_packet_set_avi_infoframe(&packet, 1, 0);
+    // TV formats: say 4:3 and full-range RGB. Without the Q bits a TV assumes
+    // limited range for a CE format and the picture looks too contrasty.
+    hstx_packet_set_avi_infoframe_tv(&packet, MODE_VIC, MODE_PIXEL_REPETITION, true);
 #endif
     hstx_encode_data_island(&island, &packet, false, true);
     vblank_avi_infoframe_len = build_line_with_di(vblank_avi_infoframe, island.words, false, false);

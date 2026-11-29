@@ -58,6 +58,11 @@ else()
      set(BOOTLOADER_BUILD 0)
 endif()
 
+# HSTX video timing (drivers/pico_hdmi/video_output.h):
+#   0 = 640x480p60 (VIC 1), 1 = 720x480p60 (VIC 2), 2 = 720x576p50 (VIC 17).
+if (NOT DEFINED HDMI_VIDEO_MODE)
+    set(HDMI_VIDEO_MODE 0 CACHE STRING "HSTX video mode: 0 640x480p60, 1 720x480p60, 2 720x576p50")
+endif()
 target_compile_definitions(pico_shared INTERFACE
  NOHSTXCLOCK=1 # Do not set the hstx clock in the pico_hdmi driver, as it is already set FrensHelpers.cpp
  USE_PICO_EXTRAS_I2S=$<BOOL:${USE_PICO_EXTRAS_I2S}>
@@ -71,6 +76,7 @@ target_compile_definitions(pico_shared INTERFACE
  VU_METER_TOGGLE_PIN=${VU_METER_TOGGLE_PIN} # -1 = no VU meter toggle button
  LED_BOOT_ANIMATION=$<BOOL:${LED_BOOT_ANIMATION}>
  RIGA8_BRANDING=$<BOOL:${RIGA8_BRANDING}>
+ HDMI_VIDEO_MODE=${HDMI_VIDEO_MODE} # HSTX video timing, see drivers/pico_hdmi/video_output.h
 )
 pico_generate_pio_header(${projectname} ${CMAKE_CURRENT_LIST_DIR}/ws2812.pio)
 target_link_libraries(pico_shared 

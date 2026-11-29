@@ -39,6 +39,7 @@ void hstx_packet_set_acr(hstx_packet_t *packet, uint32_t n, uint32_t cts);
 void hstx_packet_set_audio_infoframe(hstx_packet_t *packet, uint32_t sample_rate, uint8_t channels,
                                      uint8_t bits_per_sample);
 void hstx_packet_set_avi_infoframe(hstx_packet_t *packet, uint8_t vic, uint8_t pixel_repetition);
+void hstx_packet_set_avi_infoframe_tv(hstx_packet_t *packet, uint8_t vic, uint8_t pixel_repetition, bool full_range);
 int hstx_packet_set_audio_samples(hstx_packet_t *packet, const audio_sample_t *samples, int num_samples,
                                   int frame_count);
 // Same as hstx_packet_set_audio_samples but also writes IEC 60958 channel

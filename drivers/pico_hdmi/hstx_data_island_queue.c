@@ -34,8 +34,9 @@ static hstx_data_island_t silence_packet;
 // (32000/60 -> 533, i.e. 31980 samples/s), a -20 sample/s deficit
 // against the ACR-derived sink clock that drained the sink's audio FIFO
 // roughly every 6 s — an audible dropout while the receiver re-locked.
-// Line rate follows from the 25.2 MHz pixel clock both video modes use.
-#define DI_LINE_RATE_HZ (25200000u / MODE_H_TOTAL_PIXELS)
+// Line rate follows from the mode's pixel clock (31.5 kHz at 640x480,
+// 31.47 kHz at 720x480p, 31.25 kHz at 720x576p).
+#define DI_LINE_RATE_HZ (MODE_PIXEL_CLOCK_HZ / MODE_H_TOTAL_PIXELS)
 static uint32_t audio_sample_accum = 0;      // unit: samples x line-rate
 static uint32_t audio_samples_per_sec = 48000;
 extern void * frens_f_malloc(size_t size);

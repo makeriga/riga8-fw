@@ -1,11 +1,12 @@
 #if PICO_RP2350
 #include "hstx.h"
 #include "pwm_audio.h"
-#include "pico/multicore.h" 
+#include "pico/multicore.h"
+#include "pico/time.h"
 #include "stdio.h"
 // Custom changes
 volatile bool HSTX_vblank = false;
-static uint8_t FRAMEBUFFER[(MODE_H_ACTIVE_PIXELS / 2) * (MODE_V_ACTIVE_LINES / 2) * 2] __attribute__((aligned(4)));
+static uint8_t FRAMEBUFFER[(MODE_H_CONTENT_PIXELS / 2) * (MODE_V_CONTENT_LINES / 2) * 2] __attribute__((aligned(4)));
 // uint16_t ALIGNED HDMIlines[2][MODE_H_ACTIVE_PIXELS] = {0};
 static uint8_t *WriteBuf = FRAMEBUFFER;
 static uint8_t *DisplayBuf = FRAMEBUFFER;
@@ -16,8 +17,8 @@ static volatile int enableScanLines = 0;
 static volatile int enableAspectRatio87 = 0;
 static volatile int scanlineType = 0;
 static volatile int scanlineMode = 0;
-#define HRes (MODE_H_ACTIVE_PIXELS / 2) // 320
-#define VRes (MODE_V_ACTIVE_LINES / 2)  // 240
+#define HRes (MODE_H_CONTENT_PIXELS / 2) // 320
+#define VRes (MODE_V_CONTENT_LINES / 2)  // 240
 void hstx_waitForVSync(void)
 {
     // Wait until the frame counter advances, indicating a new vsync edge.
@@ -42,6 +43,29 @@ void hstx_paceFrame(bool init)
     //
     // If the caller overran a frame, resync to the current counter instead of
     // stalling, which would otherwise harmonic-lock the loop to 30fps.
+#if MODE_REFRESH_MILLIHZ < 59000
+    // The display runs slower than the game (576p50): a vsync wait would play
+    // NTSC games at 5/6 speed, so pace on the timer at the same 59.8261 Hz
+    // instead. The panel shows the newest picture at each of its 50 frames,
+    // i.e. one in six game frames is never shown.
+    static absolute_time_t next_frame_time;
+    static bool timer_inited = false;
+    const uint32_t frame_us = 16715; // 1 / 59.8261 Hz
+    if (init || !timer_inited)
+    {
+        next_frame_time = make_timeout_time_us(0);
+        timer_inited = true;
+    }
+    absolute_time_t now_t = get_absolute_time();
+    if (absolute_time_diff_us(now_t, next_frame_time) <= -(int64_t)frame_us)
+    {
+        // More than a frame behind (menu, loading): drop the backlog.
+        next_frame_time = now_t;
+    }
+    sleep_until(next_frame_time);
+    next_frame_time = delayed_by_us(next_frame_time, frame_us);
+    return;
+#endif
     static uint32_t target_frame = 0;
     static uint32_t pace_accum = 0;   // scaled by 10000
     if (init)
@@ -49,8 +73,9 @@ void hstx_paceFrame(bool init)
         target_frame = video_frame_count;
         pace_accum = 0;
     }
-    // accum += 60.0 / 59.8261, both scaled by 10000.
-    pace_accum += 600000u;
+    // accum += display rate / 59.8261, both scaled by 10000
+    // (60 Hz at 640x480, 59.94 Hz at 720x480p).
+    pace_accum += (uint32_t)MODE_REFRESH_MILLIHZ * 10u;
     uint32_t step = pace_accum / 598261u;   // 1 or 2
     pace_accum -= step * 598261u;
     target_frame += step;
@@ -161,8 +186,11 @@ void __not_in_flash_func(hstx_vsync_callbackfunc)(void)
 ///   two source pixels per uint32_t).
 void __not_in_flash_func(scanline_callbackfunc)(uint32_t v_scanline, uint32_t active_line, uint32_t *buff)
 {
-    int load_line = v_scanline - (MODE_V_TOTAL_LINES - MODE_V_ACTIVE_LINES);
-    if (load_line < 0 || load_line >= MODE_V_ACTIVE_LINES)
+    // active_line counts picture lines (0..479): video_output.c already
+    // skips the black lines a 576-line mode puts above and below.
+    (void)v_scanline;
+    int load_line = (int)active_line;
+    if (load_line < 0 || load_line >= MODE_V_CONTENT_LINES)
         return;
 
     HSTX_vblank = false;
@@ -176,7 +204,7 @@ void __not_in_flash_func(scanline_callbackfunc)(uint32_t v_scanline, uint32_t ac
     int stype = enableScanLines ? scanlineType : 0;
 
     if (enableAspectRatio87) {
-        const uint16_t *sp = (const uint16_t *)&DisplayBuf[Line_dup * MODE_H_ACTIVE_PIXELS] + 34;
+        const uint16_t *sp = (const uint16_t *)&DisplayBuf[Line_dup * MODE_H_CONTENT_PIXELS] + 34;
         uint32_t *dp = buff;
 
         // 32 px left black border (16 uint32_t words). Volatile stores so GCC
@@ -230,9 +258,9 @@ void __not_in_flash_func(scanline_callbackfunc)(uint32_t v_scanline, uint32_t ac
             bp[i] = 0;
         dp += 16;
     } else {
-        const uint32_t *src = (const uint32_t *)&DisplayBuf[Line_dup * MODE_H_ACTIVE_PIXELS];
+        const uint32_t *src = (const uint32_t *)&DisplayBuf[Line_dup * MODE_H_CONTENT_PIXELS];
         uint32_t *dst = buff;
-        const uint32_t iters = MODE_H_ACTIVE_PIXELS / 4; // 160
+        const uint32_t iters = MODE_H_CONTENT_PIXELS / 4; // 160
 
         if (stype == 1) {
             for (uint32_t i = 0; i < iters; i++) {

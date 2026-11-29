@@ -204,6 +204,27 @@ void hstx_packet_set_avi_infoframe(hstx_packet_t *packet, uint8_t vic, uint8_t p
     compute_all_parity(packet);
 }
 
+// AVI InfoFrame for the CTA-861 TV formats (480p, 576p):
+//   PB1 = 0x10  RGB, active format information present (A0 = 1)
+//   PB2 = 0x18  picture aspect 4:3 (M = 01), active format = as picture (R = 1000)
+//   PB3 = 0x08  RGB quantization full range (Q = 10), or 0x04 limited (Q = 01)
+void hstx_packet_set_avi_infoframe_tv(hstx_packet_t *packet, uint8_t vic, uint8_t pixel_repetition, bool full_range)
+{
+    hstx_packet_init(packet);
+    packet->header[0] = 0x82;
+    packet->header[1] = 0x02;
+    packet->header[2] = 0x0D;
+
+    packet->subpacket[0][1] = 0x10;
+    packet->subpacket[0][2] = 0x18;
+    packet->subpacket[0][3] = full_range ? 0x08 : 0x04;
+    packet->subpacket[0][4] = vic;
+    packet->subpacket[0][5] = pixel_repetition & 0x0F;
+
+    compute_infoframe_checksum(packet);
+    compute_all_parity(packet);
+}
+
 // IEC 60958-3 channel status bytes, one bit per audio frame across the
 // 192-frame block: byte 0 = 0x04 (consumer, L-PCM, copy permitted), byte 3 =
 // sample-frequency code (bits 24-27). Bytes 5..23 are zero, which IEC 60958

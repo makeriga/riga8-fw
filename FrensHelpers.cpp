@@ -2285,6 +2285,21 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     // HSTX source. The native USB device controller needs PLL_USB at 48 MHz,
     // so USB drive mode has to borrow it back for the duration.
     static bool pllUsbTakenForHstx = false;
+#if HSTX
+    // clk_hstx for the video mode (video_output.h): 126 MHz for 640x480,
+    // 135 MHz for the 27 MHz TV formats (HDMI_VIDEO_MODE 1 and 2).
+    static const uint32_t hstxClockHz = MODE_HSTX_CLOCK_HZ;
+    // Run PLL_USB at hstxClockHz (12 MHz crystal, REFDIV 1).
+    static void pllUsbInitForHstx()
+    {
+        pll_deinit(pll_usb);
+#if MODE_HSTX_CLOCK_HZ == 135000000
+        pll_init(pll_usb, 1, 1080000000, 4, 2); // 1080 / (4*2) = 135 MHz
+#else
+        pll_init(pll_usb, 1, 756000000, 6, 1); // 756 / (6*1) = 126 MHz
+#endif
+    }
+#endif
     static bool usbClockBorrowed = false;
     // Set by setClocksAndStartStdio() from FlashParams, see isBuiltinUsbDisabled().
     static bool builtinUsbDisabled = false;
@@ -2315,12 +2330,12 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             return true; // PLL_USB is already at 48 MHz
         }
-        const uint32_t hstx_hz = 126000000u;
+        const uint32_t hstx_hz = hstxClockHz;
         uint32_t sys_hz = clock_get_hz(clk_sys);
         if (sys_hz == 0 || (sys_hz % hstx_hz) != 0)
         {
-            printf("usbDeviceClockAcquire: clk_sys %lu is not a multiple of 126 MHz\n",
-                   (unsigned long)sys_hz);
+            printf("usbDeviceClockAcquire: clk_sys %lu is not a multiple of %lu MHz\n",
+                   (unsigned long)sys_hz, (unsigned long)(hstx_hz / 1000000u));
             return false;
         }
         // Move HSTX off PLL_USB first so the display never loses its clock.
@@ -2354,14 +2369,14 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             return;
         }
-        const uint32_t hstx_hz = 126000000u;
-        pll_deinit(pll_usb);
-        pll_init(pll_usb, 1, 756000000, 6, 1); // 756 / (6*1) = 126 MHz
+        const uint32_t hstx_hz = hstxClockHz;
+        pllUsbInitForHstx();
         clock_configure(clk_hstx, 0,
                         CLOCKS_CLK_HSTX_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB,
                         hstx_hz, hstx_hz);
         usbClockBorrowed = false;
-        printf("USB drive mode ended: HSTX back on PLL_USB at 126 MHz\n");
+        printf("USB drive mode ended: HSTX back on PLL_USB at %lu MHz\n",
+               (unsigned long)(hstx_hz / 1000000u));
 #endif
     }
 
@@ -2468,17 +2483,26 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 #else
         const bool force_pll_usb_hstx = false;
 #endif
-        if (force_pll_usb_hstx || ((cpuFreqKHz / 1000) % 126 != 0))
+        const bool sys_divides_hstx = ((uint64_t)cpuFreqKHz * 1000u) % hstxClockHz == 0;
+#if !CFG_TUH_RPI_PIO_USB
+        // 720x480p / 720x576p need clk_hstx at 135 MHz, which 252 and 378 MHz
+        // clk_sys cannot give: HSTX then has to take PLL_USB, and the native
+        // USB port is left without its 48 MHz, exactly as with Video Clock Fix.
+        if (!sys_divides_hstx)
         {
-            // (Re)configure PLL_USB for 126 MHz HSTX source.
-            pll_deinit(pll_usb);
-            pll_init(pll_usb, 1, 756000000, 6, 1); // 756 / (6*1) = 126 MHz
+            builtinUsbDisabled = true;
+        }
+#endif
+        if (force_pll_usb_hstx || !sys_divides_hstx)
+        {
+            // (Re)configure PLL_USB as the HSTX source.
+            pllUsbInitForHstx();
             // Remember that PLL_USB no longer carries 48 MHz. USB drive mode
             // needs it back before the native USB device controller can
             // enumerate - see usbDeviceClockAcquire().
             pllUsbTakenForHstx = true;
 
-            const uint32_t target_hstx_hz = 126000000u;
+            const uint32_t target_hstx_hz = hstxClockHz;
             hstx_ok = clock_configure(
                 clk_hstx,
                 0,
@@ -2504,7 +2528,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             // Derive 126 MHz HSTX from clk_sys (cpuFreqKHz * 1000 input).
             // This works only when clock is set to 126, 252 or 378 MHz.
             const uint32_t sys_hz = cpuFreqKHz * 1000;
-            const uint32_t target_hstx_hz = 126000000u;
+            const uint32_t target_hstx_hz = hstxClockHz;
 
             // Select clk_sys as AUX source and let clock framework set divider.
             hstx_ok = clock_configure(
