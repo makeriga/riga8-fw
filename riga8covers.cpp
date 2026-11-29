@@ -165,6 +165,9 @@ namespace r8covers
     static uint16_t *s_stage = nullptr; // ART_W x ART_H
     static uint16_t *s_art = nullptr;   // the highlighted game's box art
     static int s_artEntry = -1, s_artW = 0, s_artH = 0, s_artAt = 0;
+    // the highlighted game's box art box-filtered to the preview screen and the details page
+    static uint16_t *s_artPv = nullptr, *s_artDt = nullptr;
+    static int s_pvW = 0, s_pvH = 0, s_dtW = 0, s_dtH = 0;
     static Scratch *s_sc = nullptr;
     static Card *s_card = nullptr;
     static Preview s_prev;
@@ -276,6 +279,9 @@ namespace r8covers
         Frens::f_free(s_pv[1]);
         Frens::f_free(s_stage);
         Frens::f_free(s_art);
+        Frens::f_free(s_artPv);
+        Frens::f_free(s_artDt);
+        s_artPv = s_artDt = nullptr;
         Frens::f_free(s_sc);
         Frens::f_free(s_card);
         s_ent = nullptr;
@@ -291,7 +297,7 @@ namespace r8covers
     {
         if (s_sc)
             return true;
-        const size_t px = sizeof(uint16_t) * (N_THUMBS * TW * TH + 2 * PW * PH + 2 * ART_W * ART_H);
+        const size_t px = sizeof(uint16_t) * (N_THUMBS * TW * TH + 3 * PW * PH + 2 * ART_W * ART_H + DAW * DAH);
         const size_t need = px + sizeof(Scratch) + sizeof(Card);
         // f_malloc panics when it runs out, so without PSRAM check first and keep a margin
         // for the rest of the menu; the plain list is used instead.
@@ -305,9 +311,11 @@ namespace r8covers
         s_pv[1] = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * PW * PH);
         s_stage = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * ART_W * ART_H);
         s_art = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * ART_W * ART_H);
+        s_artPv = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * PW * PH);
+        s_artDt = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * DAW * DAH);
         s_sc = (Scratch *)Frens::f_malloc(sizeof(Scratch));
         s_card = (Card *)Frens::f_malloc(sizeof(Card));
-        if (!s_thumbPx || !s_pv[0] || !s_pv[1] || !s_stage || !s_art || !s_sc || !s_card)
+        if (!s_thumbPx || !s_pv[0] || !s_pv[1] || !s_stage || !s_art || !s_artPv || !s_artDt || !s_sc || !s_card)
         {
             freeAll();
             return false;
@@ -918,6 +926,11 @@ namespace r8covers
             s_art = s_stage;
             s_stage = t;
             s_artEntry = i, s_artW = j.w, s_artH = j.h, s_artAt = s_now;
+            // filtered copies at the sizes it is shown at: no broken small print
+            fitInto(j.w, j.h, PW, PH, s_pvW, s_pvH);
+            downscale(s_art, j.w, j.h, s_artPv, s_pvW, s_pvH, s_pvW);
+            fitInto(j.w, j.h, DAW, DAH, s_dtW, s_dtH);
+            downscale(s_art, j.w, j.h, s_artDt, s_dtW, s_dtH, s_dtW);
         }
         j.entry = -1;
         return true;
@@ -1419,15 +1432,14 @@ namespace r8covers
         if (s_artEntry == s_sel && (p.entry != s_sel || p.frames == 0))
         {
             // no clip: the box art on a dark screen, with soft scan lines
-            int fw, fh;
-            fitInto(s_artW, s_artH, PW, PH, fw, fh);
+            const int fw = s_pvW, fh = s_pvH;
             const int x0 = PX + (PW - fw) / 2, y0 = (PH - fh) / 2;
             for (int x = 0; x < PW; x++)
                 r8ui::R[PX + x] = 8, r8ui::G[PX + x] = 4, r8ui::B[PX + x] = 18;
             int a = fadeIn(frame - s_artAt, 16);
             if (r & 1)
                 a = a * 220 >> 8;
-            pictureRow(s_art, s_artW, s_artH, x0, fw, fh, r - y0, a);
+            pictureRow(s_artPv, fw, fh, x0, fw, fh, r - y0, a);
             return;
         }
         // no picture (yet): a dim, moving snow, like a TV between channels
@@ -1718,19 +1730,17 @@ namespace r8covers
         // box art
         if (s_artEntry == s_sel)
         {
-            int fw, fh;
-            fitInto(s_artW, s_artH, DAW, DAH, fw, fh);
+            const int fw = s_dtW, fh = s_dtH;
             const int x0 = DAX + (DAW - fw) / 2, y0 = DAY;
             glowRow(y, x0, y0, fw, fh);
-            pictureRow(s_art, s_artW, s_artH, x0, fw, fh, y - y0, fa);
+            pictureRow(s_artDt, fw, fh, x0, fw, fh, y - y0, fa);
             int ry = y - (y0 + fh + 2);
             if (ry >= 0 && ry < 10)
             {
-                const uint16_t *src = s_art + ((fh - 1 - ry) * s_artH / fh) * s_artW;
-                uint32_t step = ((uint32_t)s_artW << 16) / fw, sx = 0;
+                const uint16_t *src = s_artDt + (fh - 1 - ry) * fw;
                 int a = (10 - ry) * 60 / 10 * fa >> 8;
-                for (int xx = 0; xx < fw; xx++, sx += step)
-                    put555(x0 + xx, src[sx >> 16], a);
+                for (int xx = 0; xx < fw; xx++)
+                    put555(x0 + xx, src[xx], a);
             }
         }
         else if (y >= DAY && y < DAY + 160)
