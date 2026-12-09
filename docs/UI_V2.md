@@ -3,7 +3,7 @@
 The console becomes a full *izklaides sistēma*: games, a reading room, TV channels and music
 behind one home screen. The design, the controls every screen shares, the language switch and
 the content contract are in **riga8-games `docs/CONSOLE.md`** (branch `claude/console-ui-v2`),
-with mockups in its `docs/console/`. This page is the firmware's side. The code lives on the
+with mockups in its `docs/console/`. Work on the games side is tracked in riga8-games issues 8 (what every game supplies), 9 (books) and 10 (TV channels). This page is the firmware's side. The code lives on the
 `riga8` branch (`main.cpp`, and `riga8ui.cpp` / `riga8covers.cpp` in the `pico_shared-riga8`
 fork).
 
