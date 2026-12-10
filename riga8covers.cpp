@@ -23,6 +23,7 @@
 #include "crc32.h"
 #include "riga8ui.h"
 #include "riga8covers.h"
+#include "riga8lang.h"
 
 #if RIGA8_BRANDING && HSTX
 
@@ -155,8 +156,9 @@ namespace r8covers
     static char s_dir[FF_MAX_LFN + 1];
     static uint8_t s_dirEnc[28];
     static uint8_t s_counter[12];
-    static uint8_t s_hint[48];
-    static uint8_t s_dhint[48];
+    static uint8_t s_hint[64];
+    static uint8_t s_dhint[64];
+    static int s_lang = -1; // the language the card and labels were made in
     static Entry *s_ent = nullptr;
     static int s_entCap = 0;
     static uint16_t *s_thumbPx = nullptr;
@@ -711,21 +713,25 @@ namespace r8covers
         if (e->IsDirectory)
         {
             snprintf(name, TXT_MAX, "%s", e->Path);
-            tag = "Folder";
+            tag = r8lang::T(r8lang::CB_FOLDER);
         }
         else
         {
             const char *ext = extOf(e->Path);
             if (strcasecmp(ext, ".fds") == 0)
-                tag = "Disk System game";
+                tag = r8lang::T(r8lang::CB_DISK);
             else if (strcasecmp(ext, ".nsf") == 0)
-                tag = "Music";
+                tag = r8lang::T(r8lang::CB_MUSIC);
             prettyName(e->Path, name, TXT_MAX);
         }
         c.nTitle = wrapShort(name, c.title, 2);
         c.nTag = wrapShort(tag, c.tag, 2);
         if (e->IsDirectory)
-            setLine(c.info, TCOLS, "A  OPEN");
+        {
+            char s[TCOLS + 8];
+            snprintf(s, sizeof(s), "A  %s", r8lang::T(r8lang::CB_OPEN));
+            setLine(c.info, TCOLS, s);
+        }
         if (!full || !hasMeta(i, HAS_TXT))
         {
             layoutCard();
@@ -759,17 +765,26 @@ namespace r8covers
         {
             snprintf(players, sizeof(players), "%s", v);
             char s[40];
-            snprintf(s, sizeof(s), "%s %s", v, strcmp(v, "1") ? "players" : "player");
+            if (strcmp(v, "1"))
+                snprintf(s, sizeof(s), r8lang::T(r8lang::CB_N_PLAYERS), v);
+            else
+                snprintf(s, sizeof(s), "%s", r8lang::T(r8lang::CB_1_PLAYER));
             setLine(c.players, DCOLS, s);
         }
         if (tagText(t, "releasedate", v, sizeof(v)) && strlen(v) >= 4)
         {
             snprintf(year, sizeof(year), "%.4s", v);
-            static const char *MONTHS[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
             int m = strlen(v) >= 6 ? (v[4] - '0') * 10 + (v[5] - '0') : 0;
             char s[24];
             if (m >= 1 && m <= 12 && !(m == 1 && strncmp(v + 6, "01", 2) == 0))
-                snprintf(s, sizeof(s), "%s %.4s", MONTHS[m - 1], v);
+            {
+                // the month's short name: word m of the space separated list
+                const char *w = r8lang::T(r8lang::CB_MONTHS);
+                for (int k = 1; k < m && w; k++)
+                    w = strchr(w, ' ') ? strchr(w, ' ') + 1 : nullptr;
+                int wl = w ? (int)(strchr(w, ' ') ? strchr(w, ' ') - w : strlen(w)) : 0;
+                snprintf(s, sizeof(s), "%.*s %.4s", wl, w ? w : "", v);
+            }
             else
                 snprintf(s, sizeof(s), "%.4s", v);
             setLine(c.released, DCOLS, s);
@@ -787,7 +802,12 @@ namespace r8covers
         char info[64];
         int n = 0;
         if (players[0])
-            n += snprintf(info + n, sizeof(info) - n, "%s %s", players, strcmp(players, "1") ? "PLAYERS" : "PLAYER");
+        {
+            if (strcmp(players, "1"))
+                n += snprintf(info + n, sizeof(info) - n, r8lang::T(r8lang::CB_N_PLAYERS), players);
+            else
+                n += snprintf(info + n, sizeof(info) - n, "%s", r8lang::T(r8lang::CB_1_PLAYER));
+        }
         if (year[0])
             n += snprintf(info + n, sizeof(info) - n, "%s%s", n ? "  " : "", year);
         if (genre[0] && n + 2 + (int)strlen(genre) <= TCOLS && !c.nTag)
@@ -1142,7 +1162,7 @@ namespace r8covers
         loadIndex();
         s_idxDirty = false;
         const char *leaf = strrchr(cwd, '/');
-        leaf = (leaf && leaf[1]) ? leaf + 1 : "SD CARD";
+        leaf = (leaf && leaf[1]) ? leaf + 1 : r8lang::T(r8lang::CB_SD_CARD);
         int n = r8ui::encodeText(leaf, s_dirEnc, sizeof(s_dirEnc) - 1);
         s_dirEnc[n] = 0;
         resetPictures();
@@ -1170,15 +1190,46 @@ namespace r8covers
 
     bool active() { return s_active; }
 
+    // A hint line that fits the screen: the pairs get one space between them when two do not fit.
+    static void hintEncode(const char *s, uint8_t *dst, int cap)
+    {
+        const int maxGlyphs = (320 - 14 - 6) / 6;
+        int n = r8ui::encodeText(s, dst, cap - 1);
+        if (n > maxGlyphs)
+        {
+            char t[96];
+            int k = 0;
+            for (int i = 0; s[i] && k < (int)sizeof(t) - 1; i++)
+                if (!(s[i] == ' ' && s[i + 1] == ' '))
+                    t[k++] = s[i];
+            t[k] = 0;
+            n = r8ui::encodeText(t, dst, cap - 1);
+        }
+        dst[n] = 0;
+    }
+
     void setHints(const char *a, const char *b)
     {
-        char s[64];
-        snprintf(s, sizeof(s), "%s PLAY  %s BACK  START INFO  SELECT MENU", a, b);
-        int n = r8ui::encodeText(s, s_hint, sizeof(s_hint) - 1);
-        s_hint[n] = 0;
-        snprintf(s, sizeof(s), "%s PLAY  %s BACK  UP/DOWN SCROLL", a, b);
-        n = r8ui::encodeText(s, s_dhint, sizeof(s_dhint) - 1);
-        s_dhint[n] = 0;
+        // also called when the browser comes back from the settings: a new language redoes the card
+        if (s_lang != r8lang::current)
+        {
+            s_lang = r8lang::current;
+            if (s_card)
+                s_card->entry = -1;
+            if (s_active)
+            {
+                // the root folder is called SD KARTE / SD CARD
+                const char *leaf = strrchr(s_dir, '/');
+                leaf = (leaf && leaf[1]) ? leaf + 1 : r8lang::T(r8lang::CB_SD_CARD);
+                int n = r8ui::encodeText(leaf, s_dirEnc, sizeof(s_dirEnc) - 1);
+                s_dirEnc[n] = 0;
+            }
+        }
+        char s[96];
+        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_HINTS), a, b);
+        hintEncode(s, s_hint, sizeof(s_hint));
+        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_DHINTS), a, b);
+        hintEncode(s, s_dhint, sizeof(s_dhint));
     }
 
     void select(int index)
@@ -1451,8 +1502,15 @@ namespace r8covers
         bool known = !isFile(s_sel) || s_ent[s_sel].state >= CRC_PROBED;
         if (known && !hasMeta(s_sel, HAS_ART) && !hasMeta(s_sel, HAS_R8M))
         {
-            static const uint8_t NO_PREVIEW[] = "NO PREVIEW";
-            r8ui::text6Row(y, NO_PREVIEW, PX + (PW - r8ui::text6Width(10)) / 2, PY + PH / 2 - 4, r8ui::DIMTEXT, 200);
+            static uint8_t noPreview[24];
+            static int noPreviewLang = -1;
+            if (noPreviewLang != r8lang::current)
+            {
+                noPreviewLang = r8lang::current;
+                setLine(noPreview, sizeof(noPreview) - 1, r8lang::T(r8lang::CB_NO_PREVIEW));
+            }
+            int n = (int)strlen((const char *)noPreview);
+            r8ui::text6Row(y, noPreview, PX + (PW - r8ui::text6Width(n)) / 2, PY + PH / 2 - 4, r8ui::DIMTEXT, 200);
         }
     }
 
@@ -1671,8 +1729,11 @@ namespace r8covers
         int lw = r8ui::logoWidth(r8ui::LOGO_MENU);
         int glint = g < 36 ? 12 - 20 + g * (lw + 40) / 36 : r8ui::NO_GLINT;
         r8ui::logoRow(y, r8ui::LOGO_MENU, 12, 2, 256, glint);
+        // the folder, then the position in it (the foot is full with the Latvian hints)
+        const int cn = (int)strlen((const char *)s_counter), cw = r8ui::text6Width(cn);
         int dn = (int)strlen((const char *)s_dirEnc);
-        r8ui::text6Row(y, s_dirEnc, 306 - r8ui::text6Width(dn), 8, r8ui::CYAN);
+        r8ui::text6Row(y, s_dirEnc, 306 - cw - (cn ? 12 : 0) - r8ui::text6Width(dn), 8, r8ui::CYAN);
+        r8ui::text6Row(y, s_counter, 306 - cw, 8, r8ui::DIMTEXT);
     }
 
     // Encoded text at 2x (12 px pitch), with a shadow.
@@ -1778,16 +1839,19 @@ namespace r8covers
             const char *label;
             const uint8_t *value;
         };
-        static uint8_t L_GENRE[8], L_PLAYERS[10], L_YEAR[10], L_BY[6], L_PUB[6], L_RATING[8];
-        if (!L_GENRE[0])
+        static uint8_t L_GENRE[10], L_PLAYERS[10], L_YEAR[10], L_BY[10], L_PUB[10], L_RATING[10];
+        static int labelsLang = -1;
+        if (labelsLang != r8lang::current)
         {
-            setLine(L_GENRE, 7, "GENRE");
-            setLine(L_PLAYERS, 9, "PLAYERS");
-            setLine(L_YEAR, 9, "RELEASED");
-            setLine(L_BY, 5, "BY");
-            setLine(L_PUB, 5, "PUB.");
-            setLine(L_RATING, 7, "RATING");
+            labelsLang = r8lang::current;
+            setLine(L_GENRE, 9, r8lang::T(r8lang::CB_GENRE));
+            setLine(L_PLAYERS, 9, r8lang::T(r8lang::CB_PLAYERS));
+            setLine(L_YEAR, 9, r8lang::T(r8lang::CB_RELEASED));
+            setLine(L_BY, 9, r8lang::T(r8lang::CB_BY));
+            setLine(L_PUB, 9, r8lang::T(r8lang::CB_PUBLISHER));
+            setLine(L_RATING, 9, r8lang::T(r8lang::CB_RATING));
         }
+        const int VX = 60; // values beside the labels (nine letters at most)
         const Field fields[] = {{(const char *)L_GENRE, c.genre},
                                 {(const char *)L_PLAYERS, c.players},
                                 {(const char *)L_YEAR, c.released},
@@ -1801,10 +1865,10 @@ namespace r8covers
             // values beside the labels; long ones are cut at the panel edge
             uint8_t v[DCOLS + 1];
             int n = (int)strlen((const char *)f.value);
-            int room = DCOLS - 9;
+            int room = DCOLS - VX / 6;
             memcpy(v, f.value, n > room ? room : n);
             v[n > room ? room : n] = 0;
-            r8ui::text6Row(y, v, DTX + 54, ty, r8ui::CREAM, fa);
+            r8ui::text6Row(y, v, DTX + VX, ty, r8ui::CREAM, fa);
             ty += LINE_H;
         }
         if (c.stars >= 0)
@@ -1813,7 +1877,7 @@ namespace r8covers
             for (int s = 0; s < 5; s++)
             {
                 int v = c.stars - 2 * s;
-                starRow(y, DTX + 54 + 9 * s, ty, v >= 2 ? 2 : (v == 1 ? 1 : 0));
+                starRow(y, DTX + VX + 9 * s, ty, v >= 2 ? 2 : (v == 1 ? 1 : 0));
             }
             ty += LINE_H;
         }
@@ -1860,11 +1924,6 @@ namespace r8covers
         infoRow(y);
         stripRow(y);
         hintRow(y, s_hint, FOOT);
-        if (y >= FOOT - 2 && y < FOOT + 10)
-        {
-            int cn = (int)strlen((const char *)s_counter);
-            r8ui::text6Row(y, s_counter, 306 - r8ui::text6Width(cn), FOOT, r8ui::DIMTEXT);
-        }
     }
 
     bool gameTitle(uint32_t crc, const char *romPath, char *out, size_t cap)
