@@ -58,6 +58,27 @@ void putText(int x, int y, const char *text, int fgcolor, int bgcolor, bool wrap
 void splash();  // is emulator specific
 int showSettingsMenu(bool calledFromGame = false);
 
+#if RIGA8_BRANDING // (defined for HSTX builds only)
+// RĪGA-8 UI v2 (menu.cpp, riga8v2; docs/UI_V2.md)
+enum
+{
+    PAUSE_RESULT_CONTINUE = 0,   // back to the game
+    PAUSE_RESULT_HOME = 3,       // UZ SĀKUMU (as showSettingsMenu's "Quit game")
+    PAUSE_RESULT_SAVESTATES = 4, // the save slots (SERVISS)
+    PAUSE_RESULT_RESTART = 5,    // SĀKT NO JAUNA
+    PAUSE_RESULT_LOAD_FAILED = 6 // IELĀDĒT failed: the game is in pieces, home as before
+};
+namespace riga8v2
+{
+    // PAUZE over the game (IZVĒLE + SĀKT). romPath: the game's file, for its name.
+    int pauseMenu(const char *romPath, int (*savefn)(const char *), int (*loadfn)(const char *));
+    // IESTATĪJUMI; SERVISS (showSettingsMenu) is held IZVĒLE + B for 3 s away. 0: back,
+    // else what showSettingsMenu returned.
+    int settingsMenu(bool inGame);
+    int padsMask(); // pads connected: bit 0 port 1, bit 1 port 2
+}
+#endif
+
 // Optional FDS disk-swap hooks. The NES emulator wires these up to its
 // FDS implementation at startup; other emulators leave it null and the
 // menu hides the option via g_settings_visibility[MOPT_FDS_DISK_SWAP].

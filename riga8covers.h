@@ -43,5 +43,9 @@ namespace r8covers
     };
     // Buttons while the page is open: up / down scroll the description.
     DetailsAction detailsInput(bool up, bool down, bool play, bool back);
+
+    // A game's name for PAUZE: <name> from its description on the card (by CRC), else its
+    // file name tidied up (romPath may be a full path). UTF-8. False when there is neither.
+    bool gameTitle(uint32_t crc, const char *romPath, char *out, size_t cap);
 }
 #endif

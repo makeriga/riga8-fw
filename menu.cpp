@@ -503,6 +503,7 @@ int Menu_LoadFrame()
 }
 
 bool resetScreenSaver = false;
+static DWORD s_menuHeld = 0; // the buttons held at the last RomSelect_PadState (RĪGA-8: SERVISS hold)
 void RomSelect_PadState(DWORD *pdwPad1, bool ignorepushed = false)
 {
     static uint32_t longpressTreshold = 0;
@@ -563,6 +564,7 @@ void RomSelect_PadState(DWORD *pdwPad1, bool ignorepushed = false)
 #if WII_PIN_SDA >= 0 and WII_PIN_SCL >= 0
     v |= wiipad_read();
 #endif
+    s_menuHeld = v;
     delta = currentTime - previousTime;
     previousTime = currentTime;
     if (v & (UP | DOWN | LEFT | RIGHT))
@@ -2264,17 +2266,487 @@ void DisplayFatalError(char *error)
 // Screensaver: the same scene, slowly drifting (horizon, sun and grid all move, so nothing
 // stays put on the panel), with the logo and the credits bouncing around.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------
+// RĪGA-8 UI v2 (docs/UI_V2.md): the power-on ident, PAUZE and IESTATĪJUMI. riga8cards.cpp
+// draws them; these loops read the pad, act, and write the frames to the frame buffer.
+namespace riga8v2
+{
+    using namespace r8card;
+    static const uint32_t AUDIO_QUEUE_TARGET = HSTX_AUDIO_DI_HIGH_WATERMARK - 10;
+    static const int SERVICE_HOLD = 180; // IZVĒLE + B held this long on IESTATĪJUMI: SERVISS (3 s)
+    static const int TOAST_FRAMES = 80;
+
+    // Pads at the ports (and USB), bit 0 and bit 1, for the pad icons and the console info
+    int padsMask()
+    {
+        int m = 0;
+        for (int i = 0; i < 2; i++)
+        {
+#if NES_PIN_CLK != -1
+            if (nespad_padtype[i] != NESPAD_TYPE_UNKNOWN)
+                m |= 1 << i;
+#endif
+            if (io::getCurrentGamePadState(i).isConnected())
+                m |= 1 << i;
+        }
+        return m;
+    }
+
+    static void setLanguage(int lang)
+    {
+        if (settings.flags.language == (uint32_t)lang)
+            return;
+        settings.flags.language = lang;
+        r8lang::current = (uint8_t)lang;
+        FrensSettings::savesettings();
+    }
+
+    static bool crtOn()
+    {
+        return settings.screenMode == ScreenMode::SCANLINE_8_7 || settings.screenMode == ScreenMode::SCANLINE_1_1;
+    }
+
+    static void toggleCrt()
+    {
+        switch (settings.screenMode)
+        {
+        case ScreenMode::SCANLINE_8_7:
+            settings.screenMode = ScreenMode::NOSCANLINE_8_7;
+            break;
+        case ScreenMode::NOSCANLINE_8_7:
+            settings.screenMode = ScreenMode::SCANLINE_8_7;
+            break;
+        case ScreenMode::SCANLINE_1_1:
+            settings.screenMode = ScreenMode::NOSCANLINE_1_1;
+            break;
+        default:
+            settings.screenMode = ScreenMode::SCANLINE_1_1;
+            break;
+        }
+        FrensSettings::savesettings();
+    }
+
+    // ------------------------------------------------------------------ drawing
+    static uint16_t *s_picture = nullptr; // the game under PAUZE, as it was (PSRAM), or nullptr
+
+    static void drawCard(const Menu &m)
+    {
+        for (int y = 0; y < r8ui::H; y++)
+        {
+            if (s_picture)
+                pictureRow(s_picture + y * r8ui::W, PAUSE_DIM);
+            else
+                fill(y, 0, r8ui::W - 1, BLACK);
+            menuRow(y, m);
+            r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+        }
+    }
+
+    // One frame of a card screen: draw, wait for the frame, read the pad (pushed buttons)
+    static DWORD cardFrame(const Menu &m)
+    {
+        DWORD pad = 0;
+        drawCard(m);
+        Menu_LoadFrame();
+        RomSelect_PadState(&pad);
+        return pad;
+    }
+
+    // Until no button is held, with the card on screen (the press that opened it)
+    static void releaseAll(const Menu &m)
+    {
+        for (int i = 0; i < 120; i++)
+        {
+            cardFrame(m);
+            if (!s_menuHeld)
+                break;
+        }
+    }
+
+    // A question over the card, JĀ / NĒ: true for yes. B: no.
+    static bool ask(Menu &m, const char *q, const char *q2, bool yesFirst)
+    {
+        m.question = q;
+        m.question2 = q2;
+        m.yes = r8lang::T(r8lang::YES);
+        m.no = r8lang::T(r8lang::NO);
+        m.answer = yesFirst ? 0 : 1;
+        bool result = false;
+        while (true)
+        {
+            DWORD pad = cardFrame(m);
+            if (pad & (LEFT | RIGHT | UP | DOWN))
+                m.answer ^= 1;
+            else if (pad & (A | START))
+            {
+                result = m.answer == 0;
+                break;
+            }
+            else if (pad & B)
+                break;
+        }
+        m.question = m.question2 = nullptr;
+        return result;
+    }
+
+    static void toast(Menu &m, const char *text)
+    {
+        m.toast = text;
+        for (int i = 0; i < TOAST_FRAMES; i++)
+        {
+            if (cardFrame(m) && i > 10)
+                break;
+        }
+        m.toast = nullptr;
+    }
+
+    // The text grid's screen buffer, for the grid screens a card opens (pad test) in a game
+    static bool s_ownGrid = false;
+    static void gridBegin()
+    {
+        if (!screenBuffer)
+        {
+            screenBuffer = (charCell *)Frens::f_malloc(screenbufferSize);
+            s_ownGrid = screenBuffer != nullptr;
+            menuApplyOverscan(settings.flags.menuOverscan);
+        }
+    }
+    static void gridEnd()
+    {
+        if (s_ownGrid && screenBuffer)
+        {
+            Frens::f_free((void *)screenBuffer);
+            screenBuffer = nullptr;
+        }
+        s_ownGrid = false;
+    }
+
+    // ------------------------------------------------------------------ IESTATĪJUMI
+    // The settings for everyone. Returns 0 (back), or what SERVISS (the full settings list,
+    // showSettingsMenu) returned when it was opened from here.
+    int settingsMenu(bool inGame)
+    {
+        Menu m;
+        Row rows[SET_ITEMS];
+        int focus = SET_LANGUAGE;
+        int hold = 0;
+        settingsCard(m, rows, focus, crtOn(), padsMask());
+        releaseAll(m);
+        while (true)
+        {
+            settingsCard(m, rows, focus, crtOn(), padsMask());
+            m.holdProgress = hold > 60 ? (hold - 60) * 256 / (SERVICE_HOLD - 60) : 0;
+            DWORD pad = cardFrame(m);
+            // SERVISS: IZVĒLE and B held together, on purpose, for 3 s
+            if ((s_menuHeld & (SELECT | B)) == (SELECT | B))
+            {
+                if (++hold >= SERVICE_HOLD)
+                {
+                    printf("SERVISS opened\n");
+                    const bool ownGrid = s_ownGrid;
+                    gridEnd(); // showSettingsMenu brings its own in a game
+                    const int rval = showSettingsMenu(inGame);
+                    r8lang::current = settings.flags.language;
+                    if (ownGrid)
+                        gridBegin();
+                    return rval;
+                }
+                continue;
+            }
+            hold = 0;
+            if (s_menuHeld & SELECT)
+                continue; // maybe on the way to SERVISS
+            if (pad & B)
+                return 0;
+            if ((pad & UP) && focus > 0)
+                focus--;
+            else if ((pad & DOWN) && focus < SET_ITEMS - 1)
+                focus++;
+            else if (pad & (A | LEFT | RIGHT))
+            {
+                if (focus == SET_LANGUAGE)
+                    setLanguage(r8lang::other(r8lang::current));
+                else if (focus == SET_CRT)
+                    toggleCrt();
+                else if (focus == SET_PADTEST && (pad & A))
+                {
+                    gridBegin();
+                    showControllerTestScreen();
+                    gridEnd();
+                    if (inGame)
+                        gridBegin(); // PAUZE frees it
+                    settingsCard(m, rows, focus, crtOn(), padsMask());
+                    releaseAll(m);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ PAUZE
+    static bool quickSaveExists()
+    {
+        char path[FF_MAX_LFN];
+        getQuickSavePath(path, sizeof(path));
+        return Frens::fileExists(path);
+    }
+
+    // /SAVESTATES/<emulator>/<CRC>, without the grid's message boxes
+    static bool saveFolders()
+    {
+        char p[48];
+        snprintf(p, sizeof(p), "%s", SAVESTATEDIR);
+        FRESULT fr = f_mkdir(p);
+        if (fr != FR_OK && fr != FR_EXIST)
+            return false;
+        snprintf(p, sizeof(p), "%s/%s", SAVESTATEDIR, FrensSettings::getEmulatorTypeString());
+        fr = f_mkdir(p);
+        if (fr != FR_OK && fr != FR_EXIST)
+            return false;
+        snprintf(p, sizeof(p), "%s/%s/%08X", SAVESTATEDIR, FrensSettings::getEmulatorTypeString(), (unsigned)Frens::getCrcOfLoadedRom());
+        fr = f_mkdir(p);
+        return fr == FR_OK || fr == FR_EXIST;
+    }
+
+    static void titleFit(const char *in, char *out, size_t cap)
+    {
+        // as much of the name as fits the card (156 px), "..." when cut
+        snprintf(out, cap, "%s", in);
+        if (textWidth(out) <= 156)
+            return;
+        size_t n = strlen(out);
+        while (n > 0)
+        {
+            do
+                n--;
+            while (n > 0 && ((uint8_t)out[n] & 0xC0) == 0x80); // whole UTF-8 letters
+            out[n] = 0;
+            char t[96];
+            snprintf(t, sizeof(t), "%s...", out);
+            if (textWidth(t) <= 156)
+            {
+                snprintf(out, cap, "%s", t);
+                return;
+            }
+        }
+    }
+
+    int pauseMenu(const char *romPath, int (*savefn)(const char *), int (*loadfn)(const char *))
+    {
+        settingsActive = true;
+#if ENABLE_VU_METER
+        turnOffAllLeds();
+#endif
+        // the game as it was, under the card and back on screen when it closes
+        const size_t fbBytes = (size_t)r8ui::W * r8ui::H * sizeof(uint16_t);
+        s_picture = Frens::isPsramEnabled() ? (uint16_t *)Frens::f_malloc(fbBytes) : nullptr;
+        if (s_picture)
+            memcpy(s_picture, hstx_getframebuffer(), fbBytes);
+        scaleMode8_7_ = Frens::applyScreenMode(ScreenMode::NOSCANLINE_1_1);
+        gridBegin();
+
+        char title[96] = "", name[96];
+        if (r8covers::gameTitle(Frens::getCrcOfLoadedRom(), romPath, name, sizeof(name)))
+            titleFit(name, title, sizeof(title));
+
+        Menu m;
+        Row rows[PAUSE_ITEMS];
+        int focus = PAUSE_CONTINUE;
+        bool haveSave = quickSaveExists();
+        int result = PAUSE_RESULT_CONTINUE;
+        pauseCard(m, rows, title, focus, haveSave, padsMask());
+        releaseAll(m);
+        bool done = false;
+        while (!done)
+        {
+            pauseCard(m, rows, title, focus, haveSave, padsMask());
+            DWORD pad = cardFrame(m);
+            if (pad & (B | START))
+                break; // TURPINĀT
+            if (pad & UP)
+                focus = focus == FOCUS_LANG ? PAUSE_ITEMS - 1 : (focus > 0 ? focus - 1 : 0);
+            else if (pad & DOWN)
+                focus = focus == PAUSE_ITEMS - 1 ? FOCUS_LANG : (focus == FOCUS_LANG ? FOCUS_LANG : focus + 1);
+            else if (focus == FOCUS_LANG && (pad & (A | LEFT | RIGHT)))
+                setLanguage(r8lang::other(r8lang::current));
+            else if (pad & A)
+            {
+                switch (focus)
+                {
+                case PAUSE_CONTINUE:
+                    done = true;
+                    break;
+                case PAUSE_RESTART:
+                    if (ask(m, r8lang::T(r8lang::ASK_RESTART), r8lang::T(r8lang::ASK_LOSE), false))
+                        result = PAUSE_RESULT_RESTART, done = true;
+                    break;
+                case PAUSE_SAVE:
+                {
+                    char path[FF_MAX_LFN];
+                    getQuickSavePath(path, sizeof(path));
+                    if (haveSave && !ask(m, r8lang::T(r8lang::ASK_OVERWRITE), nullptr, true))
+                        break;
+                    const bool ok = saveFolders() && savefn(path) == 0;
+                    printf("PAUZE: save to %s %s\n", path, ok ? "done" : "failed");
+                    haveSave = quickSaveExists();
+                    toast(m, r8lang::T(ok ? r8lang::TOAST_SAVED : r8lang::TOAST_SAVE_FAILED));
+                    break;
+                }
+                case PAUSE_LOAD:
+                {
+                    if (!haveSave)
+                    {
+                        toast(m, r8lang::T(r8lang::TOAST_NO_SAVE));
+                        break;
+                    }
+                    if (!ask(m, r8lang::T(r8lang::ASK_LOAD), r8lang::T(r8lang::ASK_LOSE), true))
+                        break;
+                    char path[FF_MAX_LFN];
+                    getQuickSavePath(path, sizeof(path));
+                    const bool ok = loadfn(path) == 0;
+                    printf("PAUZE: load from %s %s\n", path, ok ? "done" : "failed");
+                    // a state that did not load leaves the game in pieces: home, as before
+                    result = ok ? PAUSE_RESULT_CONTINUE : PAUSE_RESULT_LOAD_FAILED;
+                    if (!ok)
+                        toast(m, r8lang::T(r8lang::TOAST_LOAD_FAILED));
+                    done = true;
+                    break;
+                }
+                case PAUSE_SETTINGS:
+                {
+                    const int rval = settingsMenu(true);
+                    // from SERVISS: quit (3), the save slots (4), restart (5)
+                    if (rval == 3 || rval == 4 || rval == 5)
+                        result = rval, done = true;
+                    else
+                    {
+                        scaleMode8_7_ = Frens::applyScreenMode(ScreenMode::NOSCANLINE_1_1);
+                        gridBegin();
+                        pauseCard(m, rows, title, focus, haveSave, padsMask());
+                        releaseAll(m);
+                    }
+                    break;
+                }
+                case PAUSE_HOME:
+                    if (ask(m, r8lang::T(r8lang::ASK_HOME), r8lang::T(r8lang::ASK_LOSE), false))
+                        result = PAUSE_RESULT_HOME, done = true;
+                    break;
+                }
+            }
+        }
+        // the game back as it was (its next frame redraws it anyway)
+        if (s_picture)
+        {
+            memcpy(hstx_getframebuffer(), s_picture, fbBytes);
+            Frens::f_free(s_picture);
+            s_picture = nullptr;
+        }
+        else
+            memset(hstx_getframebuffer(), 0, fbBytes);
+        gridEnd();
+        // no button left down for the game: the B or START that closed the card
+        for (int i = 0; i < 60; i++)
+        {
+            DWORD pad;
+            Menu_LoadFrame();
+            RomSelect_PadState(&pad);
+            if (!s_menuHeld)
+                break;
+        }
+        scaleMode8_7_ = Frens::applyScreenMode(settings.screenMode);
+        settingsActive = false;
+        Frens::PaceFrames60fps(true);
+        return result;
+    }
+
+    // ------------------------------------------------------------------ the ident
+    static uint32_t s_rate = 44100;
+    static bool s_sound = false;
+
+    static void soundTopUp()
+    {
+        if (!s_sound)
+            return;
+        for (int packets = 0; packets < 64 && hstx_di_queue_get_level() < AUDIO_QUEUE_TARGET; packets++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                const int16_t v = identSound::next();
+                hstx_push_audio_sample(v, v);
+            }
+        }
+        if (identSound::done())
+            s_sound = false;
+    }
+
+    // "Rīga dimd!": the gold wordmark lands on black on the sound's last word, the light line
+    // sweeps under it (and along the console's front). Any button skips it.
+    void ident()
+    {
+        DWORD pad;
+        identBegin();
+        s_rate = pico_hdmi_get_audio_sample_rate();
+        if (s_rate < 8000 || s_rate > 96000)
+            s_rate = 44100;
+        s_sound = settings.flags.audioEnabled && !video_output_get_dvi_mode();
+        if (s_sound)
+            identSound::begin(s_rate);
+        int f = 0, exitAt = -1, fadeLen = IDENT_FADE;
+        while (true)
+        {
+            soundTopUp();
+            Menu_LoadFrame();
+            soundTopUp();
+            RomSelect_PadState(&pad);
+            if (exitAt < 0 && ((pad && f > 10) || f >= IDENT_FRAMES - IDENT_FADE))
+            {
+                exitAt = f;
+                if (pad)
+                {
+                    fadeLen = 20;
+                    identSound::fadeOut((int)(s_rate * fadeLen / 60));
+                }
+            }
+            const int fade = exitAt < 0 ? 256 : 256 - (f - exitAt) * 256 / fadeLen;
+            if (fade <= 0)
+                break;
+            for (int y = 0; y < r8ui::H; y++)
+            {
+                if ((y & 31) == 0)
+                    soundTopUp();
+                identRow(y, f, fade);
+                r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+            }
+#if ENABLE_VU_METER
+            {
+                uint8_t rgb[8][3];
+                for (int i = 0; i < 8; i++)
+                {
+                    bool strike;
+                    const int lv = (identSegment(i, f, &strike) * fade) >> 8;
+                    const C3 c = strike ? r8ui::mix(LL[i], SILK, 160) : LL[i];
+                    rgb[i][0] = (uint8_t)((c.r * lv) >> 8), rgb[i][1] = (uint8_t)((c.g * lv) >> 8), rgb[i][2] = (uint8_t)((c.b * lv) >> 8);
+                }
+                ledsIdentFrame(rgb, f < 120 ? f * 256 / 120 : 256);
+            }
+#endif
+            f++;
+        }
+        // the rest of the sound, if the ident was skipped, fades in the queue
+        s_sound = false;
+        for (int y = 0; y < r8ui::H; y++)
+            memset(hstx_getlineFromFramebuffer(y), 0, r8ui::W * sizeof(uint16_t));
+        r8lang::infoFlags |= R8INFO_FLAG_IDENT_PLAYED;
+#if ENABLE_VU_METER
+        ledsMenuIdle();
+#endif
+    }
+} // namespace riga8v2
+
 namespace riga8splash
 {
     using namespace r8ui;
     static const int SYNC_HOLD = 150;          // frames of black before the show
-    static const int RISE0 = 24, RISE_LEN = 80; // sunrise, frames
-    static const int GRID0 = 40, GRID_LEN = 50;
-    static const int WM_LEN = 24;               // the wordmark drop, ending on the chord
-    static const int WM0 = RIGA8_BOOT_CHORD - WM_LEN;
     static const int GLINT_LEN = 30;
-    static const int SUB0 = 100, VER0 = 110;
-    static const int BOOT_FADE = 30;
     static const int CREDIT_LEN = 150;          // screensaver: frames per credit
 
     struct Credit
@@ -2294,9 +2766,8 @@ namespace riga8splash
 
     static void boot()
     {
-        DWORD PAD1_Latch;
         // Black while the display syncs. Audio packets already flow (silence), so the
-        // set's audio path is open by the time the chime starts.
+        // set's audio path is open by the time the ident's sound starts.
         for (int y = 0; y < H; y++)
             memset(hstx_getlineFromFramebuffer(y), 0, W * sizeof(uint16_t));
         for (int i = 0; i < SYNC_HOLD; i++)
@@ -2306,114 +2777,8 @@ namespace riga8splash
             ledsBootWait(i, SYNC_HOLD);
 #endif
         }
-
-        HZ = 140;
-        initStars(HZ - 30);
-        char ver[30];
-        getVersionString(ver, sizeof(ver), true);
-
-        const int wmW = logoWidth(LOGO_BOOT);
-        const int wmX = (W - wmW) / 2;
-        const int wmTop = 8;
-        const int subX = (W - subWidth()) / 2;
-        const int subTop = subTopBelow(wmTop);
-        const int verX = W - textWidth(ver, 1, 0) - 6;
-        const C3 flareC = {255, 214, 236};
-
-        chime::begin();
-        int f = 0, exitAt = -1, scroll = 0;
-        while (true)
-        {
-            chime::topUp();
-            Menu_LoadFrame();
-            chime::topUp();
-            RomSelect_PadState(&PAD1_Latch);
-            if (exitAt < 0 && ((PAD1_Latch > 0 && f > 10) || f >= RIGA8_BOOT_END))
-            {
-                exitAt = f;
-                chime::fadeOut(BOOT_FADE);
-            }
-            int fade = exitAt < 0 ? 256 : 256 - (f - exitAt) * 256 / BOOT_FADE;
-            if (fade <= 0)
-                break;
-
-            // Timeline
-            int skyA = ease(f, RIGA8_BOOT_SKY0, RIGA8_BOOT_SKY1 - RIGA8_BOOT_SKY0);
-            int rise = ease(f, RISE0, RISE_LEN);
-            int sunY = HZ - 6 + ((SUN_R + 14) * (256 - rise) >> 8);
-            int gridA = ease(f, GRID0, GRID_LEN);
-            scroll += 92;
-            // the horizon opening: half width of the lit bar, and the flare along it
-            int hw = f < RIGA8_BOOT_SWEEP0 ? -1 : 1 + (159 * ease(f, RIGA8_BOOT_SWEEP0, RIGA8_BOOT_SWEEP1 - RIGA8_BOOT_SWEEP0) >> 8);
-            int flare = f < RIGA8_BOOT_SWEEP0 ? 0 : 256 - ease(f, RIGA8_BOOT_SWEEP1, 46);
-            int wmA = ease(f, WM0, WM_LEN);
-            int wmY = wmTop - ((14 * (256 - wmA)) >> 8); // drops into place
-            int glint = NO_GLINT;
-            if (f >= RIGA8_BOOT_GLINT && f < RIGA8_BOOT_GLINT + GLINT_LEN)
-                glint = wmX - 30 + (f - RIGA8_BOOT_GLINT) * (wmW + 60) / GLINT_LEN;
-            int stA = ease(f, SUB0, 24);
-            int verA = ease(f, VER0, 30) * 3 / 4;
-
-            for (int y = 0; y < H; y++)
-            {
-                if ((y & 31) == 0)
-                    chime::topUp();
-                sceneRow(y, f, sunY, gridA, scroll);
-                if (y == HZ || y == HZ + 1)
-                {
-                    // the bar is lit only where the opening has reached
-                    for (int x = 0; x < W; x++)
-                    {
-                        int dx = x - SUN_X;
-                        if (dx < 0)
-                            dx = -dx;
-                        if (dx > hw)
-                            r8ui::R[x] = (uint8_t)((r8ui::R[x] * skyA) >> 8), r8ui::G[x] = (uint8_t)((r8ui::G[x] * skyA) >> 8), r8ui::B[x] = (uint8_t)((r8ui::B[x] * skyA) >> 8);
-                    }
-                }
-                else if (skyA < 256)
-                {
-                    scaleRow(skyA);
-                }
-                if (flare > 0 && hw >= 0)
-                {
-                    // a glow along the open bar: strongest on the bar, at its centre and at
-                    // the two running fronts
-                    int dy = y < HZ ? HZ - y : (y > HZ + 1 ? y - HZ - 1 : 0);
-                    if (dy < 9)
-                    {
-                        int rowA = flare * (9 - dy) / 9;
-                        for (int x = SUN_X - hw; x <= SUN_X + hw; x++)
-                        {
-                            if (x < 0 || x >= W)
-                                continue;
-                            int dx = x - SUN_X;
-                            if (dx < 0)
-                                dx = -dx;
-                            int front = hw - dx;
-                            int k = front < 14 ? 256 - front * 18 : 0;
-                            int c = 200 - dx * 200 / (hw + 1);
-                            int a = ((k > c ? k : c) * rowA) >> 8;
-                            if (dy > 0)
-                                a = a * 2 / 3;
-                            if (a > 0)
-                                blendPx(x, flareC, a > 256 ? 256 : a);
-                        }
-                    }
-                }
-                logoRow(y, LOGO_BOOT, wmX, wmY, wmA, glint);
-                subRow(y, subX + 1, subTop + 1, SHADOW, stA);
-                subRow(y, subX, subTop, CYAN, stA);
-                textRow(y, ver, verX + 1, 229, 1, 0, SHADOW, verA);
-                textRow(y, ver, verX, 228, 1, 0, DIMTEXT, verA);
-                outputRow(hstx_getlineFromFramebuffer(y), fade);
-            }
-#if ENABLE_VU_METER
-            ledsSplashFrame(f);
-#endif
-            f++;
-        }
-        chime::finish();
+        // UI v2: the power-on ident (riga8v2::ident) replaces the R0 sunrise and chime
+        riga8v2::ident();
     }
 
     static void screensaver()
@@ -7437,8 +7802,12 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
             }
             else if ((PAD1_Latch & SELECT) == SELECT)
             {
-                // Open settings menu
+                // Open settings menu (RĪGA-8: IESTATĪJUMI, with SERVISS behind it)
+#if RIGA8_BRANDING && HSTX
+                auto settingsResult = riga8v2::settingsMenu(false);
+#else
                 auto settingsResult = showSettingsMenu();
+#endif
                 if (settingsResult == 1)
                 {
                     // reload rom list to apply possible changes

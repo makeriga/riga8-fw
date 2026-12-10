@@ -41,6 +41,9 @@ void ledsAllDark();             // everything off (start of the splash)
 void ledsBootWait(int frame, int frames); // black screen while the display syncs: sheet breathes up
 void ledsSplashFrame(int frame); // one boot frame: the line follows the chime, the sheet the sky
 void ledsMenuIdle();            // sheet glowing, line a dim static gradient
+// One frame of the power-on ident (UI v2): the line's eight colours as given (screen RGB,
+// the light-line colours of the brand pack), the sheet at sheet256
+void ledsIdentFrame(const uint8_t rgb[][3], int sheet256);
 #endif
 #endif
 #endif

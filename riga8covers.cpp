@@ -1866,5 +1866,53 @@ namespace r8covers
             r8ui::text6Row(y, s_counter, 306 - r8ui::text6Width(cn), FOOT, r8ui::DIMTEXT);
         }
     }
+
+    bool gameTitle(uint32_t crc, const char *romPath, char *out, size_t cap)
+    {
+        if (!out || cap < 2)
+            return false;
+        out[0] = 0;
+        bool found = false;
+        if (crc)
+        {
+            // the first KB of the description is enough for <name>
+            const size_t BUF = 1024;
+            char *t = (char *)Frens::f_malloc(BUF + 1);
+            FIL *fil = (FIL *)Frens::f_malloc(sizeof(FIL));
+            if (t && fil)
+            {
+                char path[64], hex[9];
+                snprintf(hex, sizeof(hex), "%08lX", (unsigned long)crc);
+                snprintf(path, sizeof(path), "%s/descr/%c/%s.txt", META_DIR, hex[0], hex);
+                UINT got = 0;
+                if (f_open(fil, path, FA_READ) == FR_OK)
+                {
+                    if (f_read(fil, t, BUF, &got) != FR_OK)
+                        got = 0;
+                    f_close(fil);
+                }
+                t[got] = 0;
+                const char *x = t;
+                if (got >= 3 && (uint8_t)x[0] == 0xEF && (uint8_t)x[1] == 0xBB && (uint8_t)x[2] == 0xBF)
+                    x += 3;
+                found = got > 0 && tagText(x, "name", out, cap) && out[0];
+            }
+            Frens::f_free(fil);
+            Frens::f_free(t);
+        }
+        if (!found && romPath && romPath[0])
+        {
+            const char *file = strrchr(romPath, '/');
+            prettyName(file ? file + 1 : romPath, out, cap);
+            // file names are code page bytes, not UTF-8: keep the ASCII only
+            size_t n = 0;
+            for (size_t i = 0; out[i]; i++)
+                if ((uint8_t)out[i] < 0x80)
+                    out[n++] = out[i];
+            out[n] = 0;
+            found = out[0] != 0;
+        }
+        return found;
+    }
 } // namespace r8covers
 #endif

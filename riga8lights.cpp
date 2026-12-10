@@ -289,6 +289,16 @@ void ledsSplashFrame(int frame)
     show();
 }
 
+void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
+{
+    setSheet(80 + (((sheet256 * sheet256) >> 8) * (256 - 80) >> 8)); // up from the wait's glow
+    for (int i = 0; i < LINE_N; i++)
+    {
+        s_frame[i] = {rgb[i][0], rgb[i][1], rgb[i][2]};
+    }
+    show();
+}
+
 static void updateVUMeterFromAverage(int avg)
 {
     if (avg > s_dynamicMax)
