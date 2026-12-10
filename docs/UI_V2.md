@@ -65,6 +65,20 @@ Power-on: the wordmark lands with the light line sweeping (LEDs in step) on the
 are shared with the games (riga8-games `docs/console/riga-dimd-*.txt`); `riga8ui::chime`
 plays them over the video link's audio. Move / open / back sounds from one small table.
 
+Power-on plays `riga-dimd-ident.wav` from flash (22 kHz, 8 bits, about 116 KB); the sting
+is an APU table the games share.
+
+Sound bugs found while checking the sting, which affect every game (`infones/InfoNES_pAPU.cpp`,
+`main.cpp`):
+- Pulse pitch: `ApuPulseMagic / (wFreq / 2)` drops the +1 of the real period (t + 1) and
+  truncates, so pulse notes play about 16 cents sharp (more on high notes) and out of tune
+  with the triangle.
+- Pulse 2 is mixed at half the level of pulse 1 (`w1 * 6 + w2 * 3`); on the chip they are
+  equal.
+- The triangle drops to 0 when it stops; the chip holds its last step, so there is a small
+  click.
+- The DC blocker's integer maths has a dead zone of about 1023, so it barely acts.
+
 ## 6. Lasītava (reader)
 
 - `/books/<slug>/book.txt` (format: riga8-games `books/README.md`): header, `## N. TITLE`
