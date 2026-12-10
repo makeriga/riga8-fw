@@ -308,7 +308,15 @@ namespace r8card
                 // a question over the card: the card dims, a panel with JĀ / NĒ
                 fill(y, x0 + 1, x1 - 1, BLACK, 170);
                 const int mid = y0 + menuHeight(m) / 2;
-                const int qx0 = x0 + 8, qx1 = x1 - 8, qy0 = mid - 34, qy1 = mid + 34;
+                // inside the card, or wider when a line needs it (centred, on the screen)
+                int half = (x1 - x0) / 2 - 8, tw = textWidth(m.question);
+                if (m.question2 && textWidth(m.question2) > tw)
+                    tw = textWidth(m.question2);
+                if (tw / 2 + 10 > half)
+                    half = tw / 2 + 10;
+                const int qmid = (x0 + x1) / 2;
+                const int qx0 = qmid - half < 2 ? 2 : qmid - half, qx1 = qmid + half > W - 3 ? W - 3 : qmid + half;
+                const int qy0 = mid - 34, qy1 = mid + 34;
                 panel(y, qx0, qy0, qx1, qy1, BLACK, DIM, 4);
                 const int cx = (qx0 + qx1) / 2;
                 textCentred(y, m.question, cx, qy0 + 12, SILK);

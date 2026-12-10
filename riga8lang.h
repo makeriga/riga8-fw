@@ -29,7 +29,7 @@ namespace r8lang
     X(PAUSE_HOME_T, "UZ SĀKUMU", "HOME")                                                                     \
     X(ASK_HOME, "IZIET NO SPĒLES?", "LEAVE THE GAME?")                                                     \
     X(ASK_RESTART, "SĀKT NO JAUNA?", "START OVER?")                                                         \
-    X(ASK_LOSE, "NESAGLABĀTĀ SPĒLE PAZUDĪS", "UNSAVED PLAY WILL BE LOST")                                   \
+    X(ASK_LOSE, "NESAGLABĀTAIS PROGRESS ZUDĪS", "UNSAVED PLAY WILL BE LOST")                                   \
     X(ASK_OVERWRITE, "AIZSTĀT VECO SAGLABĀJUMU?", "REPLACE THE OLD SAVE?")                                  \
     X(ASK_LOAD, "IELĀDĒT SAGLABĀTO SPĒLI?", "LOAD THE SAVED GAME?")                                         \
     X(YES, "JĀ", "YES")                                                                                    \
@@ -68,7 +68,7 @@ namespace r8lang
     X(CB_NO_INFO, "NAV APRAKSTA", "NO DESCRIPTION")                                                        \
     X(CB_MONTHS, "JANV. FEBR. MARTS APR. MAIJS JŪN. JŪL. AUG. SEPT. OKT. NOV. DEC.",                        \
       "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC")                                                    \
-    X(CB_PUBLISHER, "IZDEVA", "PUB.")                                                                      \
+    X(CB_PUBLISHER, "IZDEVĒJS", "PUB.")                                                                      \
     X(CB_DISK, "DISKA SPĒLE", "DISK SYSTEM GAME")                                                          \
     X(CB_MUSIC, "MŪZIKA", "MUSIC")                                                                         \
     X(CB_SD_CARD, "SD KARTE", "SD CARD")                                                                   \
@@ -83,9 +83,9 @@ namespace r8lang
     /* ---- video mode probe ("Keep this picture?") */                                                     \
     X(VM_TITLE, "ATTĒLA REŽĪMS", "PICTURE MODE")                                                           \
     X(VM_QUESTION, "VAI REDZI ŠO ATTĒLU?", "CAN YOU SEE THIS?")                                            \
-    X(VM_KEEP, "JA JĀ, NOSPIED JEBKURU POGU", "IF YES, PRESS ANY BUTTON")                                           \
+    X(VM_KEEP, "JA REDZI, NOSPIED JEBKURU POGU", "IF YES, PRESS ANY BUTTON")                                           \
     X(VM_NEXT, "CITS REŽĪMS PĒC %d S", "NEXT MODE IN %d S")                                                \
-    X(VM_RETRY, "LAI MAINĪTU: IESLĒDZOT TURI IZVĒLE", "TO CHANGE: HOLD SELECT AT POWER-ON")                       \
+    X(VM_RETRY, "LAI MAINĪTU: IESLĒDZOT TURI IZVĒLES POGU", "TO CHANGE: HOLD SELECT AT POWER-ON")                       \
     X(VM_SAVED, "SAGLABĀTS", "SAVED")                                                                      \
     /* ---- dialogs and messages */                                                                         \
     X(MSG_ERROR, "RADĀS KĻŪDA", "SOMETHING WENT WRONG")                                                    \
@@ -139,7 +139,7 @@ namespace r8lang
     X(SV_HINT_OPEN, "AUGŠUP/LEJUP IET  %s ATVĒRT", "UP/DOWN MOVE  %s OPEN")                             \
     X(SV_HINT_CHANGE, "AUGŠUP/LEJUP IET  KREISI/LABI MAINĪT", "UP/DOWN MOVE  LEFT/RIGHT CHANGE")     \
     X(SV_HINT_BACK, "%s ATPAKAĻ", "%s BACK")                                                             \
-    X(SV_HINT_BACK_SAVE, "%s ATPAKAĻ  IZVĒLE UZ_SAGLABĀŠANU", "%s BACK  SELECT GO_TO_SAVE")                  \
+    X(SV_HINT_BACK_SAVE, "%s ATPAKAĻ  IZVĒLE: SAGLABĀT", "%s BACK  SELECT GO_TO_SAVE")                  \
     X(SV_QUIT_GAME, "IZIET NO SPĒLES", "QUIT GAME")                                                        \
     X(SV_BACK_TO_MENU, "ATPAKAĻ", "BACK")                                                                  \
     X(SV_RESET_GAME, "SĀKT SPĒLI NO JAUNA", "RESTART GAME")                                                 \
