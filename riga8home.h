@@ -1,8 +1,9 @@
-// RĪGA-8 home screen (UI v2 stage 2, docs/UI_V2.md section 1; riga8-games docs/CONSOLE.md):
+// RĪGA-8 home screen (UI v2 stages 2 and 3, docs/UI_V2.md; riga8-games docs/CONSOLE.md):
 // the first screen after the ident. A hero banner of the focused thing over rows of cards:
-// TURPINĀT, DIVIEM, JAUNUMI, one row per shelf, VISAS SPĒLES and KONSOLE (settings, the SD
-// card's folders), with the game page (A / IZVĒLE on a card), the controller page (SĀC ŠEIT)
-// and, at the first power-on, the language choice. Layout and colours: docs/ui-v2/stream.py
+// TURPINĀT, DIVIEM, JAUNUMI, one row per shelf, VISAS SPĒLES, LASĪTAVA (/books, the reader in
+// riga8reader.cpp), TV (/tv), MŪZIKA and KONSOLE (settings, the SD card's folders), with the
+// game page (A / IZVĒLE on a card), the controller page (SĀC ŠEIT) and, at the first
+// power-on, the language choice. Layout and colours: docs/ui-v2/stream.py
 // (S1_home, S2_rows, S3_detail) at 320 x 240.
 //
 // Everything here draws one scanline at a time into r8ui::R/G/B and keeps no hardware state:
@@ -19,9 +20,18 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#include <strings.h>
+
 #if RIGA8_BRANDING && HSTX
 namespace r8home
 {
+    // A TV channel's file (/tv/...): started from the TV row or by the idle home, never in
+    // the recently played list
+    static inline bool isTvPath(const char *path)
+    {
+        return path && strncasecmp(path, "/tv/", 4) == 0;
+    }
+
     // The pad's buttons as the home reads them (menu.cpp maps its own bits onto these)
     enum Button : uint32_t
     {
@@ -67,8 +77,14 @@ namespace r8home
     const char *actionPath();
     // The song playing now (full path) or nullptr, for the MŪZIKA cards
     void setMusicPlaying(const char *path);
-    // Frames without input before the screensaver may start (it does not while a preview plays)
+    // Frames without input before the screensaver may start (it does not while a preview plays).
+    // With TV channels in /tv the home has no screensaver: tvIdle takes over instead.
     bool idle(int frames);
+    // Idle on the home for 3 minutes with channels in /tv: true with a random channel in
+    // actionPath(), to start in watch mode (any button comes back home)
+    bool tvIdle(int frames);
+    // While a book is read: how far, 0..2048 for the light line's eight LEDs; -1 otherwise
+    int ledProgress();
 
     // For the host harness: the screen in use and a short description of the focus
     const char *debugState();

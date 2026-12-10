@@ -44,6 +44,9 @@ void ledsMenuIdle();            // sheet glowing, line a dim static gradient
 // One frame of the power-on ident (UI v2): the line's eight colours as given (screen RGB,
 // the light-line colours of the brand pack), the sheet at sheet256
 void ledsIdentFrame(const uint8_t rgb[][3], int sheet256);
+// LASĪTAVA: how far into the book, level 0..2048 (eighths of 256): the LEDs read glow softly
+// in their own colours, the one being read fills in, the rest stay faint; the sheet lit
+void ledsReadProgress(int level2048);
 #endif
 #endif
 #endif

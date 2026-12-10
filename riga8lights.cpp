@@ -302,6 +302,19 @@ void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
     show();
 }
 
+void ledsReadProgress(int level2048)
+{
+    setSheet(256);
+    for (int i = 0; i < LINE_N; i++)
+    {
+        int v = level2048 - i * 256; // this LED's share, 0..256
+        v = v < 0 ? 0 : (v > 256 ? 256 : v);
+        // gently: faint (24) to a soft glow (120), never the full line
+        s_frame[i] = scaled(LINE_COLOURS[i], 24 + (120 - 24) * v / 256);
+    }
+    show();
+}
+
 static void updateVUMeterFromAverage(int avg)
 {
     if (avg > s_dynamicMax)

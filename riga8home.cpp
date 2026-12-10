@@ -31,6 +31,7 @@
 #include "riga8cards.h"
 #include "riga8lang.h"
 #include "riga8home.h"
+#include "riga8reader.h"
 
 #if RIGA8_BRANDING && HSTX
 #include "riga8_home_assets.h"
@@ -65,6 +66,8 @@ namespace r8home
     static const int PAGE_COLS = 22, PAGE_LINES = 96;
     static const int MAX_ROWS = 20;
     static const int MAX_MUSIC = 48;
+    static const int MAX_BOOKS = 48;
+    static const int BOOK_HEAD = 1024;             // bytes of book.txt read for its card
 
     // stream.py positions
     static const int S1_ROW_Y = 158;  // the first row's label with the focus on the hero
@@ -77,6 +80,10 @@ namespace r8home
     static const char *IDX_PATH = "/metadata/nes/crc.idx";
     static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms"};
     static const char *MUSIC_DIR = "/music";
+    static const char *BOOKS_DIR = "/books";
+    static const char *TV_DIR = "/tv";
+    static const int TV_IDLE_FRAMES = 60 * 180;      // idle on the home: a TV channel takes over
+    static const int READER_IDLE_FRAMES = 60 * 900;  // reading: the screensaver after 15 minutes
 
     // ------------------------------------------------------------------ the catalog
     enum Has : uint8_t
@@ -114,7 +121,8 @@ namespace r8home
         uint16_t file;     // offset of the file name (main folder) or full path (extra) in the pool
         uint8_t state, has, modes, pmax;
         int8_t shelf;
-        bool extra;        // not in the games folder (a recently played game from elsewhere)
+        bool extra;        // not in the games folder (a recently played game from elsewhere, a TV channel)
+        bool tv;           // a TV channel (/tv): only in the TV row
         bool fromIdx;
         int16_t thumb;     // thumb slot, -1: none yet
         char title[52];    // UTF-8, as the card shows it
@@ -129,6 +137,7 @@ namespace r8home
         IT_SETTINGS,
         IT_BROWSE,
         IT_MUSIC,
+        IT_BOOK,
     };
     struct Item
     {
@@ -142,8 +151,8 @@ namespace r8home
         RK_NEW,
         RK_SHELF0,
         RK_ALL = RK_SHELF0 + N_SHELVES,
-        RK_BOOKS, // stage 3: LASĪTAVA (/books)
-        RK_TV,    // stage 3: TV channels (/tv)
+        RK_BOOKS, // LASĪTAVA (/books)
+        RK_TV,    // TV channels (/tv)
         RK_MUSIC,
         RK_CONSOLE,
         RK_COUNT
@@ -175,7 +184,8 @@ namespace r8home
         SCR_LANG,
         SCR_HOME,
         SCR_PAGE,
-        SCR_PAD
+        SCR_PAD,
+        SCR_READER  // LASĪTAVA: riga8reader.cpp draws and reads the pad
     };
 
     struct HeroSlot
@@ -191,7 +201,8 @@ namespace r8home
         SRC_HERO,
         SRC_R8M,
         SRC_ART,
-        SRC_GEN
+        SRC_GEN,
+        SRC_BOOK   // a book's picture: the plate of the part being read, cover.555, the first plate
     };
     struct HeroJob
     {
@@ -223,6 +234,18 @@ namespace r8home
         uint16_t file; // pool offset of the file name in /music
         char title[40];
     };
+    // A book in /books/<slug>/: its card comes from book.txt's header (no metadata build)
+    struct Book
+    {
+        uint16_t slug;      // pool offset of the folder name
+        bool headRead;
+        bool hasCover;      // cover.555 (256 x 144): the card and the hero
+        uint8_t coverRow;   // rows of the cover box-filtered into the card so far (144: done)
+        uint8_t coverBase;  // 4: the file starts with its size (uint16 w, h), as the heroes; 0: raw
+        char title[48], author[48], year[8];
+        char plate1[40];    // the first plate (the hero before the book is opened)
+        r8read::Place place;
+    };
 
     // Text laid out for the hero and the page (encoded glyphs, zero-terminated lines)
     struct HeroText
@@ -241,6 +264,8 @@ namespace r8home
         uint8_t under[24];     // S2: the title under the focused card
         int padsMask;          // pad icons before info: how many play
         uint8_t pageLabel[24]; // page: SPĒLE NR. 08
+        int bookPer;           // a book: how much is read (permille; -1: not a book or not started)
+        bool live;             // a TV channel: TIEŠRAIDE
     };
 
     // ------------------------------------------------------------------ state
@@ -256,6 +281,11 @@ namespace r8home
     static int s_nRows = 0;
     static Song *s_songs = nullptr;
     static int s_nSongs = 0;
+    static Book *s_books = nullptr;
+    static int s_nBooks = 0, s_bookHead = 0; // books, headers read so far
+    static int s_bookOrder[MAX_BOOKS];
+    static int s_nTv = 0;
+    static int s_readerBook = -1; // the book open in the reader (s_books index)
     static HeroSlot s_hero[HERO_SLOTS];
     static uint16_t *s_thumbPx = nullptr; // THUMB_SLOTS x THUMB_W x THUMB_H
     static int32_t s_thumbKey[THUMB_SLOTS];
@@ -272,7 +302,7 @@ namespace r8home
     static int s_featured = -1;     // game index in the hero with the focus on the hero
     static bool s_idxDirty = false;
     static bool s_catalogDone = false;
-    static int s_scanPhase = 0;     // 0 listing, 1 crc.idx, 2 recent, 3 music, 4 CRCs and texts, 5 done
+    static int s_scanPhase = 0;     // 0 listing, 1 crc.idx, 2 recent, 3 music and books, 4 the books' headers, 5 CRCs and texts
     static int s_builtAt = -1000;   // frame the rows were last built
     static int s_builtWith = -1;    // games with text when they were built
     static int s_beganAt = -1;      // frame of the first tick after begin()
@@ -451,6 +481,8 @@ namespace r8home
         }
         if (it.kind == IT_MUSIC)
             return (int32_t)(0x40000000 + it.ref * 16 + 2);
+        if (it.kind == IT_BOOK)
+            return (int32_t)(0x50000000 + it.ref * 16 + 6);
         return (int32_t)(it.kind * 16 + 4);
     }
 
@@ -610,6 +642,29 @@ namespace r8home
         }
         s_nMain = s_nGames;
         printf("Home: %d games in %s\n", s_nGames, s_romDir[0] ? s_romDir : "(none)");
+        // the TV channels: their own folder, their cards by CRC like the games'
+        s_nTv = 0;
+        if (f_opendir(&s_sc->dir, TV_DIR) == FR_OK)
+        {
+            while (f_readdir(&s_sc->dir, &s_sc->fno) == FR_OK && s_sc->fno.fname[0])
+            {
+                if ((s_sc->fno.fattrib & (AM_DIR | AM_HID | AM_SYS)) || s_sc->fno.fname[0] == '.' ||
+                    strcasecmp(extOf(s_sc->fno.fname), ".nes"))
+                    continue;
+                char path[FF_MAX_LFN + 8];
+                snprintf(path, sizeof(path), "%s/%s", TV_DIR, s_sc->fno.fname);
+                Game *g = addGame(path, true);
+                if (!g)
+                    break;
+                g->tv = true;
+                g->size = (uint32_t)s_sc->fno.fsize;
+                g->stamp = ((uint32_t)s_sc->fno.fdate << 16) | s_sc->fno.ftime;
+                s_nTv++;
+            }
+            f_closedir(&s_sc->dir);
+            if (s_nTv)
+                printf("Home: %d TV channels in %s\n", s_nTv, TV_DIR);
+        }
     }
 
     // crc.idx lines: "CRC SIZE STAMP /full/path" (riga8covers.cpp writes the same file)
@@ -737,7 +792,7 @@ namespace r8home
         {
             const Frens::Recent::Entry &e = list->items[k];
             const char *slash = strrchr(e.path, '/');
-            if (!slash || !romExt(e.path))
+            if (!slash || !romExt(e.path) || isTvPath(e.path))
                 continue;
             int found = -1;
             const size_t dl = strlen(s_romDir);
@@ -798,6 +853,136 @@ namespace r8home
         f_closedir(&s_sc->dir);
 #endif
     }
+
+    // ------------------------------------------------------------------ books
+    static Book *bookOf(const Item &it) { return it.kind == IT_BOOK && it.ref < s_nBooks ? &s_books[it.ref] : nullptr; }
+
+    // Every /books/<slug>/ with a book.txt (the headers are read later, one a slice)
+    static void scanBooks()
+    {
+        s_nBooks = s_bookHead = 0;
+        if (!s_books || f_opendir(&s_sc->dir, BOOKS_DIR) != FR_OK)
+            return;
+        while (s_nBooks < MAX_BOOKS && f_readdir(&s_sc->dir, &s_sc->fno) == FR_OK && s_sc->fno.fname[0])
+        {
+            if (!(s_sc->fno.fattrib & AM_DIR) || s_sc->fno.fname[0] == '.')
+                continue;
+            int off = poolAdd(s_sc->fno.fname);
+            if (off < 0)
+                break;
+            Book &b = s_books[s_nBooks++];
+            memset(&b, 0, sizeof(b));
+            b.slug = (uint16_t)off;
+            prettyName(s_sc->fno.fname, b.title, sizeof(b.title));
+        }
+        f_closedir(&s_sc->dir);
+        if (s_nBooks)
+            printf("Home: %d books in %s\n", s_nBooks, BOOKS_DIR);
+    }
+
+    // A book's card: title, author and year from book.txt's header, cover.555, the first plate.
+    // False when the book has no book.txt after all (it is dropped).
+    static bool readBookHead(Book &b)
+    {
+        b.headRead = true;
+        snprintf(s_sc->path, sizeof(s_sc->path), "%s/%s/book.txt", BOOKS_DIR, poolStr(b.slug));
+        UINT got = 0;
+        char *t = s_sc->txt;
+        if (!readAt(s_sc->path, 0, t, BOOK_HEAD, &got) || got == 0)
+            return false;
+        t[got] = 0;
+        char *p = t;
+        if ((uint8_t)p[0] == 0xEF && (uint8_t)p[1] == 0xBB && (uint8_t)p[2] == 0xBF)
+            p += 3;
+        bool header = true;
+        for (char *line = p; *line;)
+        {
+            char *eol = strchr(line, '\n');
+            if (!eol)
+                break; // a line cut by the read
+            *eol = 0;
+            char *cr = strchr(line, '\r');
+            if (cr)
+                *cr = 0;
+            if (header)
+            {
+                if (!line[0])
+                    header = false;
+                else
+                {
+                    char *colon = strchr(line, ':');
+                    if (colon)
+                    {
+                        *colon = 0;
+                        const char *v = colon + 1;
+                        while (*v == ' ')
+                            v++;
+                        if (!strcmp(line, "title") && *v)
+                            copyText(b.title, sizeof(b.title), v);
+                        else if (!strcmp(line, "author"))
+                            copyText(b.author, sizeof(b.author), v);
+                        else if (!strcmp(line, "year"))
+                            copyText(b.year, sizeof(b.year), v);
+                    }
+                }
+            }
+            else if (!strncmp(line, "@plate ", 7) && !b.plate1[0])
+            {
+                const char *v = line + 7;
+                while (*v == ' ')
+                    v++;
+                copyText(b.plate1, sizeof(b.plate1), v);
+                break;
+            }
+            line = eol + 1;
+        }
+        snprintf(s_sc->path, sizeof(s_sc->path), "%s/%s/cover.555", BOOKS_DIR, poolStr(b.slug));
+        b.hasCover = f_stat(s_sc->path, &s_sc->fno) == FR_OK &&
+                     (s_sc->fno.fsize == (FSIZE_t)HERO_W * HERO_H * 2 || s_sc->fno.fsize == (FSIZE_t)HERO_W * HERO_H * 2 + 4);
+        b.coverBase = b.hasCover && s_sc->fno.fsize != (FSIZE_t)HERO_W * HERO_H * 2 ? 4 : 0;
+        return true;
+    }
+
+    static void placeFound(const char *slug, const r8read::Place &p, void *)
+    {
+        for (int k = 0; k < s_nBooks; k++)
+            if (!strcmp(poolStr(s_books[k].slug), slug))
+                s_books[k].place = p;
+    }
+
+    static bool reading(const Book &b) { return b.place.valid && b.place.part >= 0 && b.place.permille > 0 && b.place.permille < 1000; }
+
+    // Books being read first (the latest first), then the others by title
+    static bool bookBefore(int a, int b)
+    {
+        const Book &A = s_books[a], &B = s_books[b];
+        const bool ra = reading(A), rb = reading(B);
+        if (ra != rb)
+            return ra;
+        if (ra && A.place.seq != B.place.seq)
+            return A.place.seq > B.place.seq;
+        char ka[24], kb[24];
+        foldKey(A.title, ka, sizeof(ka));
+        foldKey(B.title, kb, sizeof(kb));
+        return strcmp(ka, kb) < 0;
+    }
+
+    static void sortBooks()
+    {
+        for (int i = 0; i < s_nBooks; i++)
+            s_bookOrder[i] = i;
+        for (int i = 1; i < s_nBooks; i++)
+        {
+            int v = s_bookOrder[i], j = i - 1;
+            while (j >= 0 && bookBefore(v, s_bookOrder[j]))
+            {
+                s_bookOrder[j + 1] = s_bookOrder[j];
+                j--;
+            }
+            s_bookOrder[j + 1] = v;
+        }
+    }
+
 
     // ------------------------------------------------------------------ catalog: CRC and text
     static bool crcSlice(int gi)
@@ -1065,11 +1250,20 @@ namespace r8home
         };
         if (two)
             twoRow();
-        if (s_nRecent)
+        // the book being read goes into TURPINĀT too, after the last game played
+        sortBooks();
+        const int readingBook = s_nBooks && reading(s_books[s_bookOrder[0]]) ? s_bookOrder[0] : -1;
+        if (s_nRecent || readingBook >= 0)
         {
             beginRow(RK_CONTINUE);
             for (int k = 0; k < s_nRecent && k < 10; k++)
+            {
+                if (k == 1 && readingBook >= 0)
+                    addItem(IT_BOOK, readingBook);
                 addItem(IT_GAME, s_recent[k]);
+            }
+            if (readingBook >= 0 && s_nRecent < 2)
+                addItem(IT_BOOK, readingBook);
             endRow();
         }
         if (!two)
@@ -1090,7 +1284,30 @@ namespace r8home
         for (int k = 0; k < s_nMain; k++)
             addItem(IT_GAME, s_order[k]);
         endRow();
-        // stage 3: RK_BOOKS (/books) and RK_TV (/tv) go here
+        beginRow(RK_BOOKS);
+        for (int k = 0; k < s_nBooks; k++)
+            addItem(IT_BOOK, s_bookOrder[k]);
+        endRow();
+        {
+            // the TV channels, A-Z
+            static int tv[MAX_GAMES]; // static: the menu runs on a 3 KB stack
+            int n = 0;
+            for (int i = s_nMain; i < s_nGames; i++)
+                if (s_games[i].tv && s_games[i].state != ST_FAILED)
+                {
+                    int j = n++;
+                    while (j > 0 && strcmp(s_games[tv[j - 1]].sortKey, s_games[i].sortKey) > 0)
+                    {
+                        tv[j] = tv[j - 1];
+                        j--;
+                    }
+                    tv[j] = i;
+                }
+            beginRow(RK_TV);
+            for (int k = 0; k < n; k++)
+                addItem(IT_GAME, tv[k]);
+            endRow();
+        }
         beginRow(RK_MUSIC);
         for (int k = 0; k < s_nSongs; k++)
             addItem(IT_MUSIC, k);
@@ -1214,6 +1431,33 @@ namespace r8home
                                  ty + r * scale + scale - 1, c);
                 }
         }
+        // encoded glyphs (r8ui::encodeText), as text() draws them
+        void etext(const uint8_t *e, int n, int x, int ty, C3 c, int scale)
+        {
+            for (int r = -2; r < 10; r++)
+                for (int i = 0; i < n; i++)
+                {
+                    uint8_t sl = r8ui::glyphSlice(e[i], r);
+                    for (int b = 0; sl; b++, sl >>= 1)
+                        if (sl & 1)
+                            fill(x + (i * 6 + b - 1) * scale, ty + r * scale, x + (i * 6 + b - 1) * scale + scale - 1,
+                                 ty + r * scale + scale - 1, c);
+                }
+        }
+        // UTF-8 wrapped to cols, at most maxLines lines pitch apart; returns the lines drawn
+        int wrapped(const char *utf8, int x, int ty, int cols, int maxLines, int pitch, C3 c)
+        {
+            static uint8_t e[64], lines[4 * 41]; // static: the menu's stack is small
+            int n = r8ui::encodeText(utf8, e, sizeof(e));
+            if (cols > 40)
+                cols = 40;
+            if (maxLines > 4)
+                maxLines = 4;
+            int k = r8ui::wrapText(e, n, cols, maxLines, lines);
+            for (int i = 0; i < k; i++)
+                etext(lines + i * (cols + 1), (int)strlen((const char *)lines + i * (cols + 1)), x, ty + i * pitch, c, 1);
+            return k;
+        }
         // the brand's speedline band: rows of silk to a break, then gold dashes that shrink
         void speedlines(int x0, int y0, int bw, int rows, uint32_t seed)
         {
@@ -1298,6 +1542,42 @@ namespace r8home
             for (int k = 0; k < 4; k++)
                 cv.fill(x0 + (5 + k * 4) * s, y0 + 2 * s, x0 + (6 + k * 4) * s, y0 + 6 * s, GOLD);
             cv.text("SD", x0 + 5 * s, y0 + 13 * s, CHOC, s);
+            break;
+        }
+        case IT_BOOK:
+        {
+            // a book bound in cloth, its title on it (stream.py book_cover): the colours by the
+            // book, from the product's own (chocolate, latte, cable, gold)
+            const Book *bk = bookOf(it);
+            static const C3 *const CLOTH[4][2] = {{&CHOC, &GOLD}, {&LATTE, &CHOC}, {&CABLE, &SILK}, {&GOLD, &CHOC}};
+            uint32_t hsh = 2166136261u;
+            for (const char *q = bk ? poolStr(bk->slug) : ""; *q; q++)
+                hsh = (hsh ^ (uint8_t)*q) * 16777619u;
+            const C3 cloth = *CLOTH[hsh % 4][0], inkc = *CLOTH[hsh % 4][1];
+            const char *title = bk ? bk->title : "";
+            if (big)
+            {
+                // standing in the part of the hero that both layouts show (S1 x >= 64, S2 the
+                // rows 14..130 from x 100, under the top bar)
+                const int bx = 134, by = 38, bw = 72, bh = 92;
+                cv.fill(bx + 4, by + 4, bx + bw + 3, by + bh + 3, mix(BLACK, CHOC, 60)); // its shadow
+                cv.fill(bx, by, bx + bw - 1, by + bh - 1, cloth);
+                cv.fill(bx, by, bx + 2, by + bh - 1, mix(cloth, BLACK, 70)); // the spine
+                cv.wrapped(title, bx + 8, by + 10, 9, 4, 10, inkc);
+                if (bk && bk->author[0])
+                    cv.wrapped(bk->author, bx + 8, by + bh - 30, 9, 2, 9, mix(inkc, cloth, 70));
+                cv.fill(bx + 8, by + bh - 9, bx + 30, by + bh - 8, inkc);
+                cv.fill(bx + 34, by + bh - 9, bx + bw - 8, by + bh - 8, mix(inkc, cloth, 110));
+            }
+            else
+            {
+                cv.fill(0, 0, w - 1, h - 1, cloth);
+                cv.fill(0, 0, 1, h - 1, mix(cloth, BLACK, 70));
+                cv.wrapped(title, 6, 6, 9, 2, 10, inkc);
+                cv.fill(6, h - 8, 26, h - 7, inkc);
+                cv.fill(30, h - 8, w - 8, h - 7, mix(inkc, cloth, 110));
+                cv.fill(6, h - 5, 40, h - 5, mix(inkc, cloth, 110));
+            }
             break;
         }
         case IT_MUSIC:
@@ -1393,6 +1673,46 @@ namespace r8home
         int gi = gameOf(it);
         if (gi >= 0 && s_games[gi].state == ST_META)
             s_job.src = SRC_HERO; // try the files in order: hero, preview, box art
+        if (it.kind == IT_BOOK)
+            s_job.src = SRC_BOOK; // the plate of the part being read, the cover, the first plate
+    }
+
+    // A book's pictures (256 x 144 RGB555, raw or after a 4-byte size): k 0 the opening plate
+    // of the part being read, 1 cover.555, 2 the first plate. False: there is no such picture.
+    static bool bookPicture(const Book &b, int k, char *out, size_t cap)
+    {
+        const char *slug = poolStr(b.slug);
+        if (k == 0 && b.place.valid && b.place.plate[0])
+            snprintf(out, cap, "%s/%s/plates/%s.555", BOOKS_DIR, slug, b.place.plate);
+        else if (k == 1 && b.hasCover)
+            snprintf(out, cap, "%s/%s/cover.555", BOOKS_DIR, slug);
+        else if (k == 2 && b.plate1[0])
+            snprintf(out, cap, "%s/%s/plates/%s.555", BOOKS_DIR, slug, b.plate1);
+        else
+            return false;
+        return true;
+    }
+
+    // The cover box-filtered into the book's card, 16 rows (4 of the card's) a slice.
+    // True when a file was read.
+    static bool coverSlice(Book &b, int32_t key)
+    {
+        if (!b.hasCover || b.coverRow >= HERO_H)
+            return false;
+        const int t = thumbSlotOf(key);
+        if (t < 0)
+            return false;
+        snprintf(s_sc->path, sizeof(s_sc->path), "%s/%s/cover.555", BOOKS_DIR, poolStr(b.slug));
+        const int rows = SLICE_ROWS; // 16 rows = 8 KB = the scratch's io buffer
+        uint16_t *src = (uint16_t *)s_sc->io;
+        if (!readAt(s_sc->path, b.coverBase + (uint32_t)b.coverRow * HERO_W * 2, src, rows * HERO_W * 2))
+        {
+            b.hasCover = false; // the generated cover stays
+            return true;
+        }
+        boxDown(src, HERO_W, rows, thumbPx(t) + (b.coverRow / 4) * THUMB_W, THUMB_W, rows / 4);
+        b.coverRow = (uint8_t)(b.coverRow + rows);
+        return true;
     }
 
     static Item s_jobItem;
@@ -1504,6 +1824,41 @@ namespace r8home
             }
             return true;
         }
+        if (j.src == SRC_BOOK)
+        {
+            // j.top: the picture tried (bookPicture), j.h: where its pixels start in the file
+            const Book *bk = bookOf(s_jobItem);
+            while (bk && j.top < 3 && !bookPicture(*bk, j.top, s_sc->path, sizeof(s_sc->path)))
+                j.top++;
+            if (bk && j.top < 3)
+            {
+                if (j.w == 0)
+                {
+                    if (f_stat(s_sc->path, &s_sc->fno) != FR_OK ||
+                        (s_sc->fno.fsize != (FSIZE_t)HERO_W * HERO_H * 2 && s_sc->fno.fsize != (FSIZE_t)HERO_W * HERO_H * 2 + 4))
+                    {
+                        j.top++;
+                        return true;
+                    }
+                    j.w = HERO_W;
+                    j.h = s_sc->fno.fsize == (FSIZE_t)HERO_W * HERO_H * 2 ? 0 : 4;
+                    j.row = 0;
+                }
+                int rows = HERO_H - j.row < SLICE_ROWS ? HERO_H - j.row : SLICE_ROWS;
+                if (!readAt(s_sc->path, j.h + (uint32_t)j.row * HERO_W * 2, h.px + j.row * HERO_W, rows * HERO_W * 2))
+                {
+                    j.top++, j.w = 0, j.row = 0;
+                    return true;
+                }
+                j.row += rows;
+                if (j.row >= HERO_H)
+                {
+                    finishHero(j.slot, s_jobItem);
+                    j.key = -1;
+                }
+                return true;
+            }
+        }
         generate(h.px, HERO_W, HERO_H, s_jobItem);
         finishHero(j.slot, s_jobItem);
         j.key = -1;
@@ -1552,6 +1907,8 @@ namespace r8home
         generate(thumbPx(t), THUMB_W, THUMB_H, it);
         s_thumbKey[t] = key;
         s_thumbUse[t] = s_now;
+        if (Book *bk = bookOf(it))
+            bk->coverRow = 0; // the cover goes over the generated one again (coverSlice)
     }
 
     // ------------------------------------------------------------------ text layout
@@ -1612,6 +1969,7 @@ namespace r8home
         t.key = full ? key : -2; // redo when the text arrives
         t.lang = r8lang::current;
         t.padsMask = -1;
+        t.bookPer = -1;
         const char *title = "", *tag = "";
         static char buf[96];
         buf[0] = 0;
@@ -1622,6 +1980,14 @@ namespace r8home
             const Game &g = s_games[gi];
             title = g.title;
             tag = g.tag[r8lang::current];
+            if (g.tv)
+            {
+                // a TV channel: TIEŠRAIDE, no players or shelf
+                t.live = true;
+                enc(r8lang::T(r8lang::TV_ALL_DAY), t.info, sizeof(t.info));
+                enc(r8lang::T(r8lang::HM_SEC_TV), t.pageLabel, sizeof(t.pageLabel));
+                break;
+            }
             if (full && g.state == ST_META)
             {
                 t.padsMask = g.pmax > 1 ? 3 : 1;
@@ -1667,6 +2033,38 @@ namespace r8home
             title = s_songs[it.ref].title;
             tag = r8lang::T(r8lang::HM_SONG);
             break;
+        case IT_BOOK:
+        {
+            const Book *bk = bookOf(it);
+            if (!bk)
+                break;
+            title = bk->title;
+            snprintf(buf, sizeof(buf), "%s%s%s", bk->author, bk->author[0] && bk->year[0] ? ", " : "", bk->year);
+            tag = buf;
+            static char inf[48];
+            const r8read::Place &pl = bk->place;
+            if (pl.valid && (pl.part < 0 || pl.permille >= 1000))
+            {
+                t.bookPer = 1000;
+                snprintf(inf, sizeof(inf), "%s", r8lang::T(r8lang::RD_FINISHED));
+            }
+            else if (pl.valid && pl.permille > 0)
+            {
+                t.bookPer = pl.permille;
+                char ch[24];
+                snprintf(ch, sizeof(ch), r8lang::T(r8lang::RD_CHAPTER), pl.part + 1);
+                snprintf(inf, sizeof(inf), "%d %%  %s", (pl.permille + 5) / 10, ch);
+            }
+            else
+            {
+                t.bookPer = -1;
+                snprintf(inf, sizeof(inf), "%s", r8lang::T(bk->plate1[0] ? r8lang::RD_ILLUSTRATED : r8lang::RD_NEW_BOOK));
+            }
+            enc(inf, t.info, sizeof(t.info));
+            if (reading(*bk))
+                enc(r8lang::T(r8lang::RD_CONTINUE_READING), t.label, sizeof(t.label));
+            break;
+        }
         }
         // S1: 2x title on up to two lines of 13, else 1x
         static uint8_t e[80]; // static, as in wrapInto
@@ -2063,6 +2461,20 @@ namespace r8home
                 }
             }
         }
+        // a TV channel looks live: scanlines and a band of light rolling down
+        const bool tv = it.kind == IT_GAME && s_games[it.ref].tv;
+        int tvRoll = 0;
+        if (tv && src && r >= 0 && r < ph)
+        {
+            const int band = (s_now / 2 + (key >> 4)) % (ph + 24) - 12;
+            const int d = r - band < 0 ? band - r : r - band;
+            tvRoll = d < 6 ? (6 - d) * 9 : 0;
+        }
+        // a book's card: how much is read, along its foot
+        const Book *bk = bookOf(it);
+        int readX = -1;
+        if (bk && bk->place.valid && r >= ph - 2 && r < ph)
+            readX = px0 + pw * (bk->place.part < 0 ? 1000 : clampi(bk->place.permille, 0, 1000)) / 1000;
         for (int xx = x; xx < x + w; xx++)
         {
             if (xx < 0 || xx >= W)
@@ -2074,6 +2486,15 @@ namespace r8home
                 {
                     int sx = (xx - px0) * sw / pw, syy = r * sh / ph;
                     c = c555(src[syy * sw + sx]);
+                    if (tv)
+                    {
+                        if (r & 1)
+                            c = {c.r * 200 >> 8, c.g * 200 >> 8, c.b * 200 >> 8};
+                        if (tvRoll)
+                            c = mix(c, SILK, tvRoll);
+                    }
+                    if (readX >= 0)
+                        c = xx < readX ? lightLine(xx, px0, px0 + pw) : mix(c, BLACK, 160);
                 }
                 else
                 {
@@ -2088,6 +2509,15 @@ namespace r8home
             if (bright < 256)
                 c = {c.r * bright >> 8, c.g * bright >> 8, c.b * bright >> 8};
             put(xx, c);
+        }
+        if (tv && src && r >= 3 && r <= 5)
+        {
+            // the on-air dot, top right, breathing in the light line's first colour
+            int ph8 = (s_now * 4) & 511;
+            int lvl = 120 + (ph8 < 256 ? ph8 : 511 - ph8) / 2;
+            for (int xx = px0 + pw - 7; xx < px0 + pw - 4; xx++)
+                if (xx >= 0 && xx < W)
+                    blendPx(xx, LL[0], lvl * bright >> 8);
         }
     }
 
@@ -2242,7 +2672,29 @@ namespace r8home
                     etext(y, t.s2[k], 14, 32 + k * 10, SILK, 1, a2);
             }
             etext(y, t.tag1, 14, 54, soft, 1, a2);
-            if (t.padsMask >= 0)
+            if (t.live)
+            {
+                // TIEŠRAIDE in a gold box (stream.py S5_tv), then what is on
+                const char *lv = r8lang::T(r8lang::TV_LIVE);
+                const int bw = textWidth(lv) + 10;
+                if (y >= 65 && y <= 77)
+                    for (int xx = 14; xx < 14 + bw; xx++)
+                        blendPx(xx, GOLD, a2);
+                utext(y, lv, 19, 68, BLACK, 1, a2, false);
+                etext(y, t.info, 14 + bw + 8, 68, HALO, 1, a2);
+            }
+            else if (t.bookPer >= 0)
+            {
+                // how much is read: a light-line bar (stream.py S4_books), the place after it
+                if (y >= 70 && y <= 71)
+                {
+                    const int x1 = 14 + 110 * t.bookPer / 1000;
+                    for (int xx = 14; xx < 124; xx++)
+                        blendPx(xx, xx < x1 ? lightLine(xx, 14, 124) : mix(CABLE, BLACK, 60), a2);
+                }
+                etext(y, t.info, 132, 68, HALO, 1, a2);
+            }
+            else if (t.padsMask >= 0)
             {
                 if (a2 >= 200)
                     padIcons(y, 14, 68, t.padsMask);
@@ -2275,14 +2727,18 @@ namespace r8home
             else
             {
                 const Item *it = focusItem();
-                const bool game = it && it->kind == IT_GAME;
+                const bool tv = it && it->kind == IT_GAME && s_games[it->ref].tv;
+                const bool book = it && it->kind == IT_BOOK;
+                const bool game = it && it->kind == IT_GAME && !tv;
                 const bool song = it && it->kind == IT_MUSIC;
                 const bool playing = song && s_musicPlaying[0] &&
                                      strstr(s_musicPlaying, poolStr(s_songs[it->ref].file)) != nullptr;
-                h[n++] = {'A', T(game ? HM_OPEN : (song ? (playing ? HM_STOP : HM_PLAY) : HM_OPEN))};
+                h[n++] = {'A', T(tv ? TV_WATCH : (book ? RD_READ : (song ? (playing ? HM_STOP : HM_PLAY) : HM_OPEN)))};
                 h[n++] = {'B', T(HINT_BACK)};
                 if (game)
                     h[n++] = {'S', T(HM_PILL_PLAY)};
+                if (book)
+                    h[n++] = {'I', T(RD_PILL_CONTENTS)};
             }
         }
         else if (s_screen == SCR_PAGE)
@@ -2674,6 +3130,7 @@ namespace r8home
         Frens::f_free(s_pool);
         Frens::f_free(s_items);
         Frens::f_free(s_songs);
+        Frens::f_free(s_books);
         Frens::f_free(s_thumbPx);
         Frens::f_free(s_stage);
         Frens::f_free(s_pageText);
@@ -2688,6 +3145,7 @@ namespace r8home
         s_pool = nullptr;
         s_items = nullptr;
         s_songs = nullptr;
+        s_books = nullptr;
         s_thumbPx = nullptr;
         s_stage = nullptr;
         s_pageText = nullptr;
@@ -2696,7 +3154,7 @@ namespace r8home
     static size_t memoryNeeded()
     {
         return sizeof(Scratch) + sizeof(Game) * MAX_GAMES + NAME_POOL + sizeof(Item) * MAX_ITEMS + sizeof(Song) * MAX_MUSIC +
-               (size_t)THUMB_SLOTS * THUMB_W * THUMB_H * 2 + STAGE_PX * 2 + PAGE_LINES * (PAGE_COLS + 1) +
+               sizeof(Book) * MAX_BOOKS + (size_t)THUMB_SLOTS * THUMB_W * THUMB_H * 2 + STAGE_PX * 2 + PAGE_LINES * (PAGE_COLS + 1) +
                HERO_SLOTS * (size_t)(HERO_W * HERO_H + BIG_W * BIG_H) * 2;
     }
 
@@ -2715,10 +3173,11 @@ namespace r8home
         s_pool = (char *)Frens::f_malloc(NAME_POOL);
         s_items = (Item *)Frens::f_malloc(sizeof(Item) * MAX_ITEMS);
         s_songs = (Song *)Frens::f_malloc(sizeof(Song) * MAX_MUSIC);
+        s_books = (Book *)Frens::f_malloc(sizeof(Book) * MAX_BOOKS);
         s_thumbPx = (uint16_t *)Frens::f_malloc((size_t)THUMB_SLOTS * THUMB_W * THUMB_H * 2);
         s_stage = (uint16_t *)Frens::f_malloc(STAGE_PX * 2);
         s_pageText = (uint8_t(*)[PAGE_COLS + 1])Frens::f_malloc(PAGE_LINES * (PAGE_COLS + 1));
-        bool ok = s_sc && s_games && s_pool && s_items && s_songs && s_thumbPx && s_stage && s_pageText;
+        bool ok = s_sc && s_games && s_pool && s_items && s_songs && s_books && s_thumbPx && s_stage && s_pageText;
         for (auto &h : s_hero)
         {
             h.px = (uint16_t *)Frens::f_malloc(HERO_W * HERO_H * 2);
@@ -2736,6 +3195,7 @@ namespace r8home
         s_nGames = s_nMain = 0;
         s_poolUsed = 0;
         s_nItems = s_nRows = s_nSongs = s_nRecent = 0;
+        s_nBooks = s_bookHead = s_nTv = 0;
         s_romDir[0] = 0;
         for (int k = 0; k < THUMB_SLOTS; k++)
             s_thumbKey[k] = -1, s_thumbUse[k] = 0;
@@ -2792,6 +3252,11 @@ namespace r8home
             int p = clampi(s_nav.pos[rd.kind], 0, rd.count - 1);
             s_nav.key[rd.kind] = (uint32_t)itemKey(s_items[rd.first + p]);
         }
+        if (r8read::active())
+            r8read::close();
+        s_readerBook = -1;
+        if (s_screen == SCR_READER)
+            s_screen = SCR_HOME;
         if (s_sc)
             saveIndex();
         freeAll();
@@ -2809,7 +3274,44 @@ namespace r8home
         snprintf(s_musicPlaying, sizeof(s_musicPlaying), "%s", path ? path : "");
     }
 
-    bool idle(int frames) { return frames > 60 * 120; }
+    // A TV channel that can be watched (its file was readable)
+    static int tvChannels()
+    {
+        int n = 0;
+        for (int i = s_nMain; i < s_nGames; i++)
+            n += s_games[i].tv && s_games[i].state != ST_FAILED;
+        return n;
+    }
+
+    bool idle(int frames)
+    {
+        if (s_screen == SCR_READER)
+            return frames > READER_IDLE_FRAMES; // a page can be read for a while
+        if (s_screen != SCR_LANG && tvChannels())
+            return false; // the TV takes over instead (tvIdle)
+        return frames > 60 * 120;
+    }
+
+    bool tvIdle(int frames)
+    {
+        if (!s_active || frames < TV_IDLE_FRAMES || s_screen == SCR_READER || s_screen == SCR_LANG || s_fadeDir)
+            return false;
+        const int n = tvChannels();
+        if (!n)
+            return false;
+        static uint32_t seed = 0x9E3779B9u;
+        seed = seed * 1664525u + 1013904223u + (uint32_t)s_now;
+        int pick = (int)((seed >> 8) % (uint32_t)n);
+        for (int i = s_nMain; i < s_nGames; i++)
+            if (s_games[i].tv && s_games[i].state != ST_FAILED && pick-- == 0)
+            {
+                gamePath(i, s_actionPath, sizeof(s_actionPath));
+                return true;
+            }
+        return false;
+    }
+
+    int ledProgress() { return s_active && s_screen == SCR_READER && r8read::active() ? r8read::ledProgress() : -1; }
 
     static void goScreen(Screen s)
     {
@@ -2834,7 +3336,7 @@ namespace r8home
         }
         // rows: build when the catalog is complete, and while it fills (not under the user's
         // thumb: only when the texts known have grown and the focus has rested)
-        if (s_scanPhase >= 4)
+        if (s_scanPhase >= 5)
         {
             int withText = 0;
             for (int i = 0; i < s_nGames; i++)
@@ -2942,6 +3444,8 @@ namespace r8home
             s_simScroll8 = easeTo(s_simScroll8, (simFirst * CARD_PITCH) << 8, 4, 256);
             s_pageShift8 = easeTo(s_pageShift8, (s_pageFocus >= 2 ? 40 : 0) << 8, 4, 256);
         }
+        if (s_screen == SCR_READER && r8read::active())
+            r8read::tick(frame);
         if (s_screen == SCR_PAD)
         {
             for (int k = 0; k < 8; k++)
@@ -2971,8 +3475,34 @@ namespace r8home
         if (s_scanPhase == 3)
         {
             scanMusic();
+            scanBooks();
             s_scanPhase = 4;
             return true;
+        }
+        if (s_scanPhase == 4)
+        {
+            // the books' headers, one a slice; a folder without book.txt is no book
+            if (s_bookHead < s_nBooks)
+            {
+                if (readBookHead(s_books[s_bookHead]))
+                    s_bookHead++;
+                else
+                {
+                    memmove(&s_books[s_bookHead], &s_books[s_bookHead + 1], sizeof(Book) * (s_nBooks - s_bookHead - 1));
+                    s_nBooks--;
+                }
+                return true;
+            }
+            if (s_nBooks)
+                r8read::forEachPlace(placeFound, nullptr);
+            s_scanPhase = 5;
+            return true;
+        }
+        if (s_screen == SCR_READER)
+        {
+            // the reader's files first; the home's pictures when it has nothing to do
+            if (r8read::work())
+                return true;
         }
         if (s_screen == SCR_PAGE && s_pageLang != r8lang::current)
         {
@@ -3002,6 +3532,9 @@ namespace r8home
         {
             if (fi->kind != IT_GAME)
                 makeThumb(*fi);
+            if (Book *bk = bookOf(*fi))
+                if (coverSlice(*bk, s_focusKey))
+                    return true;
             if (wantHero(*fi, false))
                 return true;
         }
@@ -3023,6 +3556,9 @@ namespace r8home
                         if (it.kind != IT_GAME)
                         {
                             makeThumb(it);
+                            if (Book *bk = bookOf(it))
+                                if (coverSlice(*bk, itemKey(it)))
+                                    return true;
                             continue;
                         }
                         if (wantHero(it, true))
@@ -3068,6 +3604,49 @@ namespace r8home
     // ------------------------------------------------------------------ input
     static void bump(int &v, int dir) { v = dir * 6; }
 
+    // LASĪTAVA: open the book at its place (or its contents)
+    static void openBook(const Item &it, bool contents)
+    {
+        Book *bk = bookOf(it);
+        if (!bk)
+            return;
+        if (!r8read::open(poolStr(bk->slug), bk->title, contents))
+        {
+            bump(s_view[s_nav.rowKind].bump, -1);
+            return;
+        }
+        s_readerBook = it.ref;
+        goScreen(SCR_READER);
+    }
+
+    // Back from the reader: its place on the book's card and hero, the rows rebuilt
+    static void closeReader(bool top)
+    {
+        r8read::close();
+        if (s_readerBook >= 0 && s_readerBook < s_nBooks)
+        {
+            Book &b = s_books[s_readerBook];
+            if (!strcmp(r8read::lastSlug(), poolStr(b.slug)))
+                b.place = r8read::lastPlace();
+            const int32_t key = itemKey({IT_BOOK, (uint16_t)s_readerBook});
+            const int hs = heroSlotOf(key);
+            if (hs >= 0 && hs != s_heroCur && hs != s_heroPrev && !(s_job.key >= 0 && s_job.slot == hs))
+                s_hero[hs].key = -1; // the hero shows the plate of the part being read: again
+        }
+        s_readerBook = -1;
+        s_ht.key = -3;
+        if (top)
+        {
+            s_nav.level = LV_HERO;
+            s_nav.heroBtn = 0;
+            for (int k = 0; k < RK_COUNT; k++)
+                s_nav.pos[k] = 0;
+        }
+        if (s_nRows)
+            buildRows();
+        goScreen(SCR_HOME);
+    }
+
     static Action openItem(const Item &it, bool play)
     {
         switch (it.kind)
@@ -3100,6 +3679,9 @@ namespace r8home
         case IT_MUSIC:
             snprintf(s_actionPath, sizeof(s_actionPath), "%s/%s", MUSIC_DIR, poolStr(s_songs[it.ref].file));
             return ACT_MUSIC;
+        case IT_BOOK:
+            openBook(it, false);
+            return ACT_NONE;
         }
         return ACT_NONE;
     }
@@ -3219,6 +3801,14 @@ namespace r8home
         {
             const Item &it = s_items[rd.first + clampi(pos, 0, rd.count - 1)];
             n.key[rd.kind] = (uint32_t)itemKey(it);
+            if (it.kind == IT_BOOK)
+            {
+                // A / SĀKT: the place; IZVĒLE: the contents
+                openBook(it, (pushed & BTN_SELECT) && !(pushed & BTN_A));
+                return ACT_NONE;
+            }
+            if (it.kind == IT_GAME && s_games[it.ref].tv && (pushed & (BTN_A | BTN_START)))
+                return openItem(it, true); // a channel starts like a game, at once
             return openItem(it, (pushed & BTN_START) != 0 && !(pushed & (BTN_A | BTN_SELECT)));
         }
         if (s_nRows)
@@ -3365,6 +3955,18 @@ namespace r8home
             return inputPage(pushed, held);
         case SCR_PAD:
             return inputPad(pushed, held);
+        case SCR_READER:
+        {
+            if (!r8read::active())
+            {
+                goScreen(SCR_HOME);
+                return ACT_NONE;
+            }
+            const r8read::Result r = r8read::input(pushed, held, s_pads);
+            if (r != r8read::RES_NONE)
+                closeReader(r == r8read::RES_HOME);
+            return ACT_NONE;
+        }
         default:
             return inputHome(pushed, held);
         }
@@ -3387,6 +3989,10 @@ namespace r8home
         case SCR_PAD:
             padRow(y);
             break;
+        case SCR_READER:
+            if (r8read::active())
+                r8read::row(y);
+            break;
         default:
             homeRow(y);
             break;
@@ -3398,12 +4004,19 @@ namespace r8home
     const char *debugState()
     {
         static char s[160];
-        static const char *SCR[] = {"lang", "home", "page", "pad"};
+        static const char *SCR[] = {"lang", "home", "page", "pad", "reader"};
         static const char *LVL[] = {"lang", "hero", "rows"};
         const Item *it = focusItem();
         snprintf(s, sizeof(s), "%s %s row=%d pos=%d item=%s games=%d rows=%d done=%d", SCR[s_screen], LVL[s_nav.level], s_nav.rowKind,
                  s_nav.pos[s_nav.rowKind], it ? (it->kind == IT_GAME ? s_games[it->ref].title : "(card)") : "-", s_nGames, s_nRows,
                  (int)s_catalogDone);
+        if (s_screen == SCR_READER && r8read::active())
+            snprintf(s, sizeof(s), "reader %s", r8read::debugState());
+        else if (it && it->kind == IT_BOOK && bookOf(*it))
+        {
+            const size_t l = strlen(s);
+            snprintf(s + l, sizeof(s) - l, " book=%s", bookOf(*it)->title);
+        }
         return s;
     }
 } // namespace r8home

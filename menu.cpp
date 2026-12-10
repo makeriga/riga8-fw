@@ -3604,6 +3604,17 @@ static bool isStreamed(const char *name)
     return false;
 }
 
+// A TV channel (/tv) is not a game played: it stays out of the recently played list
+static bool keepOutOfRecent(const char *dir)
+{
+#if RIGA8_BRANDING && HSTX
+    return dir && strcasecmp(dir, "/tv") == 0;
+#else
+    (void)dir;
+    return false;
+#endif
+}
+
 static bool startRom(char *dir, char *name, char *rompath)
 {
     errorInSavingRom = false;
@@ -3614,7 +3625,8 @@ static bool startRom(char *dir, char *name, char *rompath)
         FSIZE_t size = 0;
         uint32_t crc = GetCRCOfRomFile(dir, name, rompath, size);
         snprintf(rompath, FF_MAX_LFN, "%s/%s", dir, name);
-        Frens::Recent::add(rompath, FrensSettings::getEmulatorTypeString(), crc, (uint32_t)size);
+        if (!keepOutOfRecent(dir))
+            Frens::Recent::add(rompath, FrensSettings::getEmulatorTypeString(), crc, (uint32_t)size);
         skipRebootAfterMenu = true;
         return true;
     }
@@ -3636,8 +3648,9 @@ static bool startRom(char *dir, char *name, char *rompath)
                 size = (uint32_t)fno->fsize;
             }
             Frens::f_free(fno);
-            Frens::Recent::add(rompath, FrensSettings::getEmulatorTypeString(),
-                               Frens::getCrcOfLoadedRom(), size);
+            if (!keepOutOfRecent(dir))
+                Frens::Recent::add(rompath, FrensSettings::getEmulatorTypeString(),
+                                   Frens::getCrcOfLoadedRom(), size);
         }
     }
     else
@@ -7458,6 +7471,7 @@ namespace riga8v2
     // settings' flags are full, and this belongs to the card as much as to the console.
     static const char *WELCOME_MARK = "/.riga8_welcome";
     static bool s_homeOk = false; // the home ran here: B at the card's root goes back to it
+    int tvMode = 0;
 
     static bool welcomeDone()
     {
@@ -7526,6 +7540,7 @@ namespace riga8v2
     // no games found or no memory, in which case the browser is all there is, as before).
     static int home()
     {
+        tvMode = 0;
         if (!recentLaunchPath)
             return 0;
         const bool firstBoot = !welcomeDone();
@@ -7573,6 +7588,7 @@ namespace riga8v2
             {
             case r8home::ACT_PLAY:
                 snprintf(recentLaunchPath, RECENTGAMES_MAXPATH, "%s", r8home::actionPath());
+                tvMode = r8home::isTvPath(recentLaunchPath) ? 1 : 0;
                 result = 1;
                 leave = true;
                 break;
@@ -7615,13 +7631,33 @@ namespace riga8v2
             while (r8home::work() && time_us_32() - t0 < 11000)
             {
             }
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+            {
+                // reading: the light line shows how far into the book
+                static int ledWas = -1;
+                const int led = r8home::ledProgress();
+                if (led >= 0)
+                    ledsReadProgress(led);
+                else if (ledWas >= 0)
+                    ledsMenuIdle();
+                ledWas = led;
+            }
+#endif
+#if PICO_RP2350
+            const bool playing = wavplayer::isPlaying();
+#else
+            const bool playing = false;
+#endif
+            if (!playing && r8home::tvIdle(frame - lastInput))
+            {
+                // idle for 3 minutes with channels in /tv: one of them, in watch mode
+                snprintf(recentLaunchPath, RECENTGAMES_MAXPATH, "%s", r8home::actionPath());
+                tvMode = 2;
+                result = 1;
+                break;
+            }
             if (r8home::idle(frame - lastInput))
             {
-#if PICO_RP2350
-                const bool playing = wavplayer::isPlaying();
-#else
-                const bool playing = false;
-#endif
                 if (!playing)
                 {
                     screenSaver();

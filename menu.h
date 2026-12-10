@@ -76,6 +76,10 @@ namespace riga8v2
     // else what showSettingsMenu returned.
     int settingsMenu(bool inGame);
     int padsMask(); // pads connected: bit 0 port 1, bit 1 port 2
+    // The game about to start is a TV channel (/tv, riga8-games docs/CONSOLE.md): 1 started
+    // from its card (B held for a second goes home), 2 started by the idle home in watch mode
+    // (any button goes home). The home sets it; 0 for everything else.
+    extern int tvMode;
 }
 #endif
 
