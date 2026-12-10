@@ -2475,17 +2475,18 @@ namespace r8home
         int readX = -1;
         if (bk && bk->place.valid && r >= ph - 2 && r < ph)
             readX = px0 + pw * (bk->place.part < 0 ? 1000 : clampi(bk->place.permille, 0, 1000)) / 1000;
-        for (int xx = x; xx < x + w; xx++)
+        // only the columns on the screen, and the picture's source row found once per row
+        const int xa = x < 0 ? 0 : x, xb = x + w < W ? x + w : W;
+        const uint16_t *srow = src && r >= 0 && r < ph ? src + (r * sh / ph) * sw : nullptr;
+        for (int xx = xa; xx < xb; xx++)
         {
-            if (xx < 0 || xx >= W)
-                continue;
             C3 c = ground;
             if (r >= 0 && r < ph && xx >= px0 && xx < px0 + pw)
             {
                 if (src)
                 {
-                    int sx = (xx - px0) * sw / pw, syy = r * sh / ph;
-                    c = c555(src[syy * sw + sx]);
+                    int sx = (xx - px0) * sw / pw;
+                    c = c555(srow[sx]);
                     if (tv)
                     {
                         if (r & 1)

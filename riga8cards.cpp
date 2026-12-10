@@ -101,13 +101,19 @@ namespace r8card
             x0 = 0;
         if (x1 > W - 1)
             x1 = W - 1;
-        for (int x = x0; x <= x1; x++)
+        if (alpha >= 256)
         {
-            if (alpha >= 256)
-                put(x, c);
-            else
-                blendPx(x, c, alpha);
+            // solid (every menu row starts with one across the screen): what put() does per pixel
+            if (x1 >= x0)
+            {
+                memset(r8ui::R + x0, (uint8_t)c.r, x1 - x0 + 1);
+                memset(r8ui::G + x0, (uint8_t)c.g, x1 - x0 + 1);
+                memset(r8ui::B + x0, (uint8_t)c.b, x1 - x0 + 1);
+            }
+            return;
         }
+        for (int x = x0; x <= x1; x++)
+            blendPx(x, c, alpha);
     }
 
     void lightBar(int y, int x0, int y0, int x1, int y1)
