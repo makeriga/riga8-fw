@@ -7,7 +7,7 @@
 // What they do:
 //   - Sheet: a steady warm glow that lights the bare-FR4 art (grid, scanlines, sun)
 //     whenever the console is on. It fades in with the sunrise on the splash.
-//   - Line: the VU meter in play (left to right, cyan through magenta to amber, with
+//   - Line: the VU meter in play (left to right, the brand's light-line gradient, with
 //     a falling peak dot), a dim static gradient in the menu, and on the boot screen it
 //     lights from the centre out with the chime notes.
 //
@@ -59,10 +59,11 @@ struct Rgb
 // Tune on the bench if the art shows hot spots near the sheet LEDs.
 static const Rgb SHEET_GLOW = {255, 168, 92};
 
-// Light line, left to right: cyan, blue, violet, magenta, pink, coral, amber.
+// Light line, left to right: the brand's light-line gradient, #8cd9ff to #f2c2ff in 8 steps
+// (riga-8 05-design/brand-pack/riga8_brand.json light_line_1..8; the screens' r8card::LL).
 static const Rgb LINE_COLOURS[LINE_N] = {
-    {0, 190, 255}, {40, 140, 255}, {100, 90, 255}, {160, 60, 255},
-    {220, 40, 220}, {255, 40, 150}, {255, 80, 70}, {255, 150, 0}};
+    {140, 217, 255}, {153, 209, 255}, {168, 204, 255}, {184, 199, 255},
+    {199, 194, 255}, {214, 189, 255}, {229, 189, 255}, {242, 194, 255}};
 static const Rgb PEAK_COLOUR = {255, 236, 210};
 
 static PIO pio;
