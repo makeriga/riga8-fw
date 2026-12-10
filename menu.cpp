@@ -28,6 +28,7 @@
 #include "vumeter.h"
 #include "riga8ui.h"
 #include "riga8covers.h"
+#include "riga8home.h"
 #include "riga8cards.h"
 #include "riga8lang.h"
 #include "DefaultSS.h"
@@ -597,7 +598,7 @@ void RomSelect_PadState(DWORD *pdwPad1, bool ignorepushed = false)
     // SELECT no longer changes colors directly; it opens the options menu in the main loop.
     if ( p1 & SELECT )
     {
-#if HSTX
+#if HSTX && !RIGA8_BRANDING // RĪGA-8: DVI (no sound) is a SERVISS setting, not a key combination
        //printf("SELECT pressed, opening options menu\n");
        if (pushed & A){
            
@@ -7446,6 +7447,195 @@ static __attribute__((noinline)) void attractStartRandomRom(char *errorMessage, 
 }
 #endif
 
+#if RIGA8_BRANDING && HSTX
+// ------------------------------------------------------------------------------------------
+// UI v2 stage 2: the home screen (riga8home.cpp), the first screen after the ident. This is
+// its loop: pace, draw, pad, act, then file work for what is left of the frame.
+// ------------------------------------------------------------------------------------------
+namespace riga8v2
+{
+    // On the card: the language was chosen once (the first power-on's language page). The
+    // settings' flags are full, and this belongs to the card as much as to the console.
+    static const char *WELCOME_MARK = "/.riga8_welcome";
+    static bool s_homeOk = false; // the home ran here: B at the card's root goes back to it
+
+    static bool welcomeDone()
+    {
+        FILINFO fi;
+        return f_stat(WELCOME_MARK, &fi) == FR_OK;
+    }
+
+    static void markWelcomeDone()
+    {
+        FIL *f = (FIL *)Frens::f_malloc(sizeof(FIL));
+        if (!f)
+            return;
+        if (f_open(f, WELCOME_MARK, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK)
+        {
+            UINT bw;
+            static const char TEXT[] = "RIGA-8: the language was chosen at the first power-on\n";
+            f_write(f, TEXT, sizeof(TEXT) - 1, &bw);
+            f_close(f);
+        }
+        Frens::f_free(f);
+    }
+
+    static uint32_t homeButtons(DWORD v)
+    {
+        uint32_t b = 0;
+        if (v & UP) b |= r8home::BTN_UP;
+        if (v & DOWN) b |= r8home::BTN_DOWN;
+        if (v & LEFT) b |= r8home::BTN_LEFT;
+        if (v & RIGHT) b |= r8home::BTN_RIGHT;
+        if (v & A) b |= r8home::BTN_A;
+        if (v & B) b |= r8home::BTN_B;
+        if (v & SELECT) b |= r8home::BTN_SELECT;
+        if (v & START) b |= r8home::BTN_START;
+        return b;
+    }
+
+    static void toggleSong(const char *path)
+    {
+#if PICO_RP2350
+        if (wavplayer::isPlaying() && strcmp(path, lastWavPath) == 0)
+        {
+            wavplayer::reset();
+            lastWavPath[0] = '\0';
+            r8home::setMusicPlaying(nullptr);
+            return;
+        }
+        wavplayer::reset();
+        lastWavPath[0] = '\0';
+        r8home::setMusicPlaying(nullptr);
+        if (wavplayer::use_file(path))
+        {
+            EXT_AUDIO_SETVOLUME(settings.fruitjamVolumeLevel);
+            wavplayer::resume();
+            strncpy(lastWavPath, path, FF_MAX_LFN - 1);
+            lastWavPath[FF_MAX_LFN - 1] = '\0';
+            r8home::setMusicPlaying(path);
+        }
+        else
+            printf("Home: cannot play %s\n", path);
+#else
+        (void)path;
+#endif
+    }
+
+    // 1: start the game in recentLaunchPath. 0: the file browser (asked for, or no home:
+    // no games found or no memory, in which case the browser is all there is, as before).
+    static int home()
+    {
+        if (!recentLaunchPath)
+            return 0;
+        const bool firstBoot = !welcomeDone();
+        if (!r8home::begin(padsMask(), firstBoot))
+        {
+            s_homeOk = false;
+            return 0;
+        }
+        s_homeOk = true;
+#if PICO_RP2350
+        if (wavplayer::isPlaying() && lastWavPath[0])
+            r8home::setMusicPlaying(lastWavPath);
+#endif
+        bool armed = false; // the press that brought us here must not act
+        DWORD prevHeld = 0;
+        int lastInput = Menu_LoadFrame();
+        int result = 0;
+        while (true)
+        {
+            const int frame = Menu_LoadFrame();
+            const uint32_t t0 = time_us_32();
+            r8home::tick(frame, padsMask());
+            // the frame right after the vertical sync, top down, ahead of the beam
+            for (int y = 0; y < r8ui::H; y++)
+            {
+                r8home::row(y);
+                r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+            }
+            DWORD pad = 0;
+            RomSelect_PadState(&pad);
+            const DWORD held = s_menuHeld;
+            if (!armed)
+            {
+                armed = held == 0;
+                pad = 0;
+            }
+            // a button pressed while another is held: only the new one (the D-pad repeats)
+            pad &= ~(prevHeld & ~(DWORD)(UP | DOWN | LEFT | RIGHT));
+            prevHeld = held;
+            if (held)
+                lastInput = frame;
+            const r8home::Action act = r8home::input(homeButtons(pad), homeButtons(held));
+            bool leave = false;
+            switch (act)
+            {
+            case r8home::ACT_PLAY:
+                snprintf(recentLaunchPath, RECENTGAMES_MAXPATH, "%s", r8home::actionPath());
+                result = 1;
+                leave = true;
+                break;
+            case r8home::ACT_BROWSE:
+                result = 0;
+                leave = true;
+                break;
+            case r8home::ACT_LANGUAGE:
+                setLanguage(r8lang::current);
+                if (firstBoot && !welcomeDone())
+                    markWelcomeDone();
+                break;
+            case r8home::ACT_MUSIC:
+                toggleSong(r8home::actionPath());
+                break;
+            case r8home::ACT_SETTINGS:
+            {
+                const int rval = settingsMenu(false);
+                r8lang::current = (uint8_t)settings.flags.language;
+                if (rval == 1)
+                    r8home::invalidate();
+                if (rval == 2)
+                    screenSaver();
+                if (rval == 6)
+                {
+                    // a game picked in the recently played list (recentLaunchPath)
+                    result = 1;
+                    leave = true;
+                }
+                armed = false;
+                lastInput = frame;
+                break;
+            }
+            default:
+                break;
+            }
+            if (leave)
+                break;
+            // file work for the rest of the frame's time (at least one slice)
+            while (r8home::work() && time_us_32() - t0 < 11000)
+            {
+            }
+            if (r8home::idle(frame - lastInput))
+            {
+#if PICO_RP2350
+                const bool playing = wavplayer::isPlaying();
+#else
+                const bool playing = false;
+#endif
+                if (!playing)
+                {
+                    screenSaver();
+                    armed = false;
+                }
+                lastInput = frame;
+            }
+        }
+        r8home::end();
+        return result;
+    }
+} // namespace riga8v2
+#endif
+
 void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, const char *allowedExtensions, char *rompath)
 {
     FRESULT fr;
@@ -7547,12 +7737,29 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
     {
         recentLaunchPath[0] = 0;
     }
-    romlister.list(settings.currentDir);
-    displayRoms(romlister, settings.firstVisibleRowINDEX);
     bool startGame = false;
     bool startRecent = false;
     int oldIndex = -1;
     bool isWav = false;
+#if RIGA8_BRANDING && HSTX
+    // UI v2: the home screen first; the browser below when it is asked for (SD KARTE) or
+    // when there is no home. B at the card's root goes back to the home.
+    bool backHome = true;
+    for (;;)
+    {
+    if (backHome)
+    {
+        backHome = false;
+        r8covers::end();
+        if (riga8v2::home() == 1)
+        {
+            startRecent = true;
+            break;
+        }
+    }
+#endif
+    romlister.list(settings.currentDir);
+    displayRoms(romlister, settings.firstVisibleRowINDEX);
     waitForNoButtonPress();
     while (1)
     {
@@ -7834,6 +8041,13 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                 if (fr == FR_OK)
                 {
 
+#if RIGA8_BRANDING && HSTX
+                    if (strcmp(settings.currentDir, "/") == 0 && riga8v2::s_homeOk)
+                    {
+                        backHome = true; // B at the card's root: the home screen
+                        break;
+                    }
+#endif
                     if (strcmp(settings.currentDir, "/") != 0)
                     {
                         // Capture the directory we're leaving so we can
@@ -8090,6 +8304,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         }
     } // while 1
 #if RIGA8_BRANDING && HSTX
+    if (!backHome)
+        break;
+    } // the home and the browser
     r8covers::end();
 #endif
 
