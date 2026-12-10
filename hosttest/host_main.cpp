@@ -604,6 +604,9 @@ int main(int argc, char **argv)
     cfg.save_state     = get_env_int("NES_SAVE_STATE",   -1);
     cfg.load_state     = get_env_int("NES_LOAD_STATE",   -1);
     settings.flags.removeSpriteLimit = get_env_int("NES_NO_SPRITE_LIMIT", 0);
+    // the RĪGA-8 console info at $5FF8-$5FFF (build.sh builds with INFONES_CONSOLE_INFO=1)
+    InfoNES_ConsoleInfo[6] = (BYTE)get_env_int("NES_CONSOLE_LANG", 0);
+    InfoNES_ConsoleInfo[7] = (BYTE)get_env_int("NES_CONSOLE_FLAGS", 0);
     {
         const char *p = getenv("NES_STATE_PATH");
         cfg.state_path = p ? p : (cfg.outdir + "/host.state");

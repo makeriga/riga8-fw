@@ -15,7 +15,7 @@ else
 fi
 
 g++ -O1 -g -fsanitize=address -std=gnu++17 \
-  -DPICO_RP2350=1 -DNDEBUG -DPICO_NO_HARDWARE=1 \
+  -DPICO_RP2350=1 -DNDEBUG -DPICO_NO_HARDWARE=1 -DINFONES_CONSOLE_INFO=1 \
   -I hosttest/shim -I infones -I pico_lib -I pico_shared -I . \
   -o hosttest/nes_host \
   hosttest/host_main.cpp hosttest/stubs.cpp state.cpp \

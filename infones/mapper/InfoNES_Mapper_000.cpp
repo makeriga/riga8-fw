@@ -110,8 +110,23 @@ void __not_in_flash_func(Map0_Apu)(WORD wAddr, BYTE byData)
 /*-------------------------------------------------------------------*/
 /*  Mapper 0 Read from APU Function                                  */
 /*-------------------------------------------------------------------*/
+#if RIGA8_BRANDING || INFONES_CONSOLE_INFO
+/* RĪGA-8 console info at $5FF8-$5FFF (riga8-games docs/CONSOLE.md): "RIGA8", version, language
+ * (0 Latvian, 1 English), flags (bit 0: the power-on ident played, bit 1: two pads). Kept up to
+ * date by main.cpp. Only mappers that leave $5000-$5FFF to this handler answer it: those with
+ * their own registers there (5 MMC5 ExRAM, 19, 20 FDS, 43, 83, 90, 187, 208, 255, 555, and the
+ * NSF player) keep them. */
+BYTE InfoNES_ConsoleInfo[8] = {'R', 'I', 'G', 'A', '8', 1, 0, 0};
+#endif
+
 BYTE __not_in_flash_func(Map0_ReadApu)(WORD wAddr)
 {
+#if RIGA8_BRANDING || INFONES_CONSOLE_INFO
+  if (wAddr >= 0x5ff8)
+  {
+    return InfoNES_ConsoleInfo[wAddr - 0x5ff8];
+  }
+#endif
   /*
  *  Dummy Read from Apu
  *

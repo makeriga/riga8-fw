@@ -132,6 +132,9 @@ void Map0_Write(WORD wAddr, BYTE byData);
 void Map0_Sram(WORD wAddr, BYTE byData);
 void Map0_Apu(WORD wAddr, BYTE byData);
 BYTE Map0_ReadApu(WORD wAddr);
+#if RIGA8_BRANDING || INFONES_CONSOLE_INFO
+extern BYTE InfoNES_ConsoleInfo[8]; /* $5FF8-$5FFF, see InfoNES_Mapper_000.cpp */
+#endif
 void Map0_VSync();
 void Map0_HSync();
 void Map0_PPU(WORD wAddr);

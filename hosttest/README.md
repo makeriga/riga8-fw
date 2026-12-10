@@ -26,6 +26,7 @@ unlocks MMC5, VRC7 CHR-RAM, the Famicom Disk System (FDS), and the
 | `shim/ff.h` | minimal FatFs surface — backed by stdio in `stubs.cpp` |
 | `shim/FrensHelpers.h` | minimal `Frens::*` declarations the core needs; replaces the real (heavy) `pico_shared/FrensHelpers.h` |
 | `shim/settings.h` | minimal `settings` struct used by `FDS_AutoInsertEnabled` and the sprite limit |
+| `console_info_rom.py` | writes a test ROM that shows the RĪGA-8 console info, see [Console info](#console-info-5ff8-5fff) |
 | `ppm2png.py` | PPM → PNG converter, Python stdlib only (no PIL/ImageMagick needed) |
 
 ## Build
@@ -91,6 +92,7 @@ save files (`*.SAV`) are written under `$NES_FAT_ROOT/saves/`.
 | `NES_SAVE_STATE=<frame>` | call `Emulator_SaveState` at that frame |
 | `NES_LOAD_STATE=<frame>` | call `Emulator_LoadState` at that frame |
 | `NES_STATE_PATH=<file>` | state file for the two above; default `<outdir>/host.state` |
+| `NES_CONSOLE_LANG=<n>` / `NES_CONSOLE_FLAGS=<n>` | bytes 6 and 7 of the RĪGA-8 console info games read at `$5FF8-$5FFF` (language, flags); default 0. See [Console info](#console-info-5ff8-5fff) |
 | `NES_NO_SPRITE_LIMIT=1` | draw every sprite on a scanline, like the settings menu's Sprite Limit OFF; default is the hardware limit of 8 |
 | `NES_LIVE=1` | window, sound and keyboard in real time (SDL2 build), see [Live mode](#live-mode-nes_live1) |
 | `NES_SCALE=<n>` | live window scale, default 3 (768×720) |
@@ -126,6 +128,23 @@ Button mask (per joypad, hex):
 
 Example: `NES_PRESS_KEYS=120:08,200:11` taps START at frame 120, then holds
 UP+A at frame 200 for 10 frames each.
+
+## Console info (`$5FF8-$5FFF`)
+
+On RĪGA-8 a game can read eight bytes at `$5FF8-$5FFF`: `R I G A 8`, the version (1), the
+language (0 Latvian, 1 English) and flags (bit 0: the power-on ident played, bit 1: two pads),
+see riga8-games `docs/CONSOLE.md`. `Map0_ReadApu` answers them (`infones/mapper/InfoNES_Mapper_000.cpp`),
+so mappers with their own registers in `$5000-$5FFF` (5, 19, 20, 43, 83, 90, 187, 208, 255, 555,
+NSF) do not. The harness is built with `INFONES_CONSOLE_INFO=1`; `NES_CONSOLE_LANG` and
+`NES_CONSOLE_FLAGS` set the last two bytes. `console_info_rom.py` writes a ROM that copies
+`$5FF7-$5FFF` to the first nametable:
+
+```sh
+python3 hosttest/console_info_rom.py /tmp/ci.nes 0        # mapper 0; 2 for UxROM
+NES_CONSOLE_LANG=1 NES_CONSOLE_FLAGS=3 NES_DUMP_VRAM=1 ./hosttest/nes_host /tmp/ci.nes 5 0 /tmp/ci
+python3 -c "print(open('/tmp/ci/ppuram.bin','rb').read()[0x2000:0x2009].hex(' '))"
+# 5f 52 49 47 41 38 01 01 03   ($5FF7 open bus, then R I G A 8, 1, EN, ident + two pads)
+```
 
 ## Live mode (`NES_LIVE=1`)
 
