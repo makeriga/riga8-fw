@@ -110,6 +110,9 @@ namespace r8ui
     // grid's 8 px. Runs of text keep the grid column they start in (so columns still line up),
     // a row that is centred in the grid stays centred, and a lit tile (a coloured cell) is
     // drawn behind its run only. x0: pixel of grid column 0; rowTop: the row's first line.
+    // Latvian letters come as the bytes GRID_LATVIAN_FIRST.. (riga8lang.h G()); their macron or
+    // caron sits on the line above rowTop, so the caller draws row+1 on a row's last line too.
+    static const int GRID_LATVIAN_FIRST = 14;
     struct GridCell
     {
         char ch;

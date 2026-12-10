@@ -779,9 +779,37 @@ namespace r8ui
         text6Row(y, enc, (W - text6Width(n)) / 2, y0, CREAM); // rows y0..y0+6, the line under it
     }
 
+    // A Latvian letter in the text grid, whose rows are only 8 px apart: the macron or caron
+    // goes in the row above the cap line (the line the row above leaves for its shadow) and the
+    // letter loses one of its repeated rows, so the accent never touches the row above; the
+    // cedilla is one dot in the shadow row below. k: index in ACCENTED, r: -1 .. 7.
+    static uint8_t compactSlice(int k, int r)
+    {
+        const Accented &a = ACCENTED[k % N_ACCENTED];
+        if (a.accent == 3)
+            return r == 7 ? 0x04 << 1 : ((r >= 0 && r < 7) ? fontSlice(a.base, r) : 0);
+        if (r == -1)
+            return a.accent == 1 ? 0x0E << 1 : 0x0A << 1;
+        if (r == 0)
+            return a.accent == 2 ? 0x04 << 1 : 0;
+        if (r < 1 || r > 6)
+            return 0;
+        // drop the repeated row nearest the middle (row 1 when none repeats: Ž)
+        int drop = 1, best = 99;
+        for (int i = 1; i < 7; i++)
+            if (fontSlice(a.base, i) == fontSlice(a.base, i - 1))
+            {
+                const int d = i * 2 - 7 < 0 ? 7 - i * 2 : i * 2 - 7;
+                if (d < best)
+                    best = d, drop = i;
+            }
+        const int src = r - 1 < drop ? r - 1 : r;
+        return fontSlice(a.base, src);
+    }
+
     void gridRow(int y, int rowTop, const GridCell *cells, int cols, int x0)
     {
-        if (y < rowTop || y >= rowTop + 8)
+        if (y < rowTop - 1 || y >= rowTop + 8)
             return;
         auto used = [&](int c) { return cells[c].tile || (cells[c].ch != ' ' && cells[c].ch != 0); };
         int first = -1, last = -1;
@@ -829,7 +857,7 @@ namespace r8ui
             bool tile = false;
             for (int c = a; c <= b; c++)
                 tile |= cells[c].tile;
-            if (tile)
+            if (tile && y >= rowTop)
                 for (int px = x - 3; px < x + width + 3; px++)
                     if (px >= 0 && px < W)
                         blendPx(px, {120, 70, 200}, 120);
@@ -838,10 +866,23 @@ namespace r8ui
                 char ch = cells[c].ch;
                 if (ch == ' ' || ch == 0)
                     continue;
-                if ((uint8_t)ch > 126 || (uint8_t)ch < 32)
+                const bool lv = ch >= GRID_LATVIAN_FIRST && ch < GRID_LATVIAN_FIRST + N_ACCENTED;
+                if (!lv && ((uint8_t)ch > 126 || (uint8_t)ch < 32))
                     ch = '?'; // code page bytes from file names: the font has ASCII only
-                uint8_t one[2] = {(uint8_t)(ch >= 'a' && ch <= 'z' ? ch - 32 : ch), 0};
-                text6Row(y, one, x, rowTop, cells[c].fg);
+                if (ch >= 'a' && ch <= 'z')
+                    ch -= 32;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    const int o = pass == 0 ? 1 : 0; // the shadow first, one pixel right and down
+                    const int r = y - rowTop - o;
+                    uint8_t slice = lv ? compactSlice(ch - GRID_LATVIAN_FIRST, r)
+                                       : ((r >= 0 && r < 7) ? fontSlice(ch, r) : 0);
+                    const C3 col = pass == 0 ? SHADOW : cells[c].fg;
+                    const int a = pass == 0 ? 170 : 256;
+                    for (int b = 0; slice; b++, slice >>= 1)
+                        if ((slice & 1) && x + o - 1 + b >= 0 && x + o - 1 + b < W)
+                            blendPx(x + o - 1 + b, col, a);
+                }
             }
             a = b + 1;
             while (a <= last && !used(a))

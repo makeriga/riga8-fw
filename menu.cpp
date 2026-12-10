@@ -28,6 +28,8 @@
 #include "vumeter.h"
 #include "riga8ui.h"
 #include "riga8covers.h"
+#include "riga8cards.h"
+#include "riga8lang.h"
 #include "DefaultSS.h"
 #include <stdint.h>
 #include "wavplayer.h"
@@ -662,10 +664,14 @@ void RomSelect_DrawLine(int line, int selectedRow, int pixelsToSkip = 0)
             const int bx0 = browser ? 12 : 8;
             r8ui::selectionRow(line, (selectedRow + s_rowOffset) * FONT_CHAR_HEIGHT, bx0, SCREENWIDTH - bx0);
         }
-        const int row = line / FONT_CHAR_HEIGHT - s_rowOffset;
-        if (row >= 0 && row < SCREEN_ROWS)
+        // the row's text, set at the font's 6 px pitch (r8ui::gridRow); on a row's last line
+        // the next row's Latvian accents too
+        const int row0 = line / FONT_CHAR_HEIGHT - s_rowOffset;
+        const int rowN = (line % FONT_CHAR_HEIGHT) == FONT_CHAR_HEIGHT - 1 ? row0 + 1 : row0;
+        for (int row = row0; row <= rowN; row++)
         {
-            // the row's text, set at the font's 6 px pitch (r8ui::gridRow)
+            if (row < 0 || row >= SCREEN_ROWS)
+                continue;
             r8ui::GridCell cells[MAX_SCREEN_COLS];
             for (int col = 0; col < SCREEN_COLS; col++)
             {
@@ -853,6 +859,12 @@ void drawline(int scanline, int selectedRow, int w = 0, int h = 0, uint16_t *ima
 #endif
 }
 
+#if RIGA8_BRANDING
+// Latvian letters in the grid (riga8lang.h r8lang::G, drawn by r8ui::gridRow)
+#define GRID_LATVIAN(ch) r8lang::isGridLatvian(ch)
+#else
+#define GRID_LATVIAN(ch) false
+#endif
 void putText(int x, int y, const char *text, int fgcolor, int bgcolor, bool wraplines, int offset)
 {
 
@@ -887,7 +899,7 @@ void putText(int x, int y, const char *text, int fgcolor, int bgcolor, bool wrap
                 for (int i = 0; i < word_len && index < SCREENBUFCELLS && maxLen > 0; i++)
                 {
                     char ch = *text++;
-                    if ((unsigned char)ch < 32 || (unsigned char)ch > 126)
+                    if (((unsigned char)ch < 32 || (unsigned char)ch > 126) && !GRID_LATVIAN(ch))
                         ch = ' ';
                     screenBuffer[index].charvalue = (ch == '_' ? ' ' : ch);
                     screenBuffer[index].fgcolor = fgcolor;
@@ -924,7 +936,7 @@ void putText(int x, int y, const char *text, int fgcolor, int bgcolor, bool wrap
             else
             {
                 char ch = *text++;
-                if ((unsigned char)ch < 32 || (unsigned char)ch > 126)
+                if (((unsigned char)ch < 32 || (unsigned char)ch > 126) && !GRID_LATVIAN(ch))
                     ch = ' ';
                 if (isspace(ch))
                 {
