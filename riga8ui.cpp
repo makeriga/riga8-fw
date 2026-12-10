@@ -399,59 +399,48 @@ namespace r8ui
     // ------------------------------------------------------------------ logo
     struct Logo
     {
-        const uint8_t *a;
-        int w, h, capTop, base;
+        const uint8_t *a, *drop;
+        int w, h, capTop, base, dropOff;
     };
     static const Logo LOGOS[2] = {
-        {r8_logo_boot, R8_LOGO_BOOT_W, R8_LOGO_BOOT_H, R8_LOGO_BOOT_CAP_TOP, R8_LOGO_BOOT_BASE},
-        {r8_logo_menu, R8_LOGO_MENU_W, R8_LOGO_MENU_H, R8_LOGO_MENU_CAP_TOP, R8_LOGO_MENU_BASE},
+        {r8_logo_boot, r8_logo_boot_drop, R8_LOGO_BOOT_W, R8_LOGO_BOOT_H, R8_LOGO_BOOT_CAP_TOP, R8_LOGO_BOOT_BASE, R8_LOGO_BOOT_DROP_OFF},
+        {r8_logo_menu, r8_logo_menu_drop, R8_LOGO_MENU_W, R8_LOGO_MENU_H, R8_LOGO_MENU_CAP_TOP, R8_LOGO_MENU_BASE, R8_LOGO_MENU_DROP_OFF},
     };
     int logoWidth(LogoSize s) { return LOGOS[s].w; }
     int logoHeight(LogoSize s) { return LOGOS[s].h; }
 
+    // The R1 block wordmark (brand pack v2): flat ENIG gold with its glow drop line, a silk
+    // glint running across it. `shadow` is kept for the callers: the R1 mark has no shadow.
+    static inline C3 rgb555c(uint16_t c) { return {((c >> 10) & 31) * 255 / 31, ((c >> 5) & 31) * 255 / 31, (c & 31) * 255 / 31}; }
     void logoRow(int y, LogoSize s, int x, int top, int alpha, int glint, bool shadow)
     {
+        (void)shadow;
         if (alpha <= 0)
             return;
         const Logo &L = LOGOS[s];
-        const int off = s == LOGO_BOOT ? 3 : 1;
-        if (shadow)
-        {
-            int r = y - top - off;
-            if (r >= 0 && r < L.h)
-            {
-                const uint8_t *p = L.a + r * L.w;
-                for (int i = 0; i < L.w; i++)
-                {
-                    int xx = x + off + i;
-                    if (p[i] && xx >= 0 && xx < W)
-                        blendPx(xx, SHADOW, (p[i] * alpha) >> 8);
-                }
-            }
-        }
         int r = y - top;
         if (r < 0 || r >= L.h)
             return;
-        // chrome: white to ice blue over the upper half of the caps, pink to magenta below
-        int capH = L.base - L.capTop;
-        int t = (r - L.capTop) * 256 / capH;
-        t = t < 0 ? 0 : (t > 255 ? 255 : t);
-        C3 c = t < 128 ? mix(CHROME[0], CHROME[1], t * 2) : mix(CHROME[2], CHROME[3], (t - 128) * 2);
-        int lean = (r - L.capTop) / 2;
+        static const C3 gold = rgb555c(R8_SCR_WORDMARK), glow = rgb555c(R8_SCR_DROP_LINE), silk = rgb555c(R8_SCR_TEXT);
+        const uint8_t *d = L.drop + r * L.w;
+        for (int i = 0; i < L.w; i++)
+            if (d[i] && x + i >= 0 && x + i < W)
+                blendPx(x + i, glow, (d[i] * alpha) >> 8);
+        const int lean = (r - L.capTop) / 5; // 12 degrees
         const uint8_t *p = L.a + r * L.w;
         for (int i = 0; i < L.w; i++)
         {
             int xx = x + i;
             if (!p[i] || xx < 0 || xx >= W)
                 continue;
-            C3 cc = c;
+            C3 cc = gold;
             if (glint != NO_GLINT)
             {
-                int d = xx + lean - glint;
-                if (d < 0)
-                    d = -d;
-                if (d < 10)
-                    cc = mix(c, {255, 255, 255}, (10 - d) * 25);
+                int dd = xx + lean - glint;
+                if (dd < 0)
+                    dd = -dd;
+                if (dd < 10)
+                    cc = mix(gold, silk, (10 - dd) * 22);
             }
             blendPx(xx, cc, (p[i] * alpha) >> 8);
         }
