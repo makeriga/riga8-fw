@@ -11,16 +11,33 @@
 #define FLASHPARAM_MAX_FREQ_KHZ 324000 
 // Because of high overclock, RP2450-Pizero needs high voltage for stable image. 
 // THIS MAY OVERHEAT AND DAMAGE THE CPU, USE HEATSINK!!!
-#if HW_CONFIG == 7   
+// HW_CONFIG 19 is the board upstream numbers 16 (Waveshare RP2350-PiZero z0p2),
+// renumbered in the RIGA-8 fork where 16 is the RIGA-8 console.
+#if HW_CONFIG == 7 || HW_CONFIG == 19
 // 1_90 2_00 : Unstable image during gameplay
 // 2_35 : Stable image during gameplay, but random reboots.
 #define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_2_50
 #else
 #define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_30
 #endif
+#elif HW_CONFIG == 16
+// RIGA-8 console: stays at 378 MHz, 1.50 V, the clock it was qualified at.
+// Upstream moved HSTX boards to 384 MHz so that USB can be divided from PLL_SYS
+// and PLL_USB is free for HSTX at 126 MHz. RIGA-8 does not need that: it has no
+// USB gamepads and no USB drive mode, always clocks HSTX from PLL_USB
+// (HSTX_ALWAYS_ON_PLL_USB) and needs PLL_USB at 135 MHz for its 720x480p60 /
+// 720x576p50 TV modes. 378 MHz also keeps the PSRAM (/4 = 94.5 MHz) and flash
+// clocks where they were tested. No FLASHPARAM_LEGACY_MAX_FREQ_KHZ: FlashParams
+// at 378 MHz are current here and must not be moved to 384 MHz.
+#define FLASHPARAM_MAX_FREQ_KHZ 378000
+#define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_50
 #else
-#define FLASHPARAM_MAX_FREQ_KHZ 378000 // May cause artifacts on some screens, 336000 seems stable 
-                                       // https://github.com/fhoedemakers/retroJam/issues/7
+// 8 x 48 MHz: USB is divided from PLL_SYS, so PLL_USB can be the HSTX clock
+// without costing the built-in USB port (see setClocksAndStartStdio()).
+#define FLASHPARAM_MAX_FREQ_KHZ 384000
+// The overclock before 384 MHz. FlashParams written with it are moved on, see
+// reconcileSettingsWithFlashParams().
+#define FLASHPARAM_LEGACY_MAX_FREQ_KHZ 378000
 #define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_50
 #endif
 // Helper functions to manage FlashParams in flash memory.
@@ -170,6 +187,7 @@ namespace Frens
     }
 
     /// @brief Write new options to flash and reboot, keeping the clock the board runs at now.
+    /// Used by the RIGA-8 video mode probe (videomode.cpp).
     /// @param options The FLASHPARAM_OPT_* bits.
     /// @return false when the params could not be written; does not return otherwise.
     bool writeFlashParamsOptions(uint32_t options)
@@ -189,18 +207,31 @@ namespace Frens
     /// another board, or after the settings were reset (a new SETTINGS_VERSION, or the
     /// file deleted) while FlashParams survived.
     ///
-    /// A setting that is ON where FlashParams says off is turned off in the settings:
-    /// switching something on is left to the menu, with its warnings. The other way
-    /// round the settings win and FlashParams is rewritten, which reboots the board:
-    /// - Overclock OFF but FlashParams at the overclock goes back to the normal clock.
-    /// - A Video Clock Fix that is on in flash but off in the settings is turned off in
-    ///   flash. That keeps a way back for someone whose only controller is a USB pad on
-    ///   the built-in port: delete the settings file on a PC.
+    /// Overclock ON where FlashParams says off is turned off in the settings: switching
+    /// it on is left to the menu, with its warning. The other way round the settings win
+    /// and FlashParams goes back to the normal clock, which reboots the board.
+    ///
+    /// FlashParams still at the 378 MHz overclock of older firmware are first moved to
+    /// the 384 MHz that replaced it, which also reboots. Without that they would no
+    /// longer validate, and the overclock would quietly turn itself off.
     void reconcileSettingsWithFlashParams()
     {
-#if HW_CONFIG != 7
+#if HW_CONFIG != 7 && HW_CONFIG != 19
         bool dirty = false;
         const FlashParams *params = getFlashParams();
+#if HSTX && defined(FLASHPARAM_LEGACY_MAX_FREQ_KHZ)
+        if (_maxFreq == FLASHPARAM_MAX_FREQ_KHZ &&
+            strncmp(params->magic, FLASHPARAM_MAGIC, sizeof(FLASHPARAM_MAGIC)) == 0 &&
+            params->cpuFreqKHz == FLASHPARAM_LEGACY_MAX_FREQ_KHZ && params->voltage == _maxVoltage)
+        {
+            printf("FlashParams at the old %u kHz overclock, moving them to %u kHz.\n",
+                   (unsigned)FLASHPARAM_LEGACY_MAX_FREQ_KHZ, (unsigned)_maxFreq);
+            if (!writeFlashParamsToFlash(_maxFreq, _maxVoltage, getFlashParamsOptions()))
+            {
+                printf("Failed to write FlashParams\n");
+            }
+        }
+#endif
         // Left alone, the menu shows Overclock ON at the normal clock, and the next save
         // of any setting switches to the overclock without the warning.
         if (settings.flags.overclock && !(validateFlashParams(*params) && params->cpuFreqKHz == _maxFreq))
@@ -209,24 +240,12 @@ namespace Frens
             settings.flags.overclock = 0;
             dirty = true;
         }
-#if HSTX && !CFG_TUH_RPI_PIO_USB
-        const bool clockFixInFlash = (getFlashParamsOptions() & FLASHPARAM_OPT_HSTX_ON_PLL_USB) != 0;
-        // Never the other way round: a moved SD card must not switch off the built-in
-        // USB port of the board it is moved to.
-        if (settings.flags.hstxClockFix && !clockFixInFlash)
-        {
-            printf("Video Clock Fix is on in the settings but not in FlashParams, turning it off.\n");
-            settings.flags.hstxClockFix = 0;
-            dirty = true;
-        }
-#endif
         if (dirty)
         {
             FrensSettings::savesettings();
         }
 
-        // From here the settings win. Both changes go in one write.
-        bool clockDown = false;
+        // From here the settings win.
 #if !SGX && !RETROJAM
         // Left alone, the board keeps running at the overclock with the menu showing it
         // OFF, until the next save of any setting. FM sound (SMS) needs the max clock
@@ -237,27 +256,12 @@ namespace Frens
             validateFlashParams(*params) && params->cpuFreqKHz == _maxFreq)
         {
             printf("Overclock is off in the settings, turning it off in FlashParams.\n");
-            clockDown = true;
-        }
-#endif
-        const uint32_t oldOptions = getFlashParamsOptions();
-        uint32_t newOptions = oldOptions;
-#if HSTX && !CFG_TUH_RPI_PIO_USB
-        if (clockFixInFlash && !settings.flags.hstxClockFix)
-        {
-            printf("Video Clock Fix is off in the settings, turning it off in FlashParams.\n");
-            newOptions &= ~FLASHPARAM_OPT_HSTX_ON_PLL_USB;
-        }
-#endif
-        if (clockDown || newOptions != oldOptions)
-        {
-            bool ok = clockDown ? writeFlashParamsToFlash(_minFreq, _minVoltage, newOptions)
-                                : writeFlashParamsOptions(newOptions);
-            if (!ok)
+            if (!WriteMinValuesToFlash())
             {
                 printf("Failed to write FlashParams\n");
             }
         }
+#endif
 #endif
     }
 } // namespace Frens

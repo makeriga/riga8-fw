@@ -1,5 +1,43 @@
 # Release notes
 
+## Next
+
+- **Attract mode for pico-bootLoader** (bootloader builds only; RP2350). When the loader starts an application for its attract mode, the rom browser is skipped and a random game from the emulator's default folder under `/roms` starts. The first button press hands the game to the player; without one, the application returns to the loader after the game time and the loader starts the next one. An application takes part by adding `FRENS_ATTRACT_DIRS("/roms/<folder>");` to its main.cpp, or `FRENS_ATTRACT_DIRS_PSRAM(...)` when it cannot run without PSRAM (see `attract.h`). Games come in rounds: every game is started once before any comes again; the current round is listed in `/attract/attract_<EMU>.txt` (the `/attract` folder is made on the SD card when the first game is picked). Games named in `/emu/attract/<EMU>.txt` (popular games, from the loader's SD-card archive) form a pile with its own round (`/attract/attract_<EMU>_popular.txt`) and come up about four times as often; `/attract/attract_<EMU>_last.txt` keeps the game shown last, so it never comes twice in a row. Games are looked for in the default folder and three levels of folders below it, leaving out folders with BIOS, Tool(s), Test(s) or Music as a word of their name. Disc images are left out unless the application allows them with `Frens::attractAllowExtensions(".cue .chd")` (pico-pcePlus does when a CD BIOS is present). Games started this way are not added to the recently played list. RP2040 and standalone builds are unchanged.
+- **Progress screen while a rom is written to flash** (HSTX boards without PSRAM). `flashrom()` now starts the video when it has something to write and shows the title, the file name and a progress bar instead of a blank screen. After a successful write the screen stays up until 4.5 s after the video started, so the monitor has time to show it. `Frens::flashProgressBegin/Update/End` do the same for other writers, such as the flash caches of picoGalagino and pico-1943. `progress_bar_draw_text()` is new, and `PROGRESS_BAR_IN_SRAM` now defaults to 0: only a caller that draws while XIP is off needs 1 (pico-bootLoader sets it). RP2040 and PicoDVI builds are unchanged.
+
+## 17/11/2026
+
+- **Pico SDK 2.3 support for bootloader builds** (`BootPartition.cmake`, `bld.sh -b`). SDK 2.3 builds its linker script from include files, so the app partition is now set by overriding only `pico_flash_region.ld`, and no second `--platform` is passed to picotool. Builds with SDK 2.2.0 and older are unchanged.
+- **New SDK folder and RISC-V:** `bld.sh -r` and `buildAll.sh` expect the toolchain in `$PICO_SDK_PATH/toolchain/RISCV_RPI_2_0_0_2`. A freshly installed SDK does not have it; install or link it there again (`bld.sh -h` shows how).
+
+## 12/11/2026
+
+- **New board: PCB for the Waveshare RP2350-PiZero** (HW_CONFIG 18, by szuping). HSTX video on the PCB's HDMI port (GPIO12-19; the PiZero's own HDMI port is not used), PCM5102 I2S audio, two NES/SNES ports on GPIO2-7, a Zapper on GPIO26/27, PIO USB, and a socket for an ESP32 running BlueRetro. bld.sh accepts -c 18 and implies RP2350 and PIO USB. The PCB design is not yet available.
+
+## 8/11/2026
+
+- **Fix: random DVI signal losses on HSTX boards** in DVI mode. Some emulators were affected more than others.
+- **Fix: flickering lines in DVI mode** on HSTX boards: now and then a single line was shown shifted to the right for one frame.
+
+## 7/11/2026
+
+- **NES/SNES pads on the GPIO ports**: every board now uses the Murmulator PIO program (pico-infonesPlus #167, by javavi), with the console's read timing.
+- **Fix: SNES Mouse** kept reporting motion after it had stopped.
+- **New board: Pico Computer 3** (HW_CONFIG 17, by javavi). RP2350B with HSTX video, I2S audio, 8 MB PSRAM, two NES ports and a Zapper on the I/O header. The serial console is UART1 on GPIO8/9.
+
+## 2/11/2026
+
+- **Disable PSRAM**, a settings menu entry for testing the no-PSRAM path on a board that has PSRAM. It is stored in FlashParams, and saving a change reboots the board. Hidden unless an emulator opts in (`MOPT_DISABLE_PSRAM`: 1 in the rom browser, 2 in-game as well). Used by picoSalamander.
+
+## 11/10/2026
+
+- **Framebuffers taller than 240 rows on HSTX** (`hstx_setFrameSize()`). The rows are scaled to the 480 lines of the display, and a line that falls between two rows shows a mix of both, so the upright picture of a vertical arcade game (256 or 288 rows) needs no rows left out. Opt-in with `HSTX_CUSTOM_FRAME_SIZE=1` in the app's CMake; apps that do not set it are unchanged. Used by picoGalagino, picoMoonCresta and picoPhoenix.
+
+## 9/10/2026
+
+- **One emulator type for all arcade games** (`ARCADE`). It replaces `OUTRUN`, `PHOENIX` and `MOONCRESTA`, so a new arcade game no longer needs a change here. The arcade games share one settings file, `/settings_ARC.dat`, and one `currentDir`, `/roms/arcade`; each game reads its ROM set from its own folder. Settings saved in `/settings_ORUN.dat`, `/settings_PHNX.dat` or `/settings_MCRS.dat` are no longer read.
+- **`Frens::setPreVideoInitTask()`**: a task `initAll()` runs once the SD card is mounted and the settings are loaded, before the display, audio and USB start. picoGalagino copies its ROM sets to flash there on boards without PSRAM.
+
 ## 6/10/2026
 
 - **Moon Cresta** added as an emulator type (`MOONCRESTA`, settings file `/settings_MCRS.dat`).

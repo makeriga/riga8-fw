@@ -29,7 +29,7 @@ enum MenuSettingsIndex {
     MOPT_AUTO_INSERT_FDS_DISK_A, // Auto-insert disk side A at boot (On) or wait for user A press (Off)
     MOPT_AUTO_SWAP_FDS_DISK, // New menu option for automatically swapping FDS disk sides when loading a .fds file
     MOPT_FDS_DISK_SWAP,
-    MOPT_OVERCLOCK,
+    MOPT_OVERCLOCK,          // ROM browser only; 2 offers it in-game as well (games without a browser)
     MOPT_FM_AUDIO,
     MOPT_ENTER_BOOTSEL_MODE,
     MOPT_CONTROLLER_TEST,
@@ -46,9 +46,9 @@ enum MenuSettingsIndex {
     MOPT_MENU_OVERSCAN,   // Blank menu edges for TVs that cut them off. Listed below the menu colors, see menu.cpp
     MOPT_GENESIS_PAD,     // Genesis: present a 3 or 6 button pad (Auto: the cartridge header decides)
     MOPT_NES_PALETTE,     // NES: color palette. Listed after Scanline Type, see menu.cpp
-    MOPT_HSTX_CLOCK_FIX,  // HSTX without PIO USB: HSTX from PLL_USB, built-in USB port off. Listed after Overclock, see menu.cpp
     MOPT_BUTTON_LAYOUT,   // NES: NES B/A on SNES Y/B (SNES) or SNES B/A (NES). Listed before Rapid Fire on A, see menu.cpp
     MOPT_TATE_MODE,       // Vertical arcade games: upright picture or tate for a turned monitor. Listed under Scanline Type, see menu.cpp
+    MOPT_DISABLE_PSRAM,   // Testing aid: run as a board without PSRAM. Reboots to apply; 2 offers it in-game as well, see menu.cpp
     MOPT_COUNT
 };
 // Short description (max 40 chars) for each option. Use designated initializers
@@ -57,7 +57,7 @@ enum MenuSettingsIndex {
 const char* const g_settings_descriptions[MOPT_COUNT] = {
     [MOPT_EXIT_GAME]                = "Exit game and return to main menu",
     [MOPT_RESET_GAME]                = "Reset the currently running game",
-    [MOPT_REBOOT_TO_LOADER]          = "Return to emulator selection menu",
+    [MOPT_REBOOT_TO_LOADER]          = "Returns to boot loader",
     [MOPT_SAVE_RESTORE_STATE]        = "Save or load emulator state",
     [MOPT_SCREENMODE]                = "Screen scaling & scanline mode",
     [MOPT_SCANLINES]                 = "Toggle scanlines effect",
@@ -99,13 +99,13 @@ const char* const g_settings_descriptions[MOPT_COUNT] = {
     [MOPT_MENU_OVERSCAN]             = "Blank menu edges for TV overscan",
     [MOPT_GENESIS_PAD]               = "3 or 6 button pad (Auto: game decides)",
     [MOPT_NES_PALETTE]               = "Colors used to draw the game",
-    [MOPT_HSTX_CLOCK_FIX]            = "Fixes dots or lines on some TVs", // the USB controller cost is in the box, see menu.cpp
 #if RIGA8_BRANDING
     [MOPT_BUTTON_LAYOUT]             = "Y/B: a 12-button pad's Y,B act as B,A",
 #else
     [MOPT_BUTTON_LAYOUT]             = "SNES: Y and B are NES B and A in game",
 #endif
     [MOPT_TATE_MODE]                 = "Picture for a monitor turned on its side",
+    [MOPT_DISABLE_PSRAM]             = "Test: run without PSRAM (reboots)",
 };
 
 extern const int8_t *g_settings_visibility; // Visibility configuration for options menu

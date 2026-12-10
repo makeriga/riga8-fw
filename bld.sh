@@ -18,7 +18,7 @@ function usage() {
 	echo "  -d: build in DEBUG configuration"
 	echo "  -2: build for Pico 2 board (RP2350)"
 	echo "  -r: build for Pico 2 board (RP2350) with riscv core"
-	echo "  -u: (RP2350 only, must also use -2) enable PIO USB support (RP2350 only) disabled by default except for Waveshare RP2350-PiZero and Adafruit Fruit Jam."
+	echo "  -u: (RP2350 only, must also use -2) enable PIO USB support (RP2350 only) disabled by default except for HWCONFIG 7, 8, 9, 14 and 18."
 	echo "  -w: build for Pico_w or Pico2_w"
 	echo "  -b: (RP2350 only, must also use -2) build for the resident emuLoader bootloader (passes -DBUILD_FOR_BOOTLOADER=ON;"
 	echo "      relinks the image to the application partition at 0x10080000 instead of 0x10000000)."
@@ -33,7 +33,7 @@ function usage() {
 	echo "        Custom pcb"
 	echo "     3: Adafruit Feather RP2040 DVI"
 	echo "     4: Waveshare RP2040-PiZero"
-	echo "     5: Adafruit Metro RP2350 (latest branch of TinyUSB is required for this board)"
+	echo "     5: Adafruit Metro RP2350"
 	echo "     6: Waveshare RP2040-Zero/RP2350-Zero with custom PCB"
 	echo "     7: WaveShare RP2350-PiZero - PIO USB enabled,  -u implied."
 	echo "     8: Adafruit Fruit Jam - PIO USB enabled, -u implied."
@@ -45,6 +45,10 @@ function usage() {
 	echo "     14: Adafruit Feather RP2350 with TLV320DAC3100 I2S DAC and sdcard breakout board and PIO USB."
 	echo "     15: Olimex RP2040-PICO-PC with a Pico 2 (rp2350 only)"
 	echo "     16: RIGA-8 console (rp2350 only)"
+	echo "     17: Pico Computer 3 (PC3): HSTX video, I2S audio, USB hub (rp2350 only)"
+	echo "     18: Waveshare RP2350-PiZero on a PCB designed by Liu Szuping: HSTX video, I2S audio, BlueRetro - PIO USB enabled, -u implied."
+	echo "     19: Waveshare RP2350-PiZero (z0p2): PicoDVI video on GPIO32-39, I2S audio, USB keyboard (rp2350 only)"
+	echo "         (upstream HW_CONFIG 16, renumbered in the RIGA-8 fork)"
 	echo "  -m: Run cmake only, do not build the project"
 	echo "  -e: use the pico-extras based I2S audio driver (default: legacy custom driver)"
 	echo "  -h: display this help"
@@ -111,16 +115,16 @@ while getopts "muwhd2rc:t:p:iDeb" opt; do
       ;;
     c)
       HWCONFIG=$OPTARG
-	  # imply pico2 for HWCONFIG 5, 7, 8, 9, 13, 14, 15 and 16
-	  if [[ $HWCONFIG -eq 5 || $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 13 || $HWCONFIG -eq 14 || $HWCONFIG -eq 15 || $HWCONFIG -eq 16 ]] ; then
+	  # imply pico2 for HWCONFIG 5, 7, 8, 9, 13, 14, 15, 16, 17, 18 and 19
+	  if [[ $HWCONFIG -eq 5 || $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 13 || $HWCONFIG -eq 14 || $HWCONFIG -eq 15 || $HWCONFIG -eq 16 || $HWCONFIG -eq 17 || $HWCONFIG -eq 18 || $HWCONFIG -eq 19 ]] ; then
 		  PICO_BOARD=pico2
 		  PICO_PLATFORM=rp2350-arm-s
 		  picoarmIsSet=0    # not set via command line argument
 		  echo "Using Pico 2 for HWCONFIG $HWCONFIG"
 		  USESIMPLEFILENAMES=1
 	  fi
-	  # imply PIO USB for 7, 8, 9 and 14
-	  if [[ $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 14 ]] ; then
+	  # imply PIO USB for 7, 8, 9, 14 and 18
+	  if [[ $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 14 || $HWCONFIG -eq 18 ]] ; then
 		  USEPIOUSB=1
 		  echo "Using PIO USB for HWCONFIG $HWCONFIG"
 	  fi
@@ -218,8 +222,8 @@ if [[ $PICO_PLATFORM == rp2350* ]] ; then
 		exit 1
 	fi
 else
-	# HWCONFIG 5, 7, 8, 9, 15 and 16 is not compatible with pico
-	if [[ $HWCONFIG -eq 5 || $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 15 || $HWCONFIG -eq 16 ]] ; then
+	# HWCONFIG 5, 7, 8, 9, 15, 16, 17, 18 and 19 is not compatible with pico
+	if [[ $HWCONFIG -eq 5 || $HWCONFIG -eq 7 || $HWCONFIG -eq 8 || $HWCONFIG -eq 9 || $HWCONFIG -eq 15 || $HWCONFIG -eq 16 || $HWCONFIG -eq 17 || $HWCONFIG -eq 18 || $HWCONFIG -eq 19 ]] ; then
 		echo "HWCONFIG $HWCONFIG is not compatible with Pico"
 		exit 1
 	fi
@@ -231,43 +235,26 @@ if [[ $USEPICOW -eq 1 && $HWCONFIG -gt 2 ]] ; then
 	exit 1
 fi
 
-if [[ $HWCONFIG -eq 5 || $USEPIOUSB -eq 1 ]] ; then
-	usbvalid=1
-	if [ ! -d "${PICO_SDK_PATH}/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350" ] ; then
-		echo "You have not the latest master branch of the TinyUSB library."
-		if [[ $HWCONFIG -eq 5 ]] ; then 
-			 echo "This is needed for the Adafruit Metro RP2350."
-		fi
-		if [[ $USEPIOUSB -eq 1 ]] ; then
-			echo "This is needed for PIO USB support."
-		fi	
-		echo "Please install the latest TinyUSB library:"
-		echo " cd $PICO_SDK_PATH/lib/tinyusb"
-		echo " git checkout master"
-		echo " git pull"
-		usbvalid=0	
-	fi
+# The TinyUSB that pico-sdk 2.2.0 ships (0.18.0) is used for every board, PIO USB included.
+# TinyUSB master of 2026 is not: devices behind a hub on the native USB port were often lost.
+if [[ $USEPIOUSB -eq 1 ]] ; then
 	piovalid=1
-	if [[ $USEPIOUSB -eq 1 ]] ; then
-		# check if environment var PICO_PIO_USB_PATH is set and points to a valid path	
-		if [ -z "$PICO_PIO_USB_PATH" ] ; then
-			echo "PICO_PIO_USB_PATH not set."
-			echo "Please set the PICO_PIO_USB_PATH environment variable to the location of the PIO USB library"
-			piovalid=0
-		elif [ ! -r "${PICO_PIO_USB_PATH}/src/pio_usb.h" ] ; then
-			echo "No valid PIO USB repo found."
-			echo "Please set the PICO_PIO_USB_PATH environment variable to the location of the PIO USB library"
-			piovalid=0
-		fi
-		if [ $piovalid -eq 0 ] ; then
-			echo "To install the PIO USB library:"
-			echo " git clone https://github.com/sekigon-gonnoc/Pico-PIO-USB.git"
-			echo " and set the PICO_PIO_USB_PATH environment variable to the location of the Pico-PIO-USB repository"
-			echo " Example: export PICO_PIO_USB_PATH=~/Pico-PIO-USB"
-			echo " or add it to your .bashrc file"
-		fi
+	# check if environment var PICO_PIO_USB_PATH is set and points to a valid path
+	if [ -z "$PICO_PIO_USB_PATH" ] ; then
+		echo "PICO_PIO_USB_PATH not set."
+		echo "Please set the PICO_PIO_USB_PATH environment variable to the location of the PIO USB library"
+		piovalid=0
+	elif [ ! -r "${PICO_PIO_USB_PATH}/src/pio_usb.h" ] ; then
+		echo "No valid PIO USB repo found."
+		echo "Please set the PICO_PIO_USB_PATH environment variable to the location of the PIO USB library"
+		piovalid=0
 	fi
-	if [[ $piovalid -eq 0 || $usbvalid -eq 0 ]] ; then
+	if [ $piovalid -eq 0 ] ; then
+		echo "To install the PIO USB library:"
+		echo " git clone https://github.com/sekigon-gonnoc/Pico-PIO-USB.git"
+		echo " and set the PICO_PIO_USB_PATH environment variable to the location of the Pico-PIO-USB repository"
+		echo " Example: export PICO_PIO_USB_PATH=~/Pico-PIO-USB"
+		echo " or add it to your .bashrc file"
 		echo "Please fix the above errors and try again."
 		exit 1
 	fi
@@ -342,8 +329,20 @@ case $HWCONFIG in
 		UF2="Riga8"
 		USESIMPLEFILENAMES=1
 		;;
+	17)
+		UF2="PicoComputer3"
+		USESIMPLEFILENAMES=1
+		;;
+	18)
+		UF2="WaveShareRP2350PiZeroLiuPCB"
+		USESIMPLEFILENAMES=1
+		;;
+	19)
+		UF2="WaveShareRP2350PiZero_z0p2_I2S"
+		USESIMPLEFILENAMES=1
+		;;
 	*)
-		echo "Invalid value: $HWCONFIG specified for option -c, must be 1 to 16"
+		echo "Invalid value: $HWCONFIG specified for option -c, must be 1 to 19"
 		exit 1
 		;;
 esac
@@ -432,4 +431,3 @@ if [ -f build/${APP}.uf2 ] ; then
 	fi
 #	picotool info releases/${UF2}
 fi
-

@@ -18,8 +18,10 @@
 #include "FrensHelpers.h"
 #if CFG_TUH_RPI_PIO_USB && PICO_RP2350
 #include "bsp/board_api.h"
-#include "board.h"
+// No TinyUSB bsp "board.h": the PIO USB D+ pin comes from the board header or
+// PIO_DP_PLUS_PIN, the 5V switch from PIO_USB_VBUSEN_PIN (BoardConfigs.cmake).
 #include "pio_usb.h"
+#include "pio_usb_frame.h"
 #endif
 #include "tusb.h"
 #include "hardware/dma.h"
@@ -34,8 +36,14 @@
 
 #include "PicoPlusPsram.h"
 #include "vumeter.h"
+#if FRENS_ATTRACT_APP
+#include "gamepad.h"
+#endif
 #include "pwm_audio.h"
 #include "videomode.h"
+#if HSTX
+#include "progress_bar.h"
+#endif
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined
@@ -49,6 +57,13 @@
 //  48000
 #ifndef DVIAUDIOFREQ
 #define DVIAUDIOFREQ 44100
+#endif
+// see setPreVideoInitTask()
+static void (*preVideoInitTask)(void) = nullptr;
+#if HSTX
+// Set once hstx_init() has run: normally by initDVandAudio(), earlier by
+// flashProgressBegin() when a write into flash needs the screen first.
+static bool hstxStarted = false;
 #endif
 #if !HSTX
 std::unique_ptr<dvi::DVI> dvi_;
@@ -163,6 +178,89 @@ namespace Frens
         }
         return false;
     }
+
+#if FRENS_ATTRACT_APP
+    // pico-bootLoader attract mode, application side. The word in scratch[7]
+    // is the whole state (attract.h); nothing is kept in RAM, so it holds across
+    // the restarts the application makes itself.
+    bool attractActive()
+    {
+        return isLaunchedFromBootloader() &&
+               frens_attract_word_valid(watchdog_hw->scratch[FRENS_ATTRACT_SCRATCH]);
+    }
+
+    void attractTakeover()
+    {
+        watchdog_hw->scratch[FRENS_ATTRACT_SCRATCH] = 0;
+        printf("Attract mode: a player took over, attract mode off\n");
+    }
+
+    void attractNext()
+    {
+        // scratch[7] keeps the attract word: the loader picks the next one.
+        printf("Attract mode: time is up, back to the loader for the next application\n");
+        watchdog_reboot(0, 0, 0);
+        for (;;)
+            tight_loop_contents();
+    }
+
+    bool attractGameStarted()
+    {
+        return attractActive() &&
+               (watchdog_hw->scratch[FRENS_ATTRACT_SCRATCH] & FRENS_ATTRACT_FLAG_STARTED) != 0;
+    }
+
+    void attractSetGameStarted()
+    {
+        if (attractActive())
+            watchdog_hw->scratch[FRENS_ATTRACT_SCRATCH] |= FRENS_ATTRACT_FLAG_STARTED;
+    }
+
+    // Space-separated, as menu() takes its extensions.
+    static const char *attractAllowed = "";
+
+    void attractAllowExtensions(const char *extensions)
+    {
+        attractAllowed = extensions ? extensions : "";
+    }
+
+    const char *attractAllowedExtensions()
+    {
+        return attractAllowed;
+    }
+
+    // Once a frame (from pollHeadPhoneJack()). Any control in use ends attract
+    // mode; otherwise the application hands back once the game time is over,
+    // counted from this boot. It runs between frames in the main loop, so no
+    // write to the card is cut short. Controls are read from the state the
+    // input drivers already keep, without polling a device.
+    static void attractPoll()
+    {
+        if (!attractActive())
+            return;
+        uint32_t in = io::getCurrentGamePadState(0).buttons | io::getCurrentGamePadState(1).buttons;
+        const io::KeyboardState &kb = io::getCurrentKeyboardState();
+        in |= kb.modifier;
+        for (int i = 0; i < 6; i++)
+            in |= kb.keycode[i];
+        const io::MouseState &mouse = io::getCurrentMouseState();
+        in |= mouse.buttons;
+        if (mouse.dx > 8 || mouse.dx < -8 || mouse.dy > 8 || mouse.dy < -8)
+            in |= 1;
+        in |= nespad_states_ext[0] | nespad_states_ext[1];
+#if WII_PIN_SDA >= 0 and WII_PIN_SCL >= 0
+        in |= wiipad_last_read();
+#endif
+        if (in)
+        {
+            attractTakeover();
+            return;
+        }
+        const uint32_t minutes = watchdog_hw->scratch[FRENS_ATTRACT_SCRATCH] & FRENS_ATTRACT_MINUTES_MASK;
+        if (time_us_64() >= (uint64_t)minutes * 60u * 1000000u)
+            attractNext();
+    }
+#endif
 #if !HSTX && FRAMEBUFFERISPOSSIBLE
     // uint8_t *framebuffer1; // [320 * 240];
     // uint8_t *framebuffer2; // [320 * 240];
@@ -236,12 +334,29 @@ namespace Frens
         return psRamEnabled;
     }
 
+    bool isPsramDisabledBySetting()
+    {
+        // Not on HW_CONFIG 7 and 19 (upstream's 16): the settings menu cannot write
+        // FlashParams there, so it could not be turned off again. Not on the RIGA-8
+        // console (16) either: a console that always has PSRAM, no testing aids.
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0) && HW_CONFIG != 7 && HW_CONFIG != 16 && HW_CONFIG != 19
+        return (getFlashParamsOptions() & FLASHPARAM_OPT_DISABLE_PSRAM) != 0;
+#else
+        return false;
+#endif
+    }
+
     bool initPsram()
     {
         psRamEnabled = false;
         psramMemorySize = 0;
         // Initialize PSRAM if available
 #if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
+        if (isPsramDisabledBySetting())
+        {
+            printf("PSRAM disabled in the settings menu. Games will be loaded into flash.\n");
+            return false;
+        }
         printf("GetInstance...\n");
         PicoPlusPsram &psram_ = PicoPlusPsram::getInstance();
         if (psram_.GetMemorySize() > 0)
@@ -270,6 +385,42 @@ namespace Frens
         return true; // HSTX always uses framebuffer
 #endif
     }
+
+#if HSTX_CUSTOM_FRAME_SIZE
+#if FRAMEBUFFERISPOSSIBLE
+    // The PicoDVI framebuffer layout, width | height << 16; see setFrameSize().
+    // One word, so core1 never sees half a change.
+    static constexpr uint32_t defaultFrameSize = SCREENWIDTH | SCREENHEIGHT << 16;
+    static volatile uint32_t frameSizeDVI = defaultFrameSize;
+#endif
+
+    bool setFrameSize(int width, int height)
+    {
+#if HSTX
+        return hstx_setFrameSize(width, height);
+#elif FRAMEBUFFERISPOSSIBLE
+        // the TMDS encoder works in groups of 4 pixels
+        if (width <= 0 || height <= 0 || (width & 3) || width > SCREENWIDTH || height > 2 * SCREENHEIGHT ||
+            width * height > SCREENWIDTH * SCREENHEIGHT)
+            return false;
+        frameSizeDVI = (uint32_t)width | (uint32_t)height << 16;
+        return true;
+#else
+        return width == SCREENWIDTH && height == SCREENHEIGHT;
+#endif
+    }
+
+    uint16_t *__not_in_flash_func(getFrameBufferLine)(int row)
+    {
+#if HSTX
+        return hstx_getlineFromFramebuffer(row);
+#elif FRAMEBUFFERISPOSSIBLE
+        return &framebuffer[row * (frameSizeDVI & 0xFFFF)];
+#else
+        return nullptr; // no framebuffer
+#endif
+    }
+#endif
 
 #define STORAGE_CMD_DUMMY_BYTES 1
 #define STORAGE_CMD_DATA_BYTES 3
@@ -1384,6 +1535,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                     if (filesize < maxRomSize)
                     {
                         bool readError = false;
+                        // HSTX: a screen with a progress bar while it writes.
+                        flashProgressBegin("Writing game to flash memory",
+                                           GetfileNameFromFullPath(selectedRom));
                         for (;;)
                         {
                             fr = f_read(&fil, buffer, bufsize, &bytesRead);
@@ -1420,6 +1574,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                                 totalBytes += bytesRead;
                                 printf("%u/%llu bytes flashed\n", totalBytes,
                                        (unsigned long long)filesize);
+                                flashProgressUpdate(totalBytes, (uint32_t)filesize);
                                 // keep the usb stack running
                                 tuh_task();
                             }
@@ -1450,6 +1605,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                                 flashOK = true;
                             }
                         }
+                        flashProgressEnd(flashOK);
                     }
                     else
                     {
@@ -1610,6 +1766,29 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 
     static WORD *buffer;
 
+#if HSTX_CUSTOM_FRAME_SIZE && FRAMEBUFFERISPOSSIBLE
+    /// Core1: one frame of a framebuffer that is not 320x240 (setFrameSize()).
+    /// Each output line shows the row under its centre, so every row is on one
+    /// or two of the 480 lines, and each row is encoded once: one TMDS encode
+    /// per row. HSTX blends the lines between two rows instead; on PicoDVI that
+    /// would need an encode per line, which core1 cannot do at 252 MHz.
+    static void __not_in_flash_func(encodeScaledFrame)(const WORD *fb, uint32_t size)
+    {
+        const uint32_t w = size & 0xFFFF, h = size >> 16;
+        const uint32_t lines = 2 * SCREENHEIGHT;
+        uint32_t line = 0;
+        while (line < lines)
+        {
+            const uint32_t row = (2 * line + 1) * h / (2 * lines);
+            uint32_t end = line + 1;
+            while (end < lines && (2 * end + 1) * h / (2 * lines) == row)
+                end++;
+            dvi_->convertScanBuffer12bppRows(line, end - line, fb + row * w, w);
+            line = end;
+        }
+    }
+#endif
+
     /// @brief Render function in core1 to render the framebuffers
     /// @param
     /// @return
@@ -1625,6 +1804,16 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         while (true)
         {
             vsync = false;
+#if HSTX_CUSTOM_FRAME_SIZE
+            // read once: a change takes effect at the next frame
+            const uint32_t size = frameSizeDVI;
+            if (size != defaultFrameSize)
+            {
+                encodeScaledFrame(framebufferCore1, size);
+                vsync = true;
+                continue;
+            }
+#endif
             for (int line = 0; line < SCREENHEIGHT; ++line)
             {
                 // processScanLineFunction(line - startLine, framebufferCore1, buffer);
@@ -1794,11 +1983,14 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     {
 #if PICO_RP2350
 #if (CFG_TUH_ENABLED && CFG_TUH_RPI_PIO_USB) || (CFG_TUD_ENABLED && CFG_TUD_RPI_PIO_USB)
-        // power on the PIO USB VBUSEN pin if needed.
-#ifdef PICO_DEFAULT_PIO_USB_VBUSEN_PIN
-        gpio_init(PICO_DEFAULT_PIO_USB_VBUSEN_PIN);
-        gpio_set_dir(PICO_DEFAULT_PIO_USB_VBUSEN_PIN, GPIO_OUT);
-        gpio_put(PICO_DEFAULT_PIO_USB_VBUSEN_PIN, PICO_DEFAULT_PIO_USB_VBUSEN_STATE);
+        // power on the PIO USB VBUSEN pin if needed. FRENS_PIO_USB_VBUSEN_PIN comes from
+        // BoardConfigs.cmake (PIO_USB_VBUSEN_PIN, -1: no switch), not from TinyUSB's
+        // PICO_DEFAULT_PIO_USB_VBUSEN_PIN, which TinyUSB 0.18.0's generic bsp board.h sets
+        // to GPIO 22 on boards that have no such switch.
+#if defined(FRENS_PIO_USB_VBUSEN_PIN) && FRENS_PIO_USB_VBUSEN_PIN >= 0
+        gpio_init(FRENS_PIO_USB_VBUSEN_PIN);
+        gpio_set_dir(FRENS_PIO_USB_VBUSEN_PIN, GPIO_OUT);
+        gpio_put(FRENS_PIO_USB_VBUSEN_PIN, 1);
 #endif
 
         // rp2040 use pico-pio-usb for host tuh_configure() can be used to passed pio configuration to the host stack
@@ -1810,6 +2002,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         pio_cfg.pio_rx_num = PIO_USB_USE_PIO;
         pio_cfg.pio_tx_num = PIO_USB_USE_PIO;
         pio_cfg.pin_dp = PICO_DEFAULT_PIO_USB_DP_PIN;
+        pio_cfg.skip_alarm_pool = true; // pio_usb_frame.c runs the 1 ms frame (RP2350-E9 workaround)
         tuh_configure(BOARD_TUH_RHPORT, TUH_CFGID_RPI_PIO_USB_CONFIGURATION, &pio_cfg);
 #endif
 #endif
@@ -1843,7 +2036,12 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         // 空サンプル詰めとく
         dvi_->getAudioRingBuffer().advanceWritePointer(255);
 #else
-        hstx_init(settings.flags.useDVIModeForHDMI);
+        // Already running when a write into flash showed its progress screen.
+        if (!hstxStarted)
+        {
+            hstx_init(settings.flags.useDVIModeForHDMI);
+            hstxStarted = true;
+        }
 #if 0
         // For now use an MCP4822 DAC for audio output
         // https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/20002249B.pdf
@@ -1864,6 +2062,85 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         initDVandAudio(marginTop, marginBottom, 256);
     }
 
+#if HSTX
+    // Progress screen for a write into flash, see FrensHelpers.h. Layout and
+    // colours follow pico-bootLoader's flash screen: three message lines at the
+    // menu's text rows 12/14/16, then the status line, bar and percentage of
+    // progress_bar.cpp below them. RGB555.
+    static constexpr uint16_t FP_COL_BG = 0x7FFF;   // white
+    static constexpr uint16_t FP_COL_TEXT = 0x0000; // black, also the bar border
+    static constexpr uint16_t FP_COL_FILL = 0x03E0; // green
+    static constexpr int FP_SCREEN_PIXELS = 320 * 240;
+    // A monitor needs a few seconds to lock onto the signal flashProgressBegin()
+    // starts right after a restart, so a short write (most NES roms, an arcade
+    // copy) is over before any picture appears. After a successful write the
+    // screen therefore stays up until this long after the video started, and
+    // always shows "Done" for FP_DONE_MIN_US. Measured on HW_CONFIG 2: the
+    // monitor showed the screen within 4.7 s, not within 1.9 s.
+    static constexpr uint64_t FP_MONITOR_LOCK_US = 4500 * 1000;
+    static constexpr uint64_t FP_DONE_MIN_US = 300 * 1000;
+    static bool flashProgressShown = false;
+    static uint64_t flashProgressVideoStartUs = 0; // 0: the video was already running
+
+    static void flashProgressFill(uint16_t colour)
+    {
+        uint16_t *fb = (uint16_t *)hstx_getframebuffer();
+        for (int i = 0; i < FP_SCREEN_PIXELS; i++)
+            fb[i] = colour;
+    }
+
+    void flashProgressBegin(const char *title, const char *name)
+    {
+        // Inside initAll() the video normally starts after the flash write;
+        // start it now. The settings are loaded by then, so it comes up in the
+        // saved HDMI/DVI mode, and initDVandAudio() then leaves it running.
+        flashProgressVideoStartUs = 0;
+        if (!hstxStarted)
+        {
+            hstx_init(settings.flags.useDVIModeForHDMI);
+            hstxStarted = true;
+            flashProgressVideoStartUs = time_us_64();
+        }
+        flashProgressShown = true;
+        flashProgressFill(FP_COL_BG);
+        progress_bar_draw_text(96, title, FP_COL_TEXT, FP_COL_BG);
+        progress_bar_draw_text(112, name, FP_COL_TEXT, FP_COL_BG);
+        progress_bar_draw_text(128, "Do not power off.", FP_COL_TEXT, FP_COL_BG);
+        progress_bar_draw(0, 100, FP_COL_FILL, FP_COL_BG, FP_COL_TEXT);
+    }
+
+    void flashProgressUpdate(uint32_t done, uint32_t total)
+    {
+        if (!flashProgressShown)
+            return;
+        char st[40];
+        snprintf(st, sizeof(st), "Writing %lu/%lu KB", (unsigned long)(done / 1024),
+                 (unsigned long)((total + 1023) / 1024));
+        progress_bar_draw_status(st, FP_COL_TEXT, FP_COL_BG);
+        progress_bar_draw(done, total, FP_COL_FILL, FP_COL_BG, FP_COL_TEXT);
+    }
+
+    void flashProgressEnd(bool ok)
+    {
+        if (!flashProgressShown)
+            return;
+        if (ok)
+        {
+            // An arcade cache counts the bytes it programs against the size of
+            // the slot it erased, which ends a little short of 100%.
+            progress_bar_draw_status("Done", FP_COL_TEXT, FP_COL_BG);
+            progress_bar_draw(1, 1, FP_COL_FILL, FP_COL_BG, FP_COL_TEXT);
+            uint64_t until = time_us_64() + FP_DONE_MIN_US;
+            if (flashProgressVideoStartUs != 0 &&
+                until < flashProgressVideoStartUs + FP_MONITOR_LOCK_US)
+                until = flashProgressVideoStartUs + FP_MONITOR_LOCK_US;
+            sleep_until(from_us_since_boot(until));
+        }
+        flashProgressFill(0);
+        flashProgressShown = false;
+    }
+#endif
+
     // newlib's malloc grows the heap by sbrk'ing the *whole* request, even when the
     // free block at the top of the heap already holds most of it. Near the end of
     // RAM a big block then fails with enough memory free. Whether it does depends on
@@ -1876,7 +2153,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     // Only done without PSRAM: with it, f_malloc does not touch SRAM, and some
     // emulators (SNES) balance their own SRAM-first/PSRAM-fallback buffers against
     // the current behaviour.
-    static void claimHeap()
+    void claimHeap()
     {
         mallopt(M_TRIM_THRESHOLD, INT_MAX);
         // sbrk requests are rounded up to 4KB pages, so ask for a little less than
@@ -1898,6 +2175,11 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     /// @param swapbytes Swap bytes when loading Roms (Master System, Game Gear)
     /// @param useFrameBuffer Use framebuffer when possible
     /// @return
+    void setPreVideoInitTask(void (*task)(void))
+    {
+        preVideoInitTask = task;
+    }
+
     bool initAll(char *selectedRom, uint32_t CPUFreqKHz, int marginTop, int marginBottom, size_t audiobufferSize, bool swapbytes, bool useFrameBuffer)
 
     {
@@ -1973,6 +2255,8 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                 printf("Rebooted by menu, flashing rom.\n");
                 flashrom(selectedRom, byteSwapped);
             }
+            if (preVideoInitTask)
+                preVideoInitTask();
         }
 #if !HSTX && FRAMEBUFFERISPOSSIBLE
         usingFramebuffer = useFrameBuffer;
@@ -2001,6 +2285,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             .role = TUSB_ROLE_HOST,
             .speed = TUSB_SPEED_AUTO};
         tusb_init(BOARD_TUH_RHPORT, &host_init);
+        pio_usb_frame_start();
         dumpHeapStats("initAll/postTusbInit");
 
         if (board_init_after_tusb)
@@ -2015,7 +2300,8 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             // PLL_USB is the HSTX clock, so the USB hardware is not running at
             // 48 MHz: do not start a host on it. tuh_task() returns at once
             // while the host stack is not initialised.
-            printf("Built-in USB port disabled (Video Clock Fix).\n");
+            printf("Built-in USB port off: PLL_USB clocks HSTX at %lu kHz.\n",
+                   (unsigned long)(clock_get_hz(clk_sys) / 1000));
         }
         else
         {
@@ -2283,8 +2569,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     // Set CPU clock to desired speed
     // Set HSTX clock to 126 MHz if HSTX is used so the HSTX display driver can output at no more than 60Hz
     // True when setClocksAndStartStdio() repurposed PLL_USB as the 126 MHz
-    // HSTX source. The native USB device controller needs PLL_USB at 48 MHz,
-    // so USB drive mode has to borrow it back for the duration.
+    // HSTX source while USB still depends on it, which leaves the built-in
+    // USB port without its 48 MHz. USB drive mode has to borrow PLL_USB back
+    // for the duration.
     static bool pllUsbTakenForHstx = false;
 #if HSTX
     // clk_hstx for this boot's video mode (videomode.cpp, set in
@@ -2302,28 +2589,26 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
     }
 #endif
     static bool usbClockBorrowed = false;
-    // Set by setClocksAndStartStdio() from FlashParams, see isBuiltinUsbDisabled().
-    static bool builtinUsbDisabled = false;
 
     bool isBuiltinUsbDisabled()
     {
-        return builtinUsbDisabled;
+        return pllUsbTakenForHstx;
     }
 
     // Give the native USB controller a valid 48 MHz clock.
     //
-    // On HSTX builds that use PIO USB for gamepads, setClocksAndStartStdio()
-    // drives clk_hstx from PLL_USB at 126 MHz, because deriving it from
-    // PLL_SYS propagates CPU-clock jitter into the TMDS bit clock. That leaves
-    // clk_usb running at 126 MHz instead of 48, which is why a PC reports
-    // "USB device not recognized": the device attaches but cannot enumerate.
+    // Only needed at a clk_sys for which setClocksAndStartStdio() found no
+    // clean HSTX route other than PLL_USB (neither a multiple of 48 MHz nor
+    // 126, 252 or 504 MHz, see there). clk_usb then runs at 126 MHz instead
+    // of 48, which is why a PC reports "USB device not recognized": the
+    // device attaches but cannot enumerate.
     //
-    // clk_sys is a whole multiple of 126 MHz at the frequencies this runs at
-    // (252 and 378 MHz), so HSTX can be moved onto clk_sys for the duration
-    // and PLL_USB handed back to USB. The picture stays up; the only cost is
-    // the TMDS jitter the comment above describes, which is of no consequence
-    // for a static text screen. Returns false if the live clk_sys cannot
-    // source HSTX, in which case the caller must not enter USB drive mode.
+    // When clk_sys is a whole multiple of 126 MHz (378 MHz, divide by 3),
+    // HSTX can be moved onto clk_sys for the duration and PLL_USB handed back
+    // to USB. The picture stays up; the dots of the odd divider are of no
+    // consequence for a static text screen. Returns false if the live clk_sys
+    // cannot source HSTX, in which case the caller must not enter USB drive
+    // mode.
     bool usbDeviceClockAcquire()
     {
 #if HSTX
@@ -2431,19 +2716,19 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
              * peaks under emulator load, so that shows up as a hard fault
              * seconds in rather than at boot.
              *
-             * Pick the smallest divisor that keeps flash <= 94.5 MHz (the
-             * rate proven at 378 MHz), and scale RXDELAY so the read sample
-             * point stays at roughly the same absolute delay in ns (3 sys
-             * cycles @ 378 MHz = 7.9 ns). At 378 this reproduces the old
-             * constant exactly (div 4, rxdelay 3 -> 0x60007304), so nothing
-             * changes for existing builds; at 504 it gives div 6 (84 MHz
-             * flash) and rxdelay 4.
+             * Pick the smallest divisor that keeps flash <= 96 MHz (94.5 MHz
+             * is the rate proven at 378 MHz; 96 lets 384 MHz keep divisor 4),
+             * and scale RXDELAY so the read sample point stays at roughly the
+             * same absolute delay in ns (3 sys cycles @ 378 MHz = 7.9 ns). At
+             * 378 this reproduces the old constant exactly (div 4, rxdelay 3
+             * -> 0x60007304), so nothing changes for existing builds; at 504
+             * it gives div 6 (84 MHz flash) and rxdelay 4.
              *
              * Field layout (RP2350 QMI M0_TIMING): COOLDOWN[31:30]=1,
              * PAGEBREAK[29:28]=2 (1024), MAX_SELECT[21:16]=0,
              * MIN_DESELECT[15:11]=14, RXDELAY[10:8], CLKDIV[7:0].
              */
-            const uint32_t max_flash_khz = 94500;
+            const uint32_t max_flash_khz = 96000;
             uint32_t flash_div = (cpuFreqKHz + max_flash_khz - 1) / max_flash_khz;
             if (flash_div < 4)
                 flash_div = 4;
@@ -2458,101 +2743,93 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         sleep_ms(100);
         // Reconfigure HSTX clock to 126 MHz, so display can run at 60Hz.
         //
-        // Optionally *force* the PLL_USB-sourced HSTX route even for clk_sys
-        // values that are integer multiples of 126. Reason: deriving clk_hstx
-        // from clk_sys propagates PLL_SYS jitter into the TMDS bit clock at
-        // 378 MHz and up, producing dots / short dotted lines on strict HDMI
-        // receivers (eye-pattern closure). PLL_USB at a fixed 126 MHz keeps
-        // the TMDS clock decoupled from CPU clock.
+        // Deriving clk_hstx from clk_sys with an odd divider (378 MHz / 3)
+        // produces dots / short dotted lines on strict HDMI receivers
+        // (eye-pattern closure). The cause is the divider, not PLL_SYS jitter:
+        // clk_hstx has no duty-cycle correction for odd divisors (DC50 is
+        // GPOUT only), and HSTX shifts out a bit on both clock edges, so
+        // alternate TMDS bits come out about 2.6 and 5.3 ns long instead of
+        // 4.0. Even divisors are clean: 252 / 2 and 504 / 4 from clk_sys show
+        // no dots on a display that does show them at 378 / 3. PLL_USB at a
+        // fixed 126 MHz needs no divider at all.
         //
-        // The native USB hardware needs PLL_USB at 48 MHz, and the chip has
-        // no third clean PLL to use for HSTX, so the fix costs the built-in
-        // USB port:
-        // - PIO-USB builds (CFG_TUH_RPI_PIO_USB=1) do not use that port for
-        //   gamepads, so emulators that run at 378 MHz force the fix at
-        //   compile time.
-        // - TinyUSB-native-USB builds leave it to the user: the Video Clock
-        //   Fix setting, kept in FlashParams because the SD card is not
-        //   mounted yet. With it on, initAll() does not start the USB host
-        //   and USB gamepads cannot be used.
-        bool hstx_ok = true;
-#if (SGX || GENESIS_OVERCLOCK_HSTX_FIX || NES_OVERCLOCK_FIX || SNES_OVERCLOCK_FIX) && CFG_TUH_RPI_PIO_USB
-        const bool force_pll_usb_hstx = true;
-#elif !CFG_TUH_RPI_PIO_USB && HSTX_ALWAYS_ON_PLL_USB
-        // The board always clocks HSTX from PLL_USB (BoardConfigs.cmake).
-        builtinUsbDisabled = true;
-        const bool force_pll_usb_hstx = true;
-#elif !CFG_TUH_RPI_PIO_USB
-        builtinUsbDisabled = (getFlashParamsOptions() & FLASHPARAM_OPT_HSTX_ON_PLL_USB) != 0;
-        const bool force_pll_usb_hstx = builtinUsbDisabled;
-#else
-        const bool force_pll_usb_hstx = false;
-#endif
+        // The route follows from the clock and the video mode:
+        // 1. clk_sys a whole multiple of 48 MHz (336, 384, 432, 480 MHz): USB
+        //    and ADC are divided from PLL_SYS, which leaves PLL_USB free to be
+        //    the HSTX clock at no cost.
+        // 2. clk_sys 1, 2 or 4 times clk_hstx (126, 252 or 504 MHz for
+        //    640x480): HSTX from clk_sys, and PLL_USB keeps its 48 MHz for USB.
+        // 3. Any other clock (378 MHz, or one clk_hstx does not divide evenly):
+        //    HSTX from PLL_USB, so the built-in USB port has no 48 MHz.
+        //    initAll() then does not start a USB host on it, and USB drive
+        //    mode borrows PLL_USB back (usbDeviceClockAcquire()).
+        // clk_hstx is 126 MHz for 640x480 and 135 MHz for the 27 MHz TV
+        // formats 720x480p60 / 720x576p50 (videomode.cpp).
+        //
+        // RIGA-8 (HSTX_ALWAYS_ON_PLL_USB, BoardConfigs.cmake) always takes
+        // route 3: it runs at 378 MHz, which is no multiple of 48 MHz, and its
+        // TV modes need the 135 MHz only PLL_USB can give. The board has no
+        // USB gamepads and no USB drive mode, so the native USB port is not
+        // missed.
+        bool hstx_ok;
+        const uint32_t sys_hz = cpuFreqKHz * 1000;
         // The video mode decides clk_hstx, so it has to be chosen first.
         videomode::selectForBoot();
         hstxClockHz = video_output_mode_hstx_clock_hz(video_output_get_mode_id());
-        const bool sys_divides_hstx = ((uint64_t)cpuFreqKHz * 1000u) % hstxClockHz == 0;
-#if !CFG_TUH_RPI_PIO_USB
-        // 720x480p / 720x576p need clk_hstx at 135 MHz, which 252 and 378 MHz
-        // clk_sys cannot give: HSTX then has to take PLL_USB, and the native
-        // USB port is left without its 48 MHz, exactly as with Video Clock Fix.
-        if (!sys_divides_hstx)
-        {
-            builtinUsbDisabled = true;
-        }
+        const uint32_t target_hstx_hz = hstxClockHz;
+#if HSTX_ALWAYS_ON_PLL_USB
+        const bool usbOnPllSys = false;
+        const bool hstxOnClkSys = false;
+#else
+        const uint32_t hstx_div = sys_hz / target_hstx_hz;
+        const bool usbOnPllSys = (sys_hz % USB_CLK_HZ) == 0 && sys_hz / USB_CLK_HZ <= 16;
+        const bool hstxOnClkSys = !usbOnPllSys && (sys_hz % target_hstx_hz) == 0 &&
+                                  (hstx_div == 1 || hstx_div == 2 || hstx_div == 4);
 #endif
-        if (force_pll_usb_hstx || !sys_divides_hstx)
+        if (hstxOnClkSys)
         {
-            // (Re)configure PLL_USB as the HSTX source.
-            pllUsbInitForHstx();
-            // Remember that PLL_USB no longer carries 48 MHz. USB drive mode
-            // needs it back before the native USB device controller can
-            // enumerate - see usbDeviceClockAcquire().
-            pllUsbTakenForHstx = true;
-
-            const uint32_t target_hstx_hz = hstxClockHz;
-            hstx_ok = clock_configure(
-                clk_hstx,
-                0,
-                CLOCKS_CLK_HSTX_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB,
-                target_hstx_hz,
-                target_hstx_hz);
-
-            // Keep clk_peri sourced from PLL_SYS at sys_hz — same as the
-            // previous non-SGX path that the user has confirmed boots at
-            // 378 MHz. Re-routing clk_peri during clock init (which the
-            // earlier revision did) caused a boot loop. Peripheral drivers
-            // read clock_get_hz(clk_peri) for their own dividers, so they
-            // adapt to whatever clk_peri ends up at.
-            clock_configure(clk_peri,
-                            0,
-                            CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
-                            cpuFreqKHz * 1000,
-                            cpuFreqKHz * 1000);
+            // DO NOT touch pll_usb: keep its 48 MHz for USB.
+            hstx_ok = clock_configure(clk_hstx,
+                                      0,
+                                      CLOCKS_CLK_HSTX_CTRL_AUXSRC_VALUE_CLK_SYS,
+                                      sys_hz,
+                                      target_hstx_hz);
         }
         else
         {
-            // DO NOT touch pll_usb: keep its 48 MHz for USB.
-            // Derive 126 MHz HSTX from clk_sys (cpuFreqKHz * 1000 input).
-            // This works only when clock is set to 126, 252 or 378 MHz.
-            const uint32_t sys_hz = cpuFreqKHz * 1000;
-            const uint32_t target_hstx_hz = hstxClockHz;
-
-            // Select clk_sys as AUX source and let clock framework set divider.
-            hstx_ok = clock_configure(
-                clk_hstx,
-                0,
-                CLOCKS_CLK_HSTX_CTRL_AUXSRC_VALUE_CLK_SYS,
-                sys_hz,
-                target_hstx_hz);
-
-            // Keep clk_peri in sync with clk_sys
-            clock_configure(clk_peri,
-                            0,
-                            CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
-                            sys_hz,
-                            sys_hz);
+            if (usbOnPllSys)
+            {
+                // Move USB and ADC off PLL_USB before it is retuned below, so
+                // that neither ever sees it change. Both get an exact integer
+                // divider; the ADC wants the same 48 MHz as USB.
+                clock_configure(clk_usb, 0,
+                                CLOCKS_CLK_USB_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
+                                sys_hz, USB_CLK_HZ);
+                clock_configure(clk_adc, 0,
+                                CLOCKS_CLK_ADC_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
+                                sys_hz, USB_CLK_HZ);
+            }
+            // (Re)configure PLL_USB as the HSTX source (126 or 135 MHz).
+            pllUsbInitForHstx();
+            // Remember whether USB lost its 48 MHz with it. If so, the native
+            // USB host is not started and USB drive mode needs PLL_USB back
+            // before the device controller can enumerate.
+            pllUsbTakenForHstx = !usbOnPllSys;
+            hstx_ok = clock_configure(clk_hstx,
+                                      0,
+                                      CLOCKS_CLK_HSTX_CTRL_AUXSRC_VALUE_CLKSRC_PLL_USB,
+                                      target_hstx_hz,
+                                      target_hstx_hz);
         }
+        // Keep clk_peri sourced from PLL_SYS at sys_hz. Re-routing clk_peri
+        // during clock init (which an earlier revision did) caused a boot
+        // loop. Peripheral drivers read clock_get_hz(clk_peri) for their own
+        // dividers, so they adapt to whatever clk_peri ends up at.
+        clock_configure(clk_peri,
+                        0,
+                        CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
+                        sys_hz,
+                        sys_hz);
 #endif
 
         stdio_init_all();
@@ -2754,6 +3031,11 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             extSpeakerEnabled = (hpToggle == HP_TOGGLE_CONNECT) ? true : false;
             // printf("Headphone toggle detected. Headphones %s\n", extSpeakerEnabled ? "unplugged, using speakers" : "plugged in, using headphones");
         }
+#endif
+#if FRENS_ATTRACT_APP
+        // Every application calls this once a frame, which makes it the one
+        // place attract mode can watch the controls and the clock.
+        attractPoll();
 #endif
     }
 

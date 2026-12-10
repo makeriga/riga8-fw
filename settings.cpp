@@ -7,7 +7,8 @@ struct settings settings;
 namespace FrensSettings
 {
     #define SETTINGSFILE "/settings_%s.dat" // File to store settings
-    static const char *emulatorstrings[12] = { "NES", "SMS", "GB", "MD", "MUL", "PCE", "O2E", "SNES", "TI99", "ORUN", "PHNX", "MCRS" };
+    // At most 5 characters: the type string is also kept in char emu[6] (recentgames.h).
+    static const char *emulatorstrings[11] = { "NES", "SMS", "GB", "MD", "MUL", "PCE", "O2E", "SNES", "TI99", "ARC", "C64" };
     static char settingsFileName[21] = {};
     static emulators emulatorTypeForSettings = emulators::MULTI;
     char *getSettingsFileName()
@@ -127,7 +128,6 @@ namespace FrensSettings
         printf("menuOverscan: %d\n", settings.flags.menuOverscan);
         printf("genesisPad: %d\n", settings.flags.genesisPad);
         printf("nesPalette: %d\n", settings.flags.nesPalette);
-        printf("hstxClockFix: %d\n", settings.flags.hstxClockFix);
         printf("snesButtonLayout: %d\n", settings.flags.snesButtonLayout);
         printf("tateMode: %d\n", settings.flags.tateMode);
         printf("\n");
@@ -172,11 +172,20 @@ namespace FrensSettings
         settings.flags.menuOverscan = 0; // default: menu uses the whole screen
         settings.flags.genesisPad = 0; // default: Auto, the cartridge header decides between 3 and 6 buttons
         settings.flags.nesPalette = 0; // default: the palette the board has always used
-        settings.flags.hstxClockFix = 0; // default: HSTX from clk_sys, built-in USB port available
+        settings.flags.unusedVideoClockFix = 0; // retired bit, see settings.h
         settings.flags.snesButtonLayout = 0; // default: NES layout, the buttons games have always used
         settings.flags.tateMode = 0; // default: vertical games turned upright for a normal monitor
         settings.flags.reserved = 0;  // clear spare bits
-        snprintf(settings.currentDir, sizeof(settings.currentDir), "/roms/%s", emulatorstrings[static_cast<int>(emulatorType)]);
+        if (emulatorType == emulators::ARCADE)
+        {
+            // All arcade games share one settings file, so they share one currentDir as well.
+            // Each game reads its ROM set from its own folder below /roms/arcade.
+            snprintf(settings.currentDir, sizeof(settings.currentDir), "/roms/arcade");
+        }
+        else
+        {
+            snprintf(settings.currentDir, sizeof(settings.currentDir), "/roms/%s", emulatorstrings[static_cast<int>(emulatorType)]);
+        }
     }
 
     void savesettings()
@@ -315,6 +324,20 @@ namespace FrensSettings
     {
         return emulatorType;
     }
+#if FRENS_ATTRACT_APP
+    // Same choice as resetsettings() makes for currentDir.
+    void getDefaultRomDir(char *buf, size_t size)
+    {
+        if (emulatorType == emulators::ARCADE)
+        {
+            snprintf(buf, size, "/roms/arcade");
+        }
+        else
+        {
+            snprintf(buf, size, "/roms/%s", emulatorstrings[static_cast<int>(emulatorType)]);
+        }
+    }
+#endif
     // Get the current emulator type as a string, this may be different from emulatorTypeForSettings when in multi-emulator mode
     const char *getEmulatorTypeString(bool forSettings)
     {

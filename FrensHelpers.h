@@ -78,15 +78,6 @@ enum class ScanlineType : uint8_t
 #ifndef SGX
 #define SGX 0
 #endif
-#ifndef NES_OVERCLOCK_FIX
-#define NES_OVERCLOCK_FIX 0
-#endif
-#ifndef GENESIS_OVERCLOCK_HSTX_FIX
-#define GENESIS_OVERCLOCK_HSTX_FIX 0
-#endif
-#ifndef SNES_OVERCLOCK_FIX
-#define SNES_OVERCLOCK_FIX 0
-#endif
 #ifndef F_MALLOC_DEBUG
 #define F_MALLOC_DEBUG 0
 #endif
@@ -95,6 +86,21 @@ enum class ScanlineType : uint8_t
 #endif
 #ifndef BOOTLOADER_BUILD
 #define BOOTLOADER_BUILD 0
+#endif
+#include "attract.h"
+// FRENS_ATTRACT_DIRS("/roms/NES"); at file scope in an application's main.cpp
+// lets pico-bootLoader's attract mode pick the application, as long as one of
+// the '|'-separated paths exists on the card (see attract.h). It expands to
+// nothing outside bootloader builds.
+// FRENS_ATTRACT_DIRS_PSRAM(...) does the same for an application that cannot
+// run without PSRAM: the loader leaves it out on a board that has none.
+#if FRENS_ATTRACT_APP
+#include "pico/binary_info.h"
+#define FRENS_ATTRACT_DIRS(paths) bi_decl(bi_program_feature(FRENS_ATTRACT_FEATURE_PREFIX paths))
+#define FRENS_ATTRACT_DIRS_PSRAM(paths) bi_decl(bi_program_feature(FRENS_ATTRACT_FEATURE_PREFIX "@psram|" paths))
+#else
+#define FRENS_ATTRACT_DIRS(paths)
+#define FRENS_ATTRACT_DIRS_PSRAM(paths)
 #endif
 // Testing aid, off by default. On boards without PSRAM the menu normally
 // reboots to start a game, even when the rom is already programmed into flash.
@@ -152,15 +158,16 @@ namespace Frens
     // The SPI setup done by initSDCard() stays valid across the pair.
     void unmountSDCard();
     bool remountSDCard();
-    // USB drive mode needs PLL_USB at 48 MHz, but HSTX builds with PIO USB
-    // repurpose it as the 126 MHz TMDS source. Acquire borrows it back (moving
-    // HSTX onto clk_sys) and returns false if the live clk_sys cannot source
-    // HSTX; release puts both back. No-ops on builds that never took PLL_USB.
+    // USB drive mode needs a 48 MHz USB clock, but at some CPU clocks HSTX
+    // builds repurpose PLL_USB as the 126 MHz TMDS source while USB still
+    // depends on it (see setClocksAndStartStdio()). Acquire borrows it back
+    // (moving HSTX onto clk_sys) and returns false if the live clk_sys cannot
+    // source HSTX; release puts both back. No-ops when USB kept its 48 MHz.
     bool usbDeviceClockAcquire();
     void usbDeviceClockRelease();
-    // True when the Video Clock Fix setting gave PLL_USB to HSTX on a build
-    // without PIO USB. The built-in USB port then has no 48 MHz clock, so its
-    // host stack is never started and USB gamepads cannot be used.
+    // True when setClocksAndStartStdio() gave PLL_USB to HSTX at a CPU clock
+    // from which USB cannot be divided. The built-in USB port then has no
+    // 48 MHz clock, so its host stack is never started.
     bool isBuiltinUsbDisabled();
     bool applyScreenMode(ScreenMode screenMode_);
     bool screenMode(int incr);
@@ -198,12 +205,32 @@ namespace Frens
     void initDVandAudio(int marginTop, int marginBottom);
     void initDVandAudio(int marginTop, int marginBottom, size_t audioBufferSize);
     bool initAll(char *selectedRom, uint32_t CPUFreqKHz, int marginTop, int marginBottom, size_t audiobufferSize = 256, bool swapbytes = false, bool useFrameBuffer = false);
+    // Optional task initAll() runs once when the SD card is mounted and the
+    // settings are loaded, before the display, audio and USB start: the place to
+    // write flash without the display running (the same point where a rom is
+    // flashed on boards without PSRAM). Set it before initAll(); nullptr clears it.
+    // picoGalagino copies its ROM sets to flash here.
+    void setPreVideoInitTask(void (*task)(void));
     void blinkLed(bool on);
     void resetWifi();
     void printbin16(int16_t v);
     uint64_t time_us();
     uint32_t time_ms();
     bool isFrameBufferUsed();
+#if HSTX_CUSTOM_FRAME_SIZE
+    // Framebuffer layout on both video back-ends (HSTX and the PicoDVI
+    // framebuffer). Only built with HSTX_CUSTOM_FRAME_SIZE=1 in the app's CMake.
+    // The contract of hstx_setFrameSize(): 320x240 is the default and shows as
+    // always; any other size is pixel-doubled and centred, and its rows are
+    // scaled to the 480 lines. HSTX blends a line that straddles two rows;
+    // PicoDVI shows the nearer row, so a row is on one or two lines, and needs
+    // the width to be a multiple of 4. PicoDVI scanlines blank every odd line,
+    // which would hide rows, so an app should not offer them with a custom size.
+    // Returns false, and leaves the layout as it was, if the size does not fit.
+    bool setFrameSize(int width, int height);
+    // A row of the framebuffer, at the stride of the current layout.
+    uint16_t *getFrameBufferLine(int row);
+#endif
     void getFsInfo(char *fstype, size_t fstypeSize);
 #if !HSTX && 0
     
@@ -212,6 +239,9 @@ namespace Frens
     void SetFrameBufferProcessScanLineFunction(ProcessScanLineFunction processScanLineFunction);
 #endif
     bool isPsramEnabled();
+    // True when the settings menu's "Disable PSRAM" is set (FLASHPARAM_OPT_DISABLE_PSRAM):
+    // isPsramEnabled() is then false on a board with PSRAM too.
+    bool isPsramDisabledBySetting();
     void *flashromtoPsram(char *selectdRom, bool swapbytes, uint32_t &crc, int crcOffset);
     void PaceFrames60fps(bool init, bool usePicoDVIvsyncWait = false);
     // Optional task run repeatedly while PaceFrames60fps is waiting out slack
@@ -232,6 +262,10 @@ namespace Frens
     void *f_realloc(void *pMem, const size_t newSize);
     uint GetAvailableMemory();
     void dumpHeapStats(const char *tag);
+    // Claims all heap RAM once so malloc never needs sbrk again (see FrensHelpers.cpp).
+    // initAll() does it on boards without PSRAM; an emulator that keeps its own blocks
+    // in SRAM next to PSRAM can call it after initAll().
+    void claimHeap();
     int GetUnUsedDMAChan(int startChannel);
     char *get_tag_text(const char *xml, const char *tag, char *buffer, size_t bufsize);
     void waitForVSync();
@@ -248,6 +282,27 @@ namespace Frens
     // boot2. They disable interrupts around the operation themselves.
     void flashEraseSafe(uint32_t flashOffset, size_t count);
     void flashProgramSafe(uint32_t flashOffset, const uint8_t *data, size_t count);
+    // A progress screen for a write into flash before the game starts: the rom
+    // in flashrom(), an arcade port's ROM set in its flash cache. HSTX only:
+    // its scan-out runs from SRAM and keeps the picture through every erase
+    // and program. Elsewhere these do nothing.
+    // Begin starts the video when initAll() has not done that yet, clears the
+    // screen and shows title, name, "Do not power off." and the bar at 0%.
+    // Update takes the bytes written so far and the total. End shows 100% and
+    // "Done" when ok, until at least 4.5 s after Begin started the video (a
+    // monitor needs that long to show the new signal), then clears the screen,
+    // so nothing is left around the game picture.
+    // Call them between flashEraseSafe()/flashProgramSafe() calls, never from
+    // inside one.
+#if HSTX
+    void flashProgressBegin(const char *title, const char *name);
+    void flashProgressUpdate(uint32_t done, uint32_t total);
+    void flashProgressEnd(bool ok);
+#else
+    inline void flashProgressBegin(const char *, const char *) {}
+    inline void flashProgressUpdate(uint32_t, uint32_t) {}
+    inline void flashProgressEnd(bool) {}
+#endif
     //extern volatile ProcessScanLineFunction processScanLineFunction;
     void loadOverLay(const char *filename, const char *overlay);
     FRESULT pick_random_file_fullpath(const char *path, char *chosen, size_t bufsize);
@@ -279,6 +334,32 @@ namespace Frens
     void rebootToBootloader();
     void markLaunchedFromBootloader();
     bool consumeReturnToBootloaderRequest();
+
+#if FRENS_ATTRACT_APP
+    // pico-bootLoader attract mode, application side (see attract.h). Bootloader
+    // builds only. pollHeadPhoneJack(), which every application calls once a
+    // frame, ends attract mode at the first input and hands back to the loader
+    // when the game time is over; menu() starts a random game instead of
+    // showing the rom browser.
+    //   attractActive()         -- started by the loader's attract mode, and
+    //                              nobody has touched a control since.
+    //   attractTakeover()       -- a player took over: attract mode off.
+    //   attractNext()           -- back to the loader, which picks the next
+    //                              application. Does not return.
+    //   attractGameStarted() / attractSetGameStarted() -- the game has been
+    //                              started; kept across the restart a board
+    //                              without PSRAM makes to load a rom.
+    //   attractAllowExtensions(".cue .chd") -- lets menu() pick files it leaves
+    //                              out by default (disc images, see menu.cpp);
+    //                              for an emulator that starts them unattended.
+    bool attractActive();
+    void attractTakeover();
+    [[noreturn]] void attractNext();
+    bool attractGameStarted();
+    void attractSetGameStarted();
+    void attractAllowExtensions(const char *extensions);
+    const char *attractAllowedExtensions();
+#endif
 
 } // namespace Frens
 

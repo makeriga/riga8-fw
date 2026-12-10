@@ -9,8 +9,13 @@
 #   - Set the PICO_PIO_USB_PATH environment variable to the Pico-PIO-USB library location if PIO USB is needed.
 #
 # Notes:
-#   - The latest master branch of TinyUSB is required for PIO USB support and for Adafruit Metro RP2350.
+#   - Builds with pico-sdk 2.2.0 and the TinyUSB it ships (0.18.0). TinyUSB master of 2026
+#     rewrote the driver for the RP2350's native USB port, with which devices behind a hub
+#     were often lost or panicked the firmware ("buf_ctrl ... already available",
+#     "Data Seq Error").
 #   - The latest branch of https://github.com/sekigon-gonnoc/Pico-PIO-USB is required for PIO USB support.
+#   - PIO_USB_VBUSEN_PIN: GPIO switching the USB host's 5V on, for boards that have one
+#     (FrensHelpers.cpp pio_usb_board_init, as FRENS_PIO_USB_VBUSEN_PIN); -1: none.
 #   - PIO USB is only supported on boards with sufficient memory (e.g., RP2350).
 #
 # check if $ENV{PICO_SDK_PATH} is set and points to a valid directory
@@ -216,13 +221,12 @@ elseif ( HW_CONFIG EQUAL 5 )
     set(PICO_AUDIO_I2S_PIO 1 CACHE STRING "Select the PIO for I2S audio output")
     set(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED 0 CACHE STRING "Set to 1 if the I2S clock pins are swapped")
     set(PICO_AUDIO_I2S_RESET_PIN 7 CACHE STRING "Select the GPIO pin for I2S reset")
-    set(BOARD "adafruit_metro_rp2350")         # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/board.h
-    set(PICO_BOARD "adafruit_metro_rp2350")    # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/adafruit_metro_rp2350.h
+    set(PICO_BOARD "adafruit_metro_rp2350")    # pico_shared/boards/adafruit_metro_rp2350.h (PIO USB D+ 32)
     set(ENABLE_PIO_USB 1 CACHE BOOL "Enable PIO USB support")
     set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
     set(PIO_DP_PLUS_PIN -1 CACHE STRING "PIO USB DP pin.")
-    set(NEEDS_LATEST_TINYUSB_SDK 1 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
-    # HSTX pins for Adafruit Metro RP2350 
+    set(PIO_USB_VBUSEN_PIN 29 CACHE STRING "PIO USB host 5V enable pin")
+    # HSTX pins for Adafruit Metro RP2350
     if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)
         set(GPIOHSTXD0 18 CACHE STRING "HSTX D0+ pin")
         set(GPIOHSTXD1 16 CACHE STRING "HSTX D1+ pin")  
@@ -331,12 +335,11 @@ elseif ( HW_CONFIG EQUAL 8 )
     set(PICO_AUDIO_I2S_RESET_PIN 22 CACHE STRING "Select the GPIO pin for I2S reset")
     set(PICO_AUDIO_I2S_INTERRUPT_PIN 23 CACHE STRING "Select the GPIO pin for I2S interrupt")
     set(PICO_AUDIO_I2S_INTERRUPT_IS_BUTTON 0 CACHE STRING "Set to 1 if the I2S interrupt pin is a button")
-    set(BOARD "adafruit_fruit_jam")         # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/board.h
-    set(PICO_BOARD "adafruit_fruit_jam")    # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/adafruit_metro_rp2350.h
+    set(PICO_BOARD "adafruit_fruit_jam")    # $PICO_SDK_PATH/src/boards/include/boards/adafruit_fruit_jam.h (PIO USB D+ 1)
     set(ENABLE_PIO_USB 1 CACHE BOOL "Enable PIO USB support")
     set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
     set(PIO_DP_PLUS_PIN -1 CACHE STRING "PIO USB DP pin.")
-    set(NEEDS_LATEST_TINYUSB_SDK 1 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
+    set(PIO_USB_VBUSEN_PIN 11 CACHE STRING "PIO USB host 5V enable pin")
     # HSTX pins for Adafruit Fruit Jam
     if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)
         set(GPIOHSTXD0 15 CACHE STRING "HSTX D0+ pin")
@@ -348,7 +351,7 @@ elseif ( HW_CONFIG EQUAL 8 )
    set(ENABLE_VU_METER 1 CACHE BOOL "Enable VU meter (fruitjam NeoPixel leds)")
    # Override default UART settings used for printf debugging on the Adafruit Fruit Jam board.
    # By default, the following UART configuration is set in:
-   #   $PICO_SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_fruit_jam/adafruit_fruit_jam.h
+   #   $PICO_SDK_PATH/src/boards/include/boards/adafruit_fruit_jam.h
    #     PICO_DEFAULT_UART        1
    #     PICO_DEFAULT_UART_TX_PIN 8
    #     PICO_DEFAULT_UART_RX_PIN 9
@@ -522,7 +525,6 @@ elseif ( HW_CONFIG EQUAL 13 )
     set(PICO_AUDIO_I2S_RESET_PIN -1 CACHE STRING "Select the GPIO pin for I2S reset")
     set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
     set(PIO_DP_PLUS_PIN -1 CACHE STRING "PIO USB DP pin.")
-    set(NEEDS_LATEST_TINYUSB_SDK 1 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
     if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)  # HSTX pins for Murmulator M2
         set(GPIOHSTXCK 13 CACHE STRING "HSTX CK+ pin")
         set(GPIOHSTXD0 15 CACHE STRING "HSTX D0+ pin")
@@ -563,12 +565,9 @@ elseif ( HW_CONFIG EQUAL 14 )
     set(PICO_AUDIO_I2S_PIO 1 CACHE STRING "Select the PIO for I2S audio output")
     set(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED 0 CACHE STRING "Set to 1 if the I2S clock pins are swapped")
     set(PICO_AUDIO_I2S_RESET_PIN 26 CACHE STRING "Select the GPIO pin for I2S reset")
-    #set(BOARD "adafruit_metro_rp2350")         # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/board.h
-    #set(PICO_BOARD "adafruit_metro_rp2350")    # found in $PICO__SDK_PATH/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/adafruit_metro_rp2350.h
     set(ENABLE_PIO_USB 1 CACHE BOOL "Enable PIO USB support")
     set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
     set(PIO_DP_PLUS_PIN 24 CACHE STRING "PIO USB DP pin.")
-    set(NEEDS_LATEST_TINYUSB_SDK 1 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
     # HSTX pins for Adafruit Metro RP2350 
     if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)
         set(GPIOHSTXD0 18 CACHE STRING "HSTX D0+ pin")
@@ -706,6 +705,172 @@ elseif ( HW_CONFIG EQUAL 16 )
     # "Keep this picture?" at first boot, cycling 640x480p60 / 720x480p60 /
     # 720x576p50 until the display shows one (videomode.cpp).
     set(VIDEO_MODE_PROBE 1 CACHE BOOL "Find a video mode the display accepts at first boot")
+elseif ( HW_CONFIG EQUAL 17 )
+    # --------------------------------------------------------------------
+    # PICO COMPUTER 3 (PC3) PicoMite MMBasic Computer
+    # RP2350B 252/378MHz, 16 MB Flash, 8 MB PSRAM (CS on GP47)
+    # Video: HDMI HSTX CL(-12/+13), D0(-14/+15), D1(-16/+17), D2(-18/+19)
+    # Audio: I2S PCM5102 BCK(GP10), LRCK(GP11), DIN(GP22)
+    # SDCard: SPI1 CS(GP33), CLK(GP30), MOSI(GP31), MISO(GP28) 
+    # WIRELESS WiFi&BT: CYW43 ON(GP23), gSPI DATA(GP24), CS(GP25), SCLK(GP29)
+    # SERIAL CONSOLE: UART1 TX(GP8), RX(GP9)
+    # SYSTEM I2C: I2C0 SDA(GP20), SCL(GP21)
+    # SYSTEM RTC: 32KHz(GP27), ALARM(GP32)
+    # USER GPIO: GP0...GP7, GP20, GP21, GP26, GP34...GP46 (EXTERNAL I/O header H4)
+    # LED: HEARTBEAT on GP25 with jumper H5 on 1-2 (2-3 routes it to the RM2 module)
+    # USB Host: USB HUB 4xUSB-A for USB Keyboard, Mouse, Gamepad, Flash drive
+    # --------------------------------------------------------------------
+    set(PICO_BOARD "weact_studio_rp2350b_core" )
+    set(DVICONFIG "dviConfig_Murmulator_M2" CACHE STRING "Select a default pin configuration from common_dvi_pin_configs.h")
+    set(LED_GPIO_PIN "0" CACHE STRING "Select the GPIO pin for LED") # 0 = PICO_DEFAULT_LED_PIN (GP25, HEARTBEAT)
+    set(SD_CS "33" CACHE STRING "Specify the Chip Select GPIO pin for the SD card")
+    set(SD_SCK "30" CACHE STRING "Specify de Clock GPIO pin for the SD card")
+    set(SD_MOSI "31" CACHE STRING "Select the Master Out Slave In GPIO pin for the SD card")
+    set(SD_MISO "28" CACHE STRING "Select the Master In Slave Out GPIO pin for the SD card")
+    set(SD_SPI "spi1" CACHE STRING "Select the SPI bus for SD card")
+    set(NES_CLK "4" CACHE STRING "Select the Clock GPIO pin for NES controller")
+    set(NES_LAT "5" CACHE STRING "Select the Latch GPIO pin for NES controller")
+    set(NES_DATA "6" CACHE STRING "Select the Data GPIO pin for NES controller")
+    set(NES_PIO "pio1" CACHE STRING "Select the PIO for NES controller")
+    set(NES_CLK_1 "4" CACHE STRING "Select the Clock GPIO pin for second NES controller")
+    set(NES_LAT_1 "5" CACHE STRING "Select the Latch GPIO pin for second NES controller")
+    set(NES_DATA_1 "7" CACHE STRING "Select the Data GPIO pin for second NES controller")
+    set(NES_PIO_1 "pio1" CACHE STRING "Select the PIO for second NES controller")
+    set(ZAPPER_D3 "34" CACHE STRING "Select the GPIO pin for Zapper D3 (light)")
+    set(ZAPPER_D4 "35" CACHE STRING "Select the GPIO pin for Zapper D4 (trigger)")
+    set(WII_SDA "20" CACHE STRING "Select the SDA GPIO pin for Wii Classic controller")
+    set(WII_SCL "21" CACHE STRING "Select the SCL GPIO pin for Wii Classic controller")
+    set(WIIPAD_I2C "i2c0" CACHE STRING "Select the I2C bus for Wii Classic controller")
+    set(WIIPAD_DELAYED_START 1 CACHE BOOL "Set to 1 to enable delayed start for Wii Classic controller")
+    set(UART_ENABLED 1 CACHE STRING "Enable UART output")
+    if (UART_ENABLED EQUAL 1)
+        set(PICO_DEFAULT_UART 1 )
+        set(PICO_DEFAULT_UART_TX_PIN 8 )
+        set(PICO_DEFAULT_UART_RX_PIN 9 )
+    endif()
+    set(USE_I2S_AUDIO "PICO_AUDIO_I2S_DRIVER_PCM5000A" CACHE STRING "Enable I2S audio output")
+    set(PICO_AUDIO_I2S_DATA_PIN 22 CACHE STRING "Select the GPIO pin for I2S data")
+    set(PICO_AUDIO_I2S_CLOCK_PIN_BASE 10 CACHE STRING "Select the GPIO pin for I2S clock")
+    set(PICO_AUDIO_I2S_PIO 1 CACHE STRING "Select the PIO for I2S audio output")
+    set(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED 0 CACHE STRING "Set to 1 if the I2S clock pins are swapped")
+    set(PICO_AUDIO_I2S_RESET_PIN -1 CACHE STRING "Select the GPIO pin for I2S reset")
+    if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)
+        set(GPIOHSTXCK 13 CACHE STRING "HSTX CK+ pin")
+        set(GPIOHSTXD0 15 CACHE STRING "HSTX D0+ pin")
+        set(GPIOHSTXD1 17 CACHE STRING "HSTX D1+ pin")
+        set(GPIOHSTXD2 19 CACHE STRING "HSTX D2+ pin")
+        set(GPIOHSTXINVERTED 1 CACHE STRING "Set to 1 if HSTX pins are inverted: D- = D+ - 1, not inverted (default): D- = D+ + 1")
+    endif()
+    set(PSRAM_CS_PIN 47 CACHE STRING "Select the GPIO pin for PSRAM chip select")
+elseif ( HW_CONFIG EQUAL 18 )
+    # --------------------------------------------------------------------
+	# PCB by Liu Szuping @szuping
+    # Liu Szuping's custom PCB for the WaveShare RP2350 PiZero board with HSTX and Blue Retro support.
+    # This PCB is designed for the WaveShare RP2350 PiZero board with custom pin configurations.
+    # Features:
+    #   - 2 NES controllers support
+    #   - 2 SNES controllers support
+    #   - PCM5102 Audio via audio jack
+    #   - HDMI port HSTX support
+    #   - Socket for ESP32 module
+    #   - NES zapper support. (pico-infonesPlus only)
+    # The ESP32 module is used for connecting bluetooth controllers with Blue Retro. - https://github.com/darthcloud/blueretro
+    # Configuration tool: https://darthcloud.github.io/BlueRetroWebCfg_Beta/
+    # Note:
+    #   - the built-in hdmi port of the PiZero is not used in this configuration.
+    #   - To use the physical NES/SNES ports, remove the ESP32 module.
+	# --------------------------------------------------------------------
+    set(PICO_BOARD "waveshare_rp2350_pizero" )
+	set(DVICONFIG "dviConfig_WaveShareRp2350" CACHE STRING
+    "Select a default pin configuration from common_dvi_pin_configs.h")
+    set(LED_GPIO_PIN "25" CACHE STRING "Select the GPIO pin for LED")  
+    set(SD_CS "43" CACHE STRING "Specify the Chip Select GPIO pin for the SD card")
+    set(SD_SCK "30" CACHE STRING "Specify de Clock GPIO pin for the SD card")
+    set(SD_MOSI "31" CACHE STRING "Select the Master Out Slave In GPIO pin for the SD card")
+    set(SD_MISO "40" CACHE STRING "Select the Master In Slave Out GPIO pin for the SD card")
+    set(SD_SPI "spi1" CACHE STRING "Select the SPI bus for SD card")
+    set(NES_CLK "2" CACHE STRING "Select the Clock GPIO pin for NES controller")
+    set(NES_DATA "4" CACHE STRING "Select the Data GPIO pin for NES controller")
+    set(NES_LAT "3" CACHE STRING "Select the Latch GPIO pin for NES controller")
+    set(NES_PIO "pio1" CACHE STRING "Select the PIO for NES controller")
+    set(NES_CLK_1 "5" CACHE STRING "Select the Clock GPIO pin for second NES controller")
+	set(NES_DATA_1 "7" CACHE STRING "Select the Data GPIO pin for second NES controller")
+	set(NES_LAT_1 "6" CACHE STRING "Select the Latch GPIO pin for second NES controller")
+    set(NES_PIO_1 "pio1" CACHE STRING "Select the PIO for second NES controller")
+    set(WII_SDA "-1" CACHE STRING "Select the SDA GPIO pin for Wii Classic controller")
+    set(WII_SCL "-1" CACHE STRING "Select the SCL GPIO pin for Wii Classic controller")
+    set(WIIPAD_I2C "i2c1" CACHE STRING "Select the I2C bus for Wii Classic controller")
+	set(UART_ENABLED 1 CACHE STRING "Enable UART output")
+   #set (PICO_DEFAULT_UART 1 CACHE STRING "Select the default UART for this board")
+   #set (PICO_DEFAULT_UART_TX_PIN 0 CACHE STRING "Select the GPIO pin for UART TX")
+   #set (PICO_DEFAULT_UART_RX_PIN 1 CACHE STRING "Select the GPIO pin for UART RX")
+ 
+    set(USE_I2S_AUDIO "PICO_AUDIO_I2S_DRIVER_PCM5000A" CACHE STRING "Enable I2S audio output")
+    set(PICO_AUDIO_I2S_DATA_PIN 9 CACHE STRING "Select the GPIO pin for I2S data")
+    set(PICO_AUDIO_I2S_CLOCK_PIN_BASE 10 CACHE STRING "Select the GPIO pin for I2S clock")
+    set(PICO_AUDIO_I2S_PIO 1 CACHE STRING "Select the PIO for I2S audio output")
+    set(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED 0 CACHE STRING "Set to 1 if the I2S clock pins are swapped")
+    set(PICO_AUDIO_I2S_RESET_PIN -1 CACHE STRING "Select the GPIO pin for I2S reset")
+
+    set(ENABLE_PIO_USB 1 CACHE BOOL "Enable PIO USB support")
+    set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
+    set(PIO_DP_PLUS_PIN 28 CACHE STRING "PIO USB DP pin.")
+  if ( USE_HSTX EQUAL 1 AND NOT DEFINED GPIOHSTXD0 AND FORCE_DVI EQUAL 0)  # HSTX pins for the HDMI port on the PCB
+        set(GPIOHSTXCK 13 CACHE STRING "HSTX CK+ pin")
+        set(GPIOHSTXD0 15 CACHE STRING "HSTX D0+ pin")
+        set(GPIOHSTXD1 17 CACHE STRING "HSTX D1+ pin")  
+        set(GPIOHSTXD2 19 CACHE STRING "HSTX D2+ pin")
+        set(GPIOHSTXINVERTED 1 CACHE STRING "Set to 1 if HSTX pins are inverted: D- = D+ - 1, not inverted (default): D- = D+ + 1")
+   endif()
+# NES Zapper, pico-infonesPlus only. Inert in the other emulators.
+    set(ZAPPER_D3 26 CACHE STRING "NES Zapper light-sensor GPIO (-1 = absent)")
+    set(ZAPPER_D4 27 CACHE STRING "NES Zapper trigger GPIO (-1 = absent)")
+elseif ( HW_CONFIG EQUAL 19 )
+    # --------------------------------------------------------------------
+    # Upstream (PicoPlus-devel) numbers this board HW_CONFIG 16. In the RIGA-8
+    # fork HW_CONFIG 16 is the RIGA-8 console, so this board is HW_CONFIG 19 here.
+    # Waveshare RP2350-PiZero (z0p2): RP2350B, 16 MB flash, no HSTX.
+    # HDMI through PicoDVI on PIO0 with GPIO base 16 (the library does this
+    # for pins > 32): TMDS 0 (blue) GPIO36/37, TMDS 1 (green) GPIO34/35,
+    # TMDS 2 (red) GPIO32/33, clock GPIO38/39, pairs not inverted.
+    # I2S audio (PCM5102A module) on PIO1: DIN GPIO10, BCK GPIO11, LRCK GPIO12.
+    # USB keyboard on the main USB-C connector (native USB host, OTG adapter).
+    # The PIO-USB connector is the power input and is not used for keyboards.
+    # NES pad: CLK GPIO4, LATCH GPIO5, DATA GPIO7 (single pad, PIO1).
+    # SD card on SPI1: SCK 30, MOSI 31, MISO 40, CS 43.
+    # PSRAM is optional: probed on the default chip select (GPIO47), ROMs go
+    # to flash when none is found.
+    # Runs at 252 MHz; the PiZero does not hold a higher clock with HDMI.
+    # --------------------------------------------------------------------
+    set(PICO_BOARD "waveshare_rp2350_pizero" )
+    set(DVICONFIG "dviConfig_WaveShareRp2350" CACHE STRING "Select a default pin configuration from common_dvi_pin_configs.h")
+    set(LED_GPIO_PIN "-1" CACHE STRING "Select the GPIO pin for LED") # the PiZero has no user LED
+    set(SD_CS "43" CACHE STRING "Specify the Chip Select GPIO pin for the SD card")
+    set(SD_SCK "30" CACHE STRING "Specify de Clock GPIO pin for the SD card")
+    set(SD_MOSI "31" CACHE STRING "Select the Master Out Slave In GPIO pin for the SD card")
+    set(SD_MISO "40" CACHE STRING "Select the Master In Slave Out GPIO pin for the SD card")
+    set(SD_SPI "spi1" CACHE STRING "Select the SPI bus for SD card")
+    set(NES_CLK "4" CACHE STRING "Select the Clock GPIO pin for NES controller")
+    set(NES_DATA "7" CACHE STRING "Select the Data GPIO pin for NES controller")
+    set(NES_LAT "5" CACHE STRING "Select the Latch GPIO pin for NES controller")
+    set(NES_PIO "pio1" CACHE STRING "Select the PIO for NES controller")
+    set(NES_CLK_1 "-1" CACHE STRING "Select the Clock GPIO pin for second NES controller")
+    set(NES_DATA_1 "-1" CACHE STRING "Select the Data GPIO pin for second NES controller")
+    set(NES_LAT_1 "-1" CACHE STRING "Select the Latch GPIO pin for second NES controller")
+    set(NES_PIO_1 "pio1" CACHE STRING "Select the PIO for second NES controller")
+    set(WII_SDA "-1" CACHE STRING "Select the SDA GPIO pin for Wii Classic controller")
+    set(WII_SCL "-1" CACHE STRING "Select the SCL GPIO pin for Wii Classic controller")
+    set(WIIPAD_I2C "i2c1" CACHE STRING "Select the I2C bus for Wii Classic controller")
+    set(UART_ENABLED 1 CACHE STRING "Enable UART output")
+    set(USE_I2S_AUDIO "PICO_AUDIO_I2S_DRIVER_PCM5000A" CACHE STRING "Enable I2S audio output")
+    set(PICO_AUDIO_I2S_DATA_PIN 10 CACHE STRING "Select the GPIO pin for I2S data")
+    set(PICO_AUDIO_I2S_CLOCK_PIN_BASE 11 CACHE STRING "Select the GPIO pin for I2S clock")
+    set(PICO_AUDIO_I2S_PIO 1 CACHE STRING "Select the PIO for I2S audio output")
+    set(PICO_AUDIO_I2S_CLOCK_PINS_SWAPPED 0 CACHE STRING "Set to 1 if the I2S clock pins are swapped")
+    set(PICO_AUDIO_I2S_RESET_PIN -1 CACHE STRING "Select the GPIO pin for I2S reset")
+    set(PIO_USB_USE_PIO 2 CACHE BOOL "Select the PIO used for PIO-USB")
+    set(PIO_DP_PLUS_PIN -1 CACHE STRING "PIO USB DP pin.")
+    set(FLASH_RESERVED_TOP 266240 CACHE STRING "Bytes at the end of flash that ROMs must not overwrite") # 260 KB, pico-launcher
 endif ( )
 if ( NOT DEFINED VIDEO_MODE_PROBE )
     set(VIDEO_MODE_PROBE 0 CACHE BOOL "Find a video mode the display accepts at first boot")
@@ -744,29 +909,16 @@ if (NOT DEFINED GPIOHSTXD0)
     set(GPIOHSTXINVERTED 0 CACHE STRING "Set to 1 if HSTX pins are inverted: D- = D+ - 1, not inverted (default): D- = D+ + 1")
 endif()
 
-if (NOT DEFINED ENABLE_PIO_USB ) 
+if (NOT DEFINED ENABLE_PIO_USB )
     set(ENABLE_PIO_USB 0 CACHE BOOL "Enable PIO USB support")
 endif()
-# Latest TinyUSB SDK is needed for Adafruit Metro RP2350 or when PIO USB is enabled
+# The USB host's 5V switch, for FrensHelpers.cpp. Not TinyUSB's PICO_DEFAULT_PIO_USB_VBUSEN_PIN:
+# TinyUSB 0.18.0's generic bsp board.h defaults that to GPIO 22 on every board.
+if (NOT DEFINED PIO_USB_VBUSEN_PIN)
+    set(PIO_USB_VBUSEN_PIN -1 CACHE STRING "PIO USB host 5V enable pin")
+endif()
 if (ENABLE_PIO_USB EQUAL 1)
-    set(NEEDS_LATEST_TINYUSB_SDK 1 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
-endif()
-# If the board is not Adafruit Metro RP2350 and PIO USB is not enabled, set NEEDS_LATEST_TINYUSB_SDK to 0
-if (NOT DEFINED NEEDS_LATEST_TINYUSB_SDK)
-    set(NEEDS_LATEST_TINYUSB_SDK 0 CACHE BOOL "Set to 1 if the latest TinyUSB SDK is needed for this board")
-endif()
-
-if (NEEDS_LATEST_TINYUSB_SDK EQUAL 1)
-    # ensure the file ${PICO_SDK_PATH}/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/adafruit_metro_rp2350.h exists
-    # This to check whether the latest master branch of TinyUsb is used.
-    # This is needed for supporting the Adafruit Metro RP2350 or when PIO USB is enabled.
-    if (NOT EXISTS ${PICO_SDK_PATH}/lib/tinyusb/hw/bsp/rp2040/boards/adafruit_metro_rp2350/adafruit_metro_rp2350.h)
-        message(FATAL_ERROR [[
-Please pull the latest master branch of TinyUsb in ${PICO_SDK_PATH}/lib/tinyusb/
-This is needed for supporting the Adafruit Metro RP2350 or when PIO USB is enabled.               
-               ]]
-               )
-    endif()
+    add_compile_definitions(FRENS_PIO_USB_VBUSEN_PIN=${PIO_USB_VBUSEN_PIN})
 endif()
 # Default PSRAM chip select pin. (RP2350 only)
 # The emulator will try to detect if PSRAM is present. If so it will use it for loading roms.

@@ -11,9 +11,10 @@
 // written before it existed hold uninitialised stack bytes in the padding, so
 // FLASHPARAM_MAGIC alone cannot tell a real options word from garbage.
 #define FLASHPARAM_OPTIONS_MAGIC 0x3154504Fu // "OPT1"
-// Clock HSTX from PLL_USB at 126 MHz instead of from clk_sys. Removes the
-// clk_sys jitter from the TMDS clock (dots on some displays at 378 MHz and up),
-// but PLL_USB can then no longer give the built-in USB port its 48 MHz.
+// Option bits.
+// Bit 0 was the Video Clock Fix (HSTX from PLL_USB), retired upstream when
+// 384 MHz replaced 378 MHz. Boards may still have it set: do not reuse it.
+// (RIGA-8 clocks HSTX from PLL_USB at build time, HSTX_ALWAYS_ON_PLL_USB.)
 #define FLASHPARAM_OPT_HSTX_ON_PLL_USB (1u << 0)
 // HDMI video mode the person kept in the "Keep this picture?" probe
 // (videomode.cpp). Without FLASHPARAM_OPT_VIDEO_MODE_SAVED no mode is saved and
@@ -21,6 +22,11 @@
 #define FLASHPARAM_OPT_VIDEO_MODE_SAVED (1u << 1)
 #define FLASHPARAM_OPT_VIDEO_MODE_SHIFT 2
 #define FLASHPARAM_OPT_VIDEO_MODE_MASK (0x3u << FLASHPARAM_OPT_VIDEO_MODE_SHIFT)
+// Testing aid: run as a board without PSRAM, whether it has any or not. Read once
+// at boot (see initPsram()), set from the settings menu, which reboots to apply it.
+// Upstream (PicoPlus-devel/pico_shared) keeps this in bit 1; in the RIGA-8 fork
+// bits 1-3 hold the video mode, so it is bit 4 here.
+#define FLASHPARAM_OPT_DISABLE_PSRAM (1u << 4)
 
 
 
