@@ -78,7 +78,7 @@ namespace r8home
 
     static const char *META = "/metadata/nes";
     static const char *IDX_PATH = "/metadata/nes/crc.idx";
-    static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms"};
+    static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms", "/"};   // "/": a card with the games at its root (older release zips)
     static const char *MUSIC_DIR = "/music";
     static const char *BOOKS_DIR = "/books";
     static const char *TV_DIR = "/tv";
@@ -294,6 +294,7 @@ namespace r8home
     static HeroJob s_job;
     static CrcJob s_crc;
     static char s_romDir[24] = "";
+    static bool s_haveRomDir = false;   // s_romDir is "" both for none and for the card's root
     static bool s_firstBoot = false;
     static bool s_placeTop = false;   // put the focus on the top row's first card at the next build
     static bool s_played = false;   // the recently played list has something
@@ -636,12 +637,13 @@ namespace r8home
             f_closedir(&s_sc->dir);
             if (found)
             {
-                snprintf(s_romDir, sizeof(s_romDir), "%s", dir);
+                snprintf(s_romDir, sizeof(s_romDir), "%s", strcmp(dir, "/") == 0 ? "" : dir);   // root: paths are "/<file>"
+                s_haveRomDir = true;
                 break;
             }
         }
         s_nMain = s_nGames;
-        printf("Home: %d games in %s\n", s_nGames, s_romDir[0] ? s_romDir : "(none)");
+        printf("Home: %d games in %s\n", s_nGames, s_haveRomDir ? (s_romDir[0] ? s_romDir : "/") : "(none)");
         // the TV channels: their own folder, their cards by CRC like the games'
         s_nTv = 0;
         if (f_opendir(&s_sc->dir, TV_DIR) == FR_OK)
@@ -796,7 +798,7 @@ namespace r8home
                 continue;
             int found = -1;
             const size_t dl = strlen(s_romDir);
-            if (s_romDir[0] && (size_t)(slash - e.path) == dl && strncasecmp(e.path, s_romDir, dl) == 0)
+            if (s_haveRomDir && (size_t)(slash - e.path) == dl && strncasecmp(e.path, s_romDir, dl) == 0)
             {
                 for (int i = 0; i < s_nMain; i++)
                     if (strcasecmp(poolStr(s_games[i].file), slash + 1) == 0)
@@ -3198,6 +3200,7 @@ namespace r8home
         s_nItems = s_nRows = s_nSongs = s_nRecent = 0;
         s_nBooks = s_bookHead = s_nTv = 0;
         s_romDir[0] = 0;
+        s_haveRomDir = false;
         for (int k = 0; k < THUMB_SLOTS; k++)
             s_thumbKey[k] = -1, s_thumbUse[k] = 0;
         s_job.key = -1;
