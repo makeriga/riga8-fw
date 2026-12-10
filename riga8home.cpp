@@ -3757,7 +3757,10 @@ namespace r8home
         int r = focusRow();
         if (r < 0)
         {
-            n.level = LV_HERO;
+            // No rows yet (just begun, e.g. back from a game): keep the place, buildRows finds
+            // the card again by its key. Only a row that went away sends the focus up.
+            if (s_nRows)
+                n.level = LV_HERO;
             return ACT_NONE;
         }
         const RowDef &rd = s_rows[r];
