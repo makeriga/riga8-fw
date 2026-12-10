@@ -121,6 +121,24 @@ namespace r8lang
     X(HM_SETTINGS_TAG, "VALODA, EKRĀNS, PULTS", "LANGUAGE, PICTURE, CONTROLLER")                           \
     X(HM_SD_CARD_TAG, "VISAS MAPES UN FAILI", "EVERY FOLDER AND FILE")                                     \
     X(HM_GOT_IT, "SAPRATU", "GOT IT")                                                                      \
+    /* ---- LASĪTAVA (the book reader, riga8reader.cpp) and the TV row */                                  \
+    X(RD_READ, "LASĪT", "READ")                                                                            \
+    X(RD_CONTINUE_READING, "TURPINĀT LASĪT", "CONTINUE READING")                                           \
+    X(RD_CONTENTS, "SATURS", "CONTENTS")                                                                   \
+    X(RD_CLOSE, "AIZVĒRT GRĀMATU", "CLOSE THE BOOK")                                                       \
+    X(RD_NEXT, "TĀLĀK", "NEXT")                                                                            \
+    X(RD_PILL_CONTENTS, "IZVĒLE: SATURS", "SELECT: CONTENTS")                                              \
+    X(RD_PILL_CLOSE, "SĀKT: AIZVĒRT", "START: CLOSE")                                                      \
+    X(RD_END, "BEIGAS", "THE END")                                                                         \
+    X(RD_OPENING, "ATVER GRĀMATU...", "OPENING THE BOOK...")                                               \
+    X(RD_CANNOT_OPEN, "GRĀMATU NEVAR ATVĒRT", "THE BOOK CANNOT BE OPENED")                                 \
+    X(RD_CHAPTER, "%d. NODAĻA", "CHAPTER %d")                                                              \
+    X(RD_FINISHED, "IZLASĪTA", "FINISHED")                                                                 \
+    X(RD_NEW_BOOK, "VĒL NAV LASĪTA", "NOT STARTED YET")                                                    \
+    X(RD_ILLUSTRATED, "ILUSTRĒTA", "ILLUSTRATED")                                                          \
+    X(TV_LIVE, "TIEŠRAIDE", "LIVE")                                                                        \
+    X(TV_WATCH, "SKATĪTIES", "WATCH")                                                                      \
+    X(TV_ALL_DAY, "VISU DIENNAKTI", "DAY AND NIGHT")                                                       \
     /* ---- the controller page (SĀC ŠEIT) */                                                              \
     X(PG_TITLE, "PULTS", "THE CONTROLLER")                                                                 \
     X(PG_SUB, "VISU DARA AR ŠĪM POGĀM", "THESE BUTTONS DO EVERYTHING")                                     \
