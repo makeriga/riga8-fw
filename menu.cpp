@@ -48,6 +48,12 @@
 #else
 #define R8TEXT(riga, upstream) upstream
 #endif
+// RĪGA-8 text in the language in use, for the text grid (riga8lang.h): the table's string
+#if RIGA8_BRANDING && HSTX
+#define R8T(id, upstream) r8lang::G(r8lang::id)
+#else
+#define R8T(id, upstream) upstream
+#endif
 const int8_t *g_settings_visibility;
 const uint8_t *g_available_screen_modes;
 
@@ -1352,19 +1358,19 @@ static void showMessageBox(const char *message1, unsigned short fgcolor, const c
 
 static void showMessageBox(const char *message1, unsigned short fgcolor)
 {
-    const char *defaultMessage = "Press any button to continue.";
+    const char *defaultMessage = R8T(MSG_PRESS_ANY, "Press any button to continue.");
     showMessageBox(message1, fgcolor, defaultMessage, nullptr);
 }
 
 static void showMessageBox(const char *message1, int fgcolor, const char *message2)
 {
-    const char *defaultMessage = "Press any button to continue.";
+    const char *defaultMessage = R8T(MSG_PRESS_ANY, "Press any button to continue.");
     showMessageBox(message1, fgcolor, message2, defaultMessage);
 }
 
 static bool showDialogYesNo(const char *message)
 {
-    char tmpMsg[10];
+    char tmpMsg[32];
     ClearScreen(settings.bgcolor);
     int row = SCREEN_ROWS / 2 - 1;
     putText(centerColClamped(strlen(message)), row, message, settings.fgcolor, settings.bgcolor);
@@ -1372,7 +1378,7 @@ static bool showDialogYesNo(const char *message)
     getButtonLabels(buttonLabel1, buttonLabel2);
 #if RIGA8_BRANDING && HSTX
     menuCard(row - 1, row + 3);
-    snprintf(tmpMsg, sizeof(tmpMsg), "%s YES  %s NO", buttonLabel1, buttonLabel2);
+    snprintf(tmpMsg, sizeof(tmpMsg), R8T(DLG_YESNO, "%s YES  %s NO"), buttonLabel1, buttonLabel2);
     putHints(row + 2, tmpMsg, settings.fgcolor, settings.bgcolor);
 #else
     snprintf(tmpMsg, sizeof(tmpMsg), "%s:Yes", buttonLabel1);
@@ -1726,9 +1732,9 @@ static const char *ctUsbStatus(int idx)
     auto &gp = io::getCurrentGamePadState(idx);
     if (!gp.isConnected())
     {
-        return "not connected";
+        return R8T(CT_NONE, "not connected");
     }
-    return gp.GamePadName ? gp.GamePadName : "connected";
+    return gp.GamePadName ? gp.GamePadName : R8T(CT_NES, "connected");
 }
 
 struct CtButton
@@ -1787,13 +1793,13 @@ static const char *ctPadTypeName(uint8_t type)
     switch (type)
     {
     case NESPAD_TYPE_NES:
-        return R8TEXT("Pad, 8 buttons", "NES pad, 8 buttons");
+        return R8T(CT_NES, "NES pad, 8 buttons");
     case NESPAD_TYPE_SNES:
-        return R8TEXT("Pad, 12 buttons", "SNES pad, 12 buttons");
+        return R8T(CT_SNES, "SNES pad, 12 buttons");
     case NESPAD_TYPE_MOUSE:
-        return "SNES Mouse";
+        return R8T(CT_MOUSE, "SNES Mouse");
     default:
-        return R8TEXT("Port pad", "NES or SNES pad");
+        return R8T(CT_PORT_PAD, "NES or SNES pad");
     }
 }
 
@@ -1866,11 +1872,11 @@ static void showControllerTestScreen()
 
         ClearScreen(settings.bgcolor);
         const char *title = "-- Controller Test --";
-        if (!skinTitle("Controller test"))
+        if (!skinTitle(R8T(CT_TITLE, "Controller test")))
             putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
         if (active < 0)
         {
-            const char *prompt = "Press any button on a controller";
+            const char *prompt = R8T(CT_PRESS, "Press any button on a controller");
             putText(centerColClamped(strlen(prompt)), 2, prompt, settings.fgcolor, settings.bgcolor);
         }
         else
@@ -1879,11 +1885,19 @@ static void showControllerTestScreen()
             {
             case CT_SRC_GPIO1:
             case CT_SRC_GPIO2:
+#if RIGA8_BRANDING && HSTX
+                snprintf(line, sizeof(line), R8T(CT_TESTING, ""), active - CT_SRC_GPIO1 + 1, ctPadTypeName(padType));
+#else
                 snprintf(line, sizeof(line), "Testing: %s (%s)", ctSrcNames[active], ctPadTypeName(padType));
+#endif
                 break;
             case CT_SRC_USB1:
             case CT_SRC_USB2:
+#if RIGA8_BRANDING && HSTX
+                snprintf(line, sizeof(line), R8T(CT_TESTING_USB, ""), active - CT_SRC_USB1 + 1, ctUsbStatus(active - CT_SRC_USB1));
+#else
                 snprintf(line, sizeof(line), "Testing: %s %s", ctSrcNames[active], ctUsbStatus(active - CT_SRC_USB1));
+#endif
                 break;
             default:
                 snprintf(line, sizeof(line), "Testing: Wii Classic");
@@ -1911,16 +1925,23 @@ static void showControllerTestScreen()
                 continue;
             }
             bool on = (shown & b.mask) != 0;
+#if RIGA8_BRANDING && HSTX
+            if (b.mask == (1u << 2))
+                label = R8T(CT_SEL5, "[SEL]");
+            else if (b.mask == (1u << 3))
+                label = R8T(CT_STA5, "[STA]");
+#endif
             putText(b.col + padCol - 1, b.row, label, on ? CWHITE : settings.fgcolor, on ? CGREEN : settings.bgcolor);
         }
         if (padType == NESPAD_TYPE_UNKNOWN && (active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2))
         {
             // Names shown are the NES ones; a SNES pad renames B/Y and lights
             // A/X/L/R as soon as one of those four is pressed.
-            const char *note = "Press A,X,L,R to detect a SNES pad";
+            const char *note = R8T(CT_DETECT, "Press A,X,L,R to detect a SNES pad");
             putText(centerColClamped(strlen(note)), 10, note, settings.fgcolor, settings.bgcolor);
         }
 
+#if !(RIGA8_BRANDING && HSTX) // RĪGA-8: the pad and what it presses, nothing technical
         putText(1, 11, "Sources:", settings.fgcolor, settings.bgcolor);
         int row = 12;
 #if NES_PIN_CLK != -1
@@ -1940,8 +1961,9 @@ static void showControllerTestScreen()
 #if WII_PIN_SDA >= 0 and WII_PIN_SCL >= 0
         ctDrawSourceRow(row++, CT_SRC_WII, active, wiipad_is_connected() ? "connected" : "not detected");
 #endif
+#endif
 
-        if (active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2)
+        if ((active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2) && !(RIGA8_BRANDING && HSTX))
         {
             // The 16 bits as they came off the data line: what the pad sent us,
             // before any interpretation. Tells a NES pad (top digit F) from a
@@ -1972,7 +1994,7 @@ static void showControllerTestScreen()
         }
 #endif
 
-        const char *hint = "Hold SELECT+UP 2 sec to exit";
+        const char *hint = R8T(CT_EXIT, "Hold SELECT+UP 2 sec to exit");
         putText(centerColClamped(strlen(hint)), 26, hint, settings.fgcolor, settings.bgcolor);
         if (holdFrames > 0)
         {
@@ -2051,7 +2073,7 @@ static bool showUsbDriveScreen()
         const char *w1 = "This board cannot drive the screen";
         const char *w2 = "while the card is on your computer.";
         const char *w3 = "The screen goes black until you finish.";
-        if (!skinTitle("USB drive mode"))
+        if (!skinTitle(R8T(SV_USB_DRIVE, "USB drive mode")))
             putText(centerColClamped(strlen(w0)), 0, w0, settings.fgcolor, settings.bgcolor);
         putText(centerColClamped(strlen(w1)), 5, w1, settings.fgcolor, settings.bgcolor);
         putText(centerColClamped(strlen(w2)), 6, w2, settings.fgcolor, settings.bgcolor);
@@ -2094,7 +2116,7 @@ static bool showUsbDriveScreen()
     {
         if (!blackout)
         {
-            showMessageBox("Cannot read SD card", CRED, "USB drive mode unavailable");
+            showMessageBox(R8T(USB_NO_SD, "Cannot read SD card"), CRED, R8T(USB_UNAVAILABLE, "USB drive mode unavailable"));
         }
         return false;
     }
@@ -2138,32 +2160,32 @@ static bool showUsbDriveScreen()
 
         ClearScreen(settings.bgcolor);
         const char *title = "-- USB Drive Mode --";
-        if (!skinTitle("USB drive mode"))
+        if (!skinTitle(R8T(SV_USB_DRIVE, "USB drive mode")))
             putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
 
         if (mounted)
         {
             const char *l1 = Frens::usbMscHostSuspended()
-                                 ? "SD card is mounted (computer asleep)."
-                                 : "SD card is mounted on your computer.";
-            const char *l2 = "Copy or delete files, then eject the";
-            const char *l3 = "drive on your computer.";
+                                 ? R8T(USB_L1_SLEEP, "SD card is mounted (computer asleep).")
+                                 : R8T(USB_L1, "SD card is mounted on your computer.");
+            const char *l2 = R8T(USB_L2, "Copy or delete files, then eject the");
+            const char *l3 = R8T(USB_L3, "drive on your computer.");
             putText(centerColClamped(strlen(l1)), 8, l1, settings.fgcolor, settings.bgcolor);
             putText(centerColClamped(strlen(l2)), 10, l2, settings.fgcolor, settings.bgcolor);
             putText(centerColClamped(strlen(l3)), 11, l3, settings.fgcolor, settings.bgcolor);
         }
         else
         {
-            const char *l1 = "Connect the USB port to a computer.";
-            const char *l2 = "Waiting for the computer...";
+            const char *l1 = R8T(USB_CONNECT, "Connect the USB port to a computer.");
+            const char *l2 = R8T(USB_WAITING, "Waiting for the computer...");
             putText(centerColClamped(strlen(l1)), 8, l1, settings.fgcolor, settings.bgcolor);
             putText(centerColClamped(strlen(l2)), 10, l2, settings.fgcolor, settings.bgcolor);
         }
 
-        snprintf(line, sizeof(line), "Eject on the computer, or press %s.", buttonLabel2);
+        snprintf(line, sizeof(line), R8T(USB_EJECT, "Eject on the computer, or press %s."), buttonLabel2);
         putText(centerColClamped(strlen(line)), 15, line, settings.fgcolor, settings.bgcolor);
 #if !CFG_TUH_RPI_PIO_USB
-        const char *warn = "USB controllers are off until you exit.";
+        const char *warn = R8T(USB_WARN, "USB controllers are off until you exit.");
         putText(centerColClamped(strlen(warn)), 17, warn, settings.fgcolor, settings.bgcolor);
 #endif
 
@@ -2217,7 +2239,7 @@ static bool showUsbDriveScreen()
         // in total. Rebooting costs a couple of seconds, rebuilds the USB host
         // and the FatFs mount from scratch, and re-reads the card the PC just
         // wrote to - which is what we would be doing on the way out anyway.
-        showLoadingScreen("Restarting", 60);
+        showLoadingScreen(R8T(MSG_RESTARTING, "Restarting"), 60);
         Frens::resetWifi();
         // watchdog_reboot(), not watchdog_enable(): watchdog_enable() stamps
         // scratch[4] with the SDK magic that watchdog_enable_caused_reboot()
@@ -2246,7 +2268,7 @@ void DisplayFatalError(char *error)
 {
     while (true)
     {
-        showMessageBox("Fatal error:", CRED, error, "Please correct and restart.");
+        showMessageBox(R8T(MSG_FATAL, "Fatal error:"), CRED, error, R8T(MSG_FATAL_FIX, "Please correct and restart."));
     }
 }
 
@@ -3438,7 +3460,7 @@ static void showLoadingScreen(const char *message = nullptr, int framesToWait = 
         }
         else
         {
-            putText(SCREEN_COLS / 2 - 5, SCREEN_ROWS / 2, "Loading...", settings.fgcolor, settings.bgcolor);
+            putText(SCREEN_COLS / 2 - 5, SCREEN_ROWS / 2, R8T(MSG_LOADING, "Loading..."), settings.fgcolor, settings.bgcolor);
         }
         while (framesToWait-- > 0)
         {
@@ -3523,7 +3545,7 @@ static bool writeRomInfoFile(const char *dir, const char *name)
     char *path = (char *)Frens::f_malloc(RECENTGAMES_MAXPATH);
     if (!fil || !path)
     {
-        snprintf(globalErrorMessage, 40, "Out of memory starting game");
+        snprintf(globalErrorMessage, 40, "%s", R8T(MSG_NO_MEMORY, "Out of memory starting game"));
         Frens::f_free(fil);
         Frens::f_free(path);
         return false;
@@ -3724,7 +3746,7 @@ static bool ensureSaveStateDirectories(uint32_t crc)
     if (fr != FR_OK && fr != FR_EXIST)
     {
         printf("Error creating save state directory: %s (fr=%d)\n", tmppath, fr);
-        showMessageBox("Save failed, cannot create folder.", CRED, tmppath);
+        showMessageBox(R8T(MSG_SAVE_FOLDER, "Save failed, cannot create folder."), CRED, tmppath);
         return false;
     }
     if (fr == FR_OK)
@@ -3738,7 +3760,7 @@ static bool ensureSaveStateDirectories(uint32_t crc)
     if (fr != FR_OK && fr != FR_EXIST)
     {
         printf("Error creating save state directory: %s (fr=%d)\n", tmppath, fr);
-        showMessageBox("Save failed, cannot create folder.", CRED, tmppath);
+        showMessageBox(R8T(MSG_SAVE_FOLDER, "Save failed, cannot create folder."), CRED, tmppath);
         return false;
     }
     if (fr == FR_OK)
@@ -3751,7 +3773,7 @@ static bool ensureSaveStateDirectories(uint32_t crc)
     if (fr != FR_OK && fr != FR_EXIST)
     {
         printf("Error creating save state directory: %s (fr=%d)\n", tmppath, fr);
-        showMessageBox("Save failed, cannot create folder.", CRED, tmppath);
+        showMessageBox(R8T(MSG_SAVE_FOLDER, "Save failed, cannot create folder."), CRED, tmppath);
         return false;
     }
     if (fr == FR_OK)
@@ -3801,7 +3823,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             if (Frens::fileExists(tmppath))
             {
                 bool ok = true;
-                ok = showDialogYesNo("Load quick save state?");
+                ok = showDialogYesNo(R8T(SS_ASK_LOAD_QUICK, "Load quick save state?"));
                 if (ok)
                 {
                     printf("Loading quick save from %s\n", tmppath);
@@ -3813,14 +3835,14 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     else
                     {
                         printf("Quick load failed\n");
-                        showMessageBox("State load failed. Returning to menu.", CRED);
+                        showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
                         saveStateLoadedOK = false;
                     }
                 }
             }
             else
             {
-                showMessageBox("Quick save file does not exist.", CRED);
+                showMessageBox(R8T(SS_NO_QUICK, "Quick save file does not exist."), CRED);
                 printf("Quick save file does not exist\n");
             }
         }
@@ -3832,7 +3854,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 bool ok = true;
                 if (Frens::fileExists(tmppath))
                 {
-                    ok = showDialogYesNo("Overwrite existing quick save?");
+                    ok = showDialogYesNo(R8T(SS_ASK_OVERWRITE_QUICK, "Overwrite existing quick save?"));
                 }
                 if (ok)
                 {
@@ -3845,7 +3867,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     else
                     {
                         printf("Quick save failed\n");
-                        showMessageBox("Failed to save state.", CRED);
+                        showMessageBox(R8T(SS_SAVE_FAILED, "Failed to save state."), CRED);
                     }
                 }
             }
@@ -3856,7 +3878,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             if (autosaveFileExists)
             {
                 bool ok = true;
-                ok = showDialogYesNo("Load auto save state?");
+                ok = showDialogYesNo(R8T(SS_ASK_LOAD_AUTO, "Load auto save state?"));
                 if (ok)
                 {
                     printf("Loading auto save from %s\n", tmppath);
@@ -3868,7 +3890,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     else
                     {
                         printf("Auto load failed\n");
-                        showMessageBox("State load failed. Returning to menu.", CRED);
+                        showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
                         saveStateLoadedOK = false;
                     }
                 }
@@ -3882,7 +3904,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 bool ok = true;
                 if (autosaveFileExists)
                 {
-                    ok = showDialogYesNo("Overwrite existing auto save?");
+                    ok = showDialogYesNo(R8T(SS_ASK_OVERWRITE_AUTO, "Overwrite existing auto save?"));
                 }
                 if (ok)
                 {
@@ -3896,7 +3918,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     else
                     {
                         printf("Auto save failed\n");
-                        showMessageBox("Failed to save state.", CRED);
+                        showMessageBox(R8T(SS_SAVE_FAILED, "Failed to save state."), CRED);
                     }
                 }
             }
@@ -3928,21 +3950,22 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             char linebuf[48];
             ClearScreen(settings.bgcolor);
             getButtonLabels(buttonLabel1, buttonLabel2);
-            if (!skinTitle("Save and load"))
+            if (!skinTitle(R8T(SS_TITLE, "Save and load")))
                 putText(9, 0, "-- Save/Load State --", settings.fgcolor, settings.bgcolor);
-            putText(0, 2, "Choose slot:", settings.fgcolor, settings.bgcolor);
+            putText(0, 2, R8T(SS_CHOOSE_SLOT, "Choose slot:"), settings.fgcolor, settings.bgcolor);
 
             for (int i = 0; i < MAXSAVESTATESLOTS && (4 + i) < ENDROW - 2; i++)
             {
-                const char *status = saveslots[i] ? "Used" : "Empty";
+                const char *status = saveslots[i] ? R8T(SS_USED, "Used") : R8T(SS_EMPTY, "Empty");
+                const char *justSaved = (i == selected && saved) ? R8T(SS_JUST_SAVED, " Saved") : "";
                 // Last soft used for quick save
                 if (i == (MAXSAVESTATESLOTS - 1))
                 {
-                    snprintf(linebuf, sizeof(linebuf), "Quick Save: %s%s", status, (i == selected && saved) ? " Saved" : "");
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_LINE_QUICK, "Quick Save: %s%s"), status, justSaved);
                 }
                 else
                 {
-                    snprintf(linebuf, sizeof(linebuf), "Slot %d____: %s%s", i, status, (i == selected && saved) ? " Saved" : "");
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_LINE_SLOT, "Slot %d____: %s%s"), i, status, justSaved);
                 }
                 int fg = settings.fgcolor;
                 int bg = settings.bgcolor;
@@ -3963,9 +3986,10 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             // Add toggle option after the slots
             {
                 int toggleRow = 4 + MAXSAVESTATESLOTS;
-                const char *toggleStatus = autosaveEnabled ? "Enabled" : "Disabled";
-                const char *autosaveUsed = autosaveFileExists ? "Used" : "Empty";
-                snprintf(linebuf, sizeof(linebuf), "Auto Save : %s -  %s%s", autosaveUsed, toggleStatus, (selected == MAXSAVESTATESLOTS && saved) ? " Saved" : "");
+                const char *toggleStatus = autosaveEnabled ? R8T(SV_ON, "Enabled") : R8T(SV_OFF, "Disabled");
+                const char *autosaveUsed = autosaveFileExists ? R8T(SS_USED, "Used") : R8T(SS_EMPTY, "Empty");
+                snprintf(linebuf, sizeof(linebuf), R8T(SS_LINE_AUTO, "Auto Save : %s -  %s%s"), autosaveUsed, toggleStatus,
+                         (selected == MAXSAVESTATESLOTS && saved) ? R8T(SS_JUST_SAVED, " Saved") : "");
                 int fg = settings.fgcolor;
                 int bg = settings.bgcolor;
                 if (confirmSlot < 0 && selected == MAXSAVESTATESLOTS)
@@ -3986,13 +4010,13 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
             {
                 if (confirmType == 1)
                 {
-                    putText(0, ENDROW - 4, "Overwrite existing state?", settings.fgcolor, settings.bgcolor);
-                    snprintf(linebuf, sizeof(linebuf), "%s:Overwrite  %s:Cancel", buttonLabel1, buttonLabel2);
+                    putText(0, ENDROW - 4, R8T(SS_ASK_OVERWRITE, "Overwrite existing state?"), settings.fgcolor, settings.bgcolor);
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_OVERWRITE, "%s:Overwrite  %s:Cancel"), buttonLabel1, buttonLabel2);
                 }
                 else
                 {
-                    putText(0, ENDROW - 4, "Delete this save state?", settings.fgcolor, settings.bgcolor);
-                    snprintf(linebuf, sizeof(linebuf), "%s:Delete  %s:Cancel", buttonLabel1, buttonLabel2);
+                    putText(0, ENDROW - 4, R8T(SS_ASK_DELETE, "Delete this save state?"), settings.fgcolor, settings.bgcolor);
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_DELETE, "%s:Delete  %s:Cancel"), buttonLabel1, buttonLabel2);
                 }
                 putText(0, ENDROW - 3, linebuf, settings.fgcolor, settings.bgcolor);
             }
@@ -4010,28 +4034,33 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 // General instructions (each action on its own line)
                 if (selected == MAXSAVESTATESLOTS)
                 {
-                    putText(0, ENDROW - 7, "LEFT/RIGHT: Toggle autosave", settings.fgcolor, settings.bgcolor);
+                    putText(0, ENDROW - 7, R8T(SS_I_TOGGLE, "LEFT/RIGHT: Toggle autosave"), settings.fgcolor, settings.bgcolor);
                 }
                 // if ( selected < MAXSAVESTATESLOTS) {
-                snprintf(linebuf, sizeof(linebuf), "%s_____:Save state", buttonLabel1);
+                snprintf(linebuf, sizeof(linebuf), R8T(SS_I_SAVE, "%s_____:Save state"), buttonLabel1);
                 putText(0, ENDROW - 6, linebuf, settings.fgcolor, settings.bgcolor);
                 //}
                 if (saveSlotHasData)
                 {
-                    snprintf(linebuf, sizeof(linebuf), "SELECT:Delete state");
+                    snprintf(linebuf, sizeof(linebuf), "%s", R8T(SS_I_DELETE, "SELECT:Delete state"));
                     putText(0, ENDROW - 5, linebuf, settings.fgcolor, settings.bgcolor);
-                    putText(0, ENDROW - 4, "START :Load state.", settings.fgcolor, settings.bgcolor);
+                    putText(0, ENDROW - 4, R8T(SS_I_LOAD, "START :Load state."), settings.fgcolor, settings.bgcolor);
                     // Back must be shown last when slot non-empty
-                    snprintf(linebuf, sizeof(linebuf), "%s_____:Back", buttonLabel2);
+                    snprintf(linebuf, sizeof(linebuf), R8T(I_BACK, "%s_____:Back"), buttonLabel2);
                     putText(0, ENDROW - 3, linebuf, settings.fgcolor, settings.bgcolor);
                     // Toggle auto save now handled via menu line with A
                 }
                 else
                 {
                     // When slot is empty, show Back immediately below Save
-                    snprintf(linebuf, sizeof(linebuf), "%s_____:Back", buttonLabel2);
+                    snprintf(linebuf, sizeof(linebuf), R8T(I_BACK, "%s_____:Back"), buttonLabel2);
                     putText(0, ENDROW - 5, linebuf, settings.fgcolor, settings.bgcolor);
                 }
+#if RIGA8_BRANDING && HSTX
+                // RĪGA-8 has no quick save hotkeys: the quick slot is in PAUZE
+                putText(0, SCREEN_ROWS - 4, R8T(SS_I_PAUSE, ""), settings.fgcolor, settings.bgcolor);
+                putText(1, SCREEN_ROWS - 3, R8T(SS_I_PAUSE2, ""), settings.fgcolor, settings.bgcolor);
+#else
                 putText(0, SCREEN_ROWS - 4, "In-Game Quick Save/Load state: ", settings.fgcolor, settings.bgcolor);
                 // snprintf(linebuf, sizeof(linebuf), "SELECT + %s : Quick Save", buttonLabel1);
                 snprintf(linebuf, sizeof(linebuf), "START + DOWN : Quick Save");
@@ -4039,6 +4068,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 // snprintf(linebuf, sizeof(linebuf), "SELECT + %s : Quick Load", buttonLabel2);
                 snprintf(linebuf, sizeof(linebuf), "START + UP___: Quick Load");
                 putText(1, SCREEN_ROWS - 2, linebuf, settings.fgcolor, settings.bgcolor);
+#endif
             }
 
             drawAllLines(-1);
@@ -4102,7 +4132,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 }
                 else
                 {
-                    showMessageBox("State load failed. Returning to menu.", CRED);
+                    showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
                     saveStateLoadedOK = false;
                     exitMenu = true;
                     break;
@@ -4168,7 +4198,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     fr = f_unlink(tmppath);
                     if (fr != FR_OK)
                     {
-                        showMessageBox("Failed to disable auto save.", CRED);
+                        showMessageBox(R8T(SS_AUTO_OFF_FAILED, "Failed to disable auto save."), CRED);
                     }
                     else
                     {
@@ -4187,7 +4217,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     }
                     else
                     {
-                        showMessageBox("Failed to enable auto save.", CRED);
+                        showMessageBox(R8T(SS_AUTO_ON_FAILED, "Failed to enable auto save."), CRED);
                     }
                 }
                 continue;
@@ -4259,7 +4289,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     }
                     else
                     {
-                        showMessageBox("Save failed.", CRED);
+                        showMessageBox(R8T(SS_SAVE_FAILED, "Save failed."), CRED);
                     }
                 }
             }
@@ -4298,7 +4328,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
     Frens::Recent::List *list = Frens::Recent::load();
     if (!list || list->count == 0)
     {
-        showMessageBox(list ? "No recently played games yet." : "Out of memory.",
+        showMessageBox(list ? R8T(RG_EMPTY, "No recently played games yet.") : R8T(MSG_NO_MEMORY, "Out of memory."),
                        list ? settings.fgcolor : CRED);
         Frens::Recent::free(list);
         return 0;
@@ -4325,10 +4355,14 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
         ClearScreen(settings.bgcolor);
         getButtonLabels(buttonLabel1, buttonLabel2);
         const char *title = "-- Recently Played --";
-        if (!skinTitle("Recently played"))
+        if (!skinTitle(R8T(RG_TITLE, "Recently played")))
             putText(centerColClamped(strlen(title)), 0, title, settings.fgcolor, settings.bgcolor);
+#if RIGA8_BRANDING && HSTX
+        snprintf(linebuf, sizeof(linebuf), R8T(RG_COUNT, ""), list->count, showReady ? R8T(RG_READY_NOTE, "") : "");
+#else
         snprintf(linebuf, sizeof(linebuf), "%d game%s%s", list->count,
                  list->count == 1 ? "" : "s", showReady ? "___[READY]:already in flash" : "");
+#endif
         putText(1, 1, linebuf, settings.fgcolor, settings.bgcolor);
         for (auto i = 1; i < SCREEN_COLS - 1; i++)
         {
@@ -4345,7 +4379,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
             const char *name = Frens::Recent::displayName(e);
             const char *src = (i == selected) ? name + scroll : name;
             snprintf(linebuf, sizeof(linebuf), "%-*.*s%s", fieldw, fieldw, src,
-                     (i == flashedIdx) ? "_[READY]" : "");
+                     (i == flashedIdx) ? R8T(RG_READY_TAG, "_[READY]") : "");
             // putText collapses runs of real spaces, which would pull the
             // [READY] tag left out of its column and shift any name containing
             // a double space. It renders '_' as a space without collapsing, so
@@ -4385,18 +4419,18 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
 
         if (confirmIndex >= 0)
         {
-            putText(0, ENDROW + 1, "Remove this game from the list?", settings.fgcolor, settings.bgcolor);
-            snprintf(linebuf, sizeof(linebuf), "%s:Remove__%s:Cancel", buttonLabel1, buttonLabel2);
+            putText(0, ENDROW + 1, R8T(RG_ASK_REMOVE, "Remove this game from the list?"), settings.fgcolor, settings.bgcolor);
+            snprintf(linebuf, sizeof(linebuf), R8T(RG_I_REMOVE_CANCEL, "%s:Remove__%s:Cancel"), buttonLabel1, buttonLabel2);
             putText(0, ENDROW + 2, linebuf, settings.fgcolor, settings.bgcolor);
         }
         else
         {
-            snprintf(linebuf, sizeof(linebuf), "%s_____:Start game", buttonLabel1);
+            snprintf(linebuf, sizeof(linebuf), R8T(RG_I_START, "%s_____:Start game"), buttonLabel1);
             putText(0, ENDROW + 1, linebuf, settings.fgcolor, settings.bgcolor);
-            putText(0, ENDROW + 2, "SELECT:Remove from list", settings.fgcolor, settings.bgcolor);
+            putText(0, ENDROW + 2, R8T(RG_I_REMOVE, "SELECT:Remove from list"), settings.fgcolor, settings.bgcolor);
             if (isArtWorkEnabled())
             {
-                putText(0, ENDROW + 3, "START :Info", settings.fgcolor, settings.bgcolor);
+                putText(0, ENDROW + 3, R8T(RG_I_INFO, "START :Info"), settings.fgcolor, settings.bgcolor);
             }
             snprintf(linebuf, sizeof(linebuf), "%s_____:Back", buttonLabel2);
             putText(0, SCREEN_ROWS - 1, linebuf, settings.fgcolor, settings.bgcolor);
@@ -4446,8 +4480,8 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
             bool exists = (statResult == FR_OK);
             if (!exists)
             {
-                showMessageBox("Game is no longer on the SD card.", CRED,
-                               "Use SELECT to remove it.");
+                showMessageBox(R8T(RG_MISSING, "Game is no longer on the SD card."), CRED,
+                               R8T(RG_USE_SELECT, "Use SELECT to remove it."));
                 outPath[0] = 0;
             }
             else
@@ -4963,6 +4997,44 @@ bool menuCassettePrompt(int wantRecord)
     return ok;
 }
 
+// The line under the settings list for option opt (RĪGA-8: in the language in use)
+static const char *r8OptionDescription(int opt, bool calledFromGame)
+{
+#if RIGA8_BRANDING && HSTX
+    using namespace r8lang;
+    switch (opt)
+    {
+    case MOPT_EXIT_GAME: return G(calledFromGame ? SVD_QUIT_GAME : SV_BACK_TO_MENU);
+    case MOPT_RESET_GAME: return G(SVD_RESET_GAME);
+    case MOPT_SAVE_RESTORE_STATE: return G(SVD_SAVESTATES);
+    case MOPT_SCREENMODE: return G(SVD_SCREENMODE);
+    case MOPT_SCANLINE_TYPE: return G(SVD_SCANLINE_TYPE);
+    case MOPT_FPS_OVERLAY: return G(SVD_FPS);
+    case MOPT_DISPLAY_MODE: return G(SVD_DISPLAY_MODE);
+    case MOPT_EXTERNAL_AUDIO: return G(SVD_EXT_AUDIO);
+    case MOPT_FRUITJAM_VUMETER: return G(SVD_LIGHTS);
+    case MOPT_RAPID_FIRE_ON_A:
+    case MOPT_RAPID_FIRE_ON_B: return G(SVD_RAPID);
+    case MOPT_AUTO_INSERT_FDS_DISK_A: return G(SVD_FDS_AUTOINSERT);
+    case MOPT_AUTO_SWAP_FDS_DISK: return G(SVD_FDS_AUTOSWAP);
+    case MOPT_FDS_DISK_SWAP: return G(SVD_FDS_SELECT);
+    case MOPT_ENTER_BOOTSEL_MODE: return G(SVD_BOOTSEL);
+    case MOPT_CONTROLLER_TEST: return G(SVD_PADTEST);
+    case MOPT_RECENT_GAMES: return G(SVD_RECENT);
+    case MOPT_USB_DRIVE_MODE: return G(SVD_USB_DRIVE);
+    case MOPT_SPRITE_LIMIT: return G(SVD_SPRITE_LIMIT);
+    case MOPT_MENU_OVERSCAN: return G(SVD_OVERSCAN);
+    case MOPT_NES_PALETTE: return G(SVD_PALETTE);
+    case MOPT_BUTTON_LAYOUT: return G(SVD_BUTTONS);
+    case MOPT_FRAMESKIP: return G(SVD_FRAMESKIP);
+    case MOPT_DISABLE_PSRAM: return G(SVD_PSRAM_OFF);
+    default: break;
+    }
+#endif
+    (void)calledFromGame;
+    return g_settings_descriptions[opt];
+}
+
 int showSettingsMenu(bool calledFromGame)
 {
     bool settingsChanged = false;
@@ -5289,7 +5361,7 @@ int showSettingsMenu(bool calledFromGame)
         int titleCol = (SCREEN_COLS - titleLen) / 2;
         if (titleCol < 0)
             titleCol = 0;
-        if (!skinTitle(calledFromGame ? "Game menu" : "Settings"))
+        if (!skinTitle(R8T(SERVICE_TITLE, calledFromGame ? "Game menu" : "Settings")))
             putText(titleCol, row, "-- Settings --", CBLACK, CWHITE);
         row++;
         // Blank spacer line
@@ -5319,18 +5391,18 @@ int showSettingsMenu(bool calledFromGame)
             {
                 if (calledFromGame)
                 {
-                    label = "Quit game";
+                    label = R8T(SV_QUIT_GAME, "Quit game");
                 }
                 else
                 {
-                    label = "Back to main menu";
+                    label = R8T(SV_BACK_TO_MENU, "Back to main menu");
                 }
                 value = "";
                 break;
             }
             case MenuSettingsIndex::MOPT_RESET_GAME:
             {
-                label = "Reset game";
+                label = R8T(SV_RESET_GAME, "Reset game");
                 value = "";
                 break;
             }
@@ -5338,25 +5410,25 @@ int showSettingsMenu(bool calledFromGame)
             {
 
 
-                label = "Enter BOOTSEL Mode";
+                label = R8T(SV_BOOTSEL, "Enter BOOTSEL Mode");
                 value = "";
                 break;
             }
             case MenuSettingsIndex::MOPT_CONTROLLER_TEST:
             {
-                label = "Controller Test";
+                label = R8T(SV_PADTEST, "Controller Test");
                 value = "";
                 break;
             }
             case MenuSettingsIndex::MOPT_RECENT_GAMES:
             {
-                label = "Recently played";
+                label = R8T(SV_RECENT, "Recently played");
                 value = "";
                 break;
             }
             case MenuSettingsIndex::MOPT_USB_DRIVE_MODE:
             {
-                label = "USB drive mode";
+                label = R8T(SV_USB_DRIVE, "USB drive mode");
                 value = "";
                 break;
             }
@@ -5368,26 +5440,26 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_SAVE_RESTORE_STATE:
             {
-                label = "Save/Load State";
+                label = R8T(SV_SAVESTATES, "Save/Load State");
                 value = "";
                 break;
             }
             case MenuSettingsIndex::MOPT_SCREENMODE:
             {
-                label = "Screen Mode";
+                label = R8T(SV_SCREENMODE, "Screen Mode");
                 switch (working.screenMode)
                 {
                 case ScreenMode::SCANLINE_1_1:
-                    value = "1:1 SCANLINES";
+                    value = R8T(SV_SM_1_1_SL, "1:1 SCANLINES");
                     break;
                 case ScreenMode::SCANLINE_8_7:
-                    value = "8:7 SCANLINES";
+                    value = R8T(SV_SM_8_7_SL, "8:7 SCANLINES");
                     break;
                 case ScreenMode::NOSCANLINE_1_1:
-                    value = "1:1 NO SCANLINES";
+                    value = R8T(SV_SM_1_1, "1:1 NO SCANLINES");
                     break;
                 case ScreenMode::NOSCANLINE_8_7:
-                    value = "8:7 NO SCANLINES";
+                    value = R8T(SV_SM_8_7, "8:7 NO SCANLINES");
                     break;
                 default:
                     value = "?";
@@ -5404,7 +5476,7 @@ int showSettingsMenu(bool calledFromGame)
             {
 #if HSTX
                 label = "Scanlines";
-                value = working.flags.scanlineOn ? "ON" : "OFF";
+                value = working.flags.scanlineOn ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
 #else
                 // When !HSTX the scanlines are encoded in screen mode and this option is hidden via visibility array.
                 label = "Scanlines";
@@ -5414,8 +5486,10 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_SCANLINE_TYPE:
             {
-                label = "Scanline Type";
-                if (working.screenMode == ScreenMode::SCANLINE_8_7)
+                label = R8T(SV_SCANLINE_TYPE, "Scanline Type");
+                // The HSTX driver draws both types in 8:7 as well (hstx.c); only the RĪGA-8
+                // build relies on that, upstream keeps 8:7 at Simple.
+                if (working.screenMode == ScreenMode::SCANLINE_8_7 && !(RIGA8_BRANDING && HSTX))
                 {
                     value = "Simple";
                 }
@@ -5424,10 +5498,10 @@ int showSettingsMenu(bool calledFromGame)
                     switch ((ScanlineType)working.scanlineType)
                     {
                     case ScanlineType::SIMPLE:
-                        value = "Simple";
+                        value = R8T(SV_SL_SIMPLE, "Simple");
                         break;
                     case ScanlineType::LCD:
-                        value = "LCD";
+                        value = R8T(SV_SL_LCD, "LCD");
                         break;
                     default:
                         value = "?";
@@ -5438,26 +5512,26 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_FPS_OVERLAY:
             {
-                label = "Framerate Overlay";
-                value = working.flags.displayFrameRate ? "ON" : "OFF";
+                label = R8T(SV_FPS, "Framerate Overlay");
+                value = working.flags.displayFrameRate ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_AUDIO_ENABLE:
             {
                 label = "Audio enabled";
-                value = working.flags.audioEnabled ? "ON" : "OFF";
+                value = working.flags.audioEnabled ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
               case MenuSettingsIndex::MOPT_DISPLAY_MODE:
             {
-                label = "Display Mode";
-                value = working.flags.useDVIModeForHDMI ? "DVI" : VIDEO_LINK_LABEL;
+                label = R8T(SV_DISPLAY_MODE, "Display Mode");
+                value = working.flags.useDVIModeForHDMI ? R8T(SV_DVI, "DVI") : R8T(SV_DVI_A, VIDEO_LINK_LABEL);
                 break;
             }
             case MenuSettingsIndex::MOPT_EXTERNAL_AUDIO:
             {
-                label = "External Audio";
-                value = working.flags.useExtAudio ? "Enable" : "Disable";
+                label = R8T(SV_EXT_AUDIO, "External Audio");
+                value = working.flags.useExtAudio ? R8T(SV_ON, "Enable") : R8T(SV_OFF, "Disable");
                 break;
             }
             case MenuSettingsIndex::MOPT_FONT_COLOR:
@@ -5476,17 +5550,17 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_MENU_OVERSCAN:
             {
-                label = "Overscan fix in menu";
+                label = R8T(SV_OVERSCAN, "Overscan fix in menu");
                 switch (working.flags.menuOverscan)
                 {
                 case 0:
-                    value = "Off";
+                    value = R8T(SV_OFF, "Off");
                     break;
                 case 1:
-                    value = "Rows";
+                    value = R8T(SV_OVERSCAN_ROWS, "Rows");
                     break;
                 default:
-                    value = "Rows & columns";
+                    value = R8T(SV_OVERSCAN_BOTH, "Rows & columns");
                     break;
                 }
                 break;
@@ -5510,14 +5584,14 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_FRUITJAM_VUMETER:
             {
-                label = R8TEXT("Light line", "Fruit Jam VU Meter");
-                value = working.flags.enableVUMeter ? R8TEXT("MUSIC", "ON") : R8TEXT("CALM", "OFF");
+                label = R8T(SV_LIGHTS, "Fruit Jam VU Meter");
+                value = working.flags.enableVUMeter ? R8T(SV_MUSIC, "ON") : R8T(SV_CALM, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_OVERCLOCK:
             {
                 label = "Overclock";
-                value = working.flags.overclock ? "ON" : "OFF";
+                value = working.flags.overclock ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_DISABLE_PSRAM:
@@ -5529,19 +5603,19 @@ int showSettingsMenu(bool calledFromGame)
             case MenuSettingsIndex::MOPT_FM_AUDIO:
             {
                 label = "YM2413 FM";
-                value = working.flags.useFM ? "ON" : "OFF";
+                value = working.flags.useFM ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_SERIAL_KEYBOARD:
             {
                 label = "Serial keyboard";
-                value = working.flags.serialKeyboard ? "ON" : "OFF";
+                value = working.flags.serialKeyboard ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             // case MenuSettingsIndex::MOPT_FRUITJAM_INTERNAL_SPEAKER:
             // {
             //     label = "Fruit Jam Internal Speaker";
-            //     value = working.flags.fruitJamEnableInternalSpeaker ? "ON" : "OFF";
+            //     value = working.flags.fruitJamEnableInternalSpeaker ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
             //     break;
             // }
             case MenuSettingsIndex::MOPT_FRUITJAM_VOLUME_CONTROL:
@@ -5593,65 +5667,69 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_FRAMESKIP:
             {
-                label = "Frame Skip";
-                value = working.flags.frameSkip ? "ON" : "OFF";
+                label = R8T(SV_FRAMESKIP, "Frame Skip");
+                value = working.flags.frameSkip ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_RAPID_FIRE_ON_A:
             {
                 if (strcmp(buttonLabel1, "B") == 0)
                 {
-                    label = "Rapid Fire on B";
+                    label = R8T(SV_RAPID_B, "Rapid Fire on B");
                 }
                 else
                 {
-                    label = "Rapid Fire on A";
+                    label = R8T(SV_RAPID_A, "Rapid Fire on A");
                 }
-                value = working.flags.rapidFireOnA ? "ON" : "OFF";
+                value = working.flags.rapidFireOnA ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_RAPID_FIRE_ON_B:
             {
                 if (strcmp(buttonLabel2, "A") == 0)
                 {
-                    label = "Rapid Fire on A";
+                    label = R8T(SV_RAPID_A, "Rapid Fire on A");
                 }
                 else
                 {
-                    label = "Rapid Fire on B";
+                    label = R8T(SV_RAPID_B, "Rapid Fire on B");
                 }
-                value = working.flags.rapidFireOnB ? "ON" : "OFF";
+                value = working.flags.rapidFireOnB ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_AUTO_SWAP_FDS_DISK:
             {
-                label = "FDS Auto Swap Disk side";
-                value = working.flags.autoSwapFDS ? "ON" : "OFF";
+                label = R8T(SV_FDS_AUTOSWAP, "FDS Auto Swap Disk side");
+                value = working.flags.autoSwapFDS ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_AUTO_INSERT_FDS_DISK_A:
             {
-                label = "FDS Auto Insert Disk 1 On Start";
-                value = working.flags.autoInsertDiskA ? "ON" : "OFF";
+                label = R8T(SV_FDS_AUTOINSERT, "FDS Auto Insert Disk 1 On Start");
+                value = working.flags.autoInsertDiskA ? R8T(SV_ON, "ON") : R8T(SV_OFF, "OFF");
                 break;
             }
             case MenuSettingsIndex::MOPT_NES_PALETTE:
             {
-                label = R8TEXT("Game Palette", "NES Palette");
+                label = R8T(SV_PALETTE, "NES Palette");
                 // Listed only when a palette list is registered, see visibleIndices.
                 const int idx = working.flags.nesPalette;
                 value = (idx < s_paletteList->count) ? s_paletteList->names[idx] : "?";
+#if RIGA8_BRANDING && HSTX
+                if (idx == 0)
+                    value = R8T(SV_PAL_DEFAULT, "Default");
+#endif
                 break;
             }
             case MenuSettingsIndex::MOPT_SPRITE_LIMIT:
             {
-                label = "Sprite Limit (8 per line)";
-                value = working.flags.removeSpriteLimit ? "OFF" : "ON";
+                label = R8T(SV_SPRITE_LIMIT, "Sprite Limit (8 per line)");
+                value = working.flags.removeSpriteLimit ? R8T(SV_OFF, "OFF") : R8T(SV_ON, "ON");
                 break;
             }
             case MenuSettingsIndex::MOPT_BUTTON_LAYOUT:
             {
-                label = "Button Layout";
+                label = R8T(SV_BUTTONS, "Button Layout");
                 value = working.flags.snesButtonLayout ? R8TEXT("Y/B", "SNES") : R8TEXT("B/A", "NES");
                 break;
             }
@@ -5674,7 +5752,7 @@ int showSettingsMenu(bool calledFromGame)
             }
             case MenuSettingsIndex::MOPT_FDS_DISK_SWAP:
             {
-                label = (s_fdsHooks && s_fdsHooks->label) ? s_fdsHooks->label : "Select disk";
+                label = (s_fdsHooks && s_fdsHooks->label) ? s_fdsHooks->label : R8T(SV_FDS_SELECT, "Select disk");
                 static char fdsBuf[16];
                 if (!s_fdsHooks || !s_fdsHooks->get_num_sides)
                 {
@@ -5692,7 +5770,7 @@ int showSettingsMenu(bool calledFromGame)
                     }
                     if (s_fdsPendingChoice == n)
                     {
-                        value = "Reset";
+                        value = R8T(SV_FDS_RESET, "Reset");
                     }
                     else if (s_fdsHooks->choice_name)
                     {
@@ -5701,12 +5779,12 @@ int showSettingsMenu(bool calledFromGame)
                     }
                     else if (n == 1)
                     {
-                        value = "Side A";
+                        value = R8T(SV_FDS_SIDE_A, "Side A");
                     }
                     else
                     {
                         // 0 -> "Side A", 1 -> "Side B", ...
-                        snprintf(fdsBuf, sizeof(fdsBuf), "Side %c",
+                        snprintf(fdsBuf, sizeof(fdsBuf), R8T(SV_FDS_SIDE, "Side %c"),
                                  'A' + s_fdsPendingChoice);
                         value = fdsBuf;
                     }
@@ -5787,8 +5865,9 @@ int showSettingsMenu(bool calledFromGame)
         // Render SAVE / CANCEL / DEFAULT at a fixed row, with per-word highlighting
         row = actionRowScreen;
         {
-            const char *saveLabel  = settingsChanged ? "SAVE*" : "SAVE";
-            const char *labels[3]  = { saveLabel, "CANCEL", "DEFAULT" };
+            char saveLabel[24];
+            snprintf(saveLabel, sizeof(saveLabel), "%s%s", R8T(SV_SAVE, "SAVE"), settingsChanged ? "*" : "");
+            const char *labels[3]  = { saveLabel, R8T(SV_CANCEL, "CANCEL"), R8T(SV_DEFAULT, "DEFAULT") };
             int lens[3]            = { (int)strlen(labels[0]), (int)strlen(labels[1]), (int)strlen(labels[2]) };
             const int gap          = 2; // spaces between words
             int totalLen           = lens[0] + gap + lens[1] + gap + lens[2];
@@ -5854,7 +5933,13 @@ int showSettingsMenu(bool calledFromGame)
             const int idx = working.flags.nesPalette;
             if (idx < s_paletteList->count && s_paletteList->descriptions)
             {
-                putText(0, boxStartRow + 1, s_paletteList->descriptions[idx], CBLUE, CWHITE, true);
+#if RIGA8_BRANDING && HSTX
+                // the NES emulator's palettes, in the language table (riga8lang.h PAL_D0..)
+                const char *d = idx < 9 ? r8lang::G((r8lang::Id)(r8lang::PAL_D0 + idx)) : s_paletteList->descriptions[idx];
+#else
+                const char *d = s_paletteList->descriptions[idx];
+#endif
+                putText(0, boxStartRow + 1, d, CBLUE, CWHITE, true);
             }
         }
 #if RIGA8_BRANDING && HSTX
@@ -5874,26 +5959,26 @@ int showSettingsMenu(bool calledFromGame)
                 const int helpOpt = visibleIndices[selectedOptionIndex];
                 // an emulator's own setting (menuSetEmulatorOptions) has its own description
                 const char *d = helpOpt >= MOPT_COUNT ? s_emuOptions[helpOpt - MOPT_COUNT].description
-                                                      : g_settings_descriptions[helpOpt];
+                                                      : r8OptionDescription(helpOpt, calledFromGame);
                 putText(1, helpRowScreen, d ? d : "", CHINT_DIM, CWHITE);
             }
             else
             {
-                const char *actionHints[3] = {"Keep the changes", "Forget the changes", "Back to the defaults"};
+                const char *actionHints[3] = {R8T(SV_KEEP, "Keep the changes"), R8T(SV_FORGET, "Forget the changes"), R8T(SV_RESTORE, "Back to the defaults")};
                 putText(centerColClamped(strlen(actionHints[actionSubSelect])), helpRowScreen, actionHints[actionSubSelect], CHINT_DIM, CWHITE);
             }
             // two short hint lines: moving and changing, then leaving
             if (onActionRow)
-                snprintf(line, sizeof(line), "LEFT/RIGHT CHOOSE  %s CONFIRM", buttonLabel1);
+                snprintf(line, sizeof(line), R8T(SV_HINT_CHOOSE, "LEFT/RIGHT CHOOSE  %s CONFIRM"), buttonLabel1);
             else if (selectable)
-                snprintf(line, sizeof(line), "UP/DOWN MOVE  %s OPEN", buttonLabel1);
+                snprintf(line, sizeof(line), R8T(SV_HINT_OPEN, "UP/DOWN MOVE  %s OPEN"), buttonLabel1);
             else
-                snprintf(line, sizeof(line), "UP/DOWN MOVE  LEFT/RIGHT CHANGE");
+                snprintf(line, sizeof(line), "%s", R8T(SV_HINT_CHANGE, "UP/DOWN MOVE  LEFT/RIGHT CHANGE"));
             putHints(SCREEN_ROWS - 2, line, CBLACK, CWHITE);
             if (onActionRow)
-                snprintf(line, sizeof(line), "%s BACK", buttonLabel2);
+                snprintf(line, sizeof(line), R8T(SV_HINT_BACK, "%s BACK"), buttonLabel2);
             else
-                snprintf(line, sizeof(line), "%s BACK  SELECT GO_TO_SAVE", buttonLabel2);
+                snprintf(line, sizeof(line), R8T(SV_HINT_BACK_SAVE, "%s BACK  SELECT GO_TO_SAVE"), buttonLabel2);
             putHints(SCREEN_ROWS - 1, line, CBLACK, CWHITE);
         }
 #else
@@ -6252,8 +6337,10 @@ int showSettingsMenu(bool calledFromGame)
                                 }
                             }
                         }
+#if !(RIGA8_BRANDING && HSTX)
                         if (working.screenMode == ScreenMode::SCANLINE_8_7)
                             working.scanlineType = (uint8_t)ScanlineType::SIMPLE;
+#endif
                         break;
                     }
                     case MOPT_SCANLINES:
@@ -6266,7 +6353,7 @@ int showSettingsMenu(bool calledFromGame)
                     }
                     case MOPT_SCANLINE_TYPE:
                     {
-                        if (working.screenMode != ScreenMode::SCANLINE_8_7)
+                        if (working.screenMode != ScreenMode::SCANLINE_8_7 || (RIGA8_BRANDING && HSTX))
                         {
                             int t = working.scanlineType;
                             if (right)
@@ -6552,7 +6639,11 @@ int showSettingsMenu(bool calledFromGame)
                         exitMenu = true;
                         break;
                     case 2: // DEFAULT
-                        FrensSettings::resetsettings(&working);
+                        {
+                            const uint32_t language = working.flags.language; // a choice, not a setting to reset
+                            FrensSettings::resetsettings(&working);
+                            working.flags.language = language;
+                        }
                         workingPsramOff = false;
                         for (int k = 0; k < s_emuOptionCount; ++k)
                         {
@@ -7424,7 +7515,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         }
         else
         {
-            showMessageBox("An error has occurred", CRED, errorMessage);
+            showMessageBox(R8T(MSG_ERROR, "An error has occurred"), CRED, errorMessage);
         }
         showSplash = false;
     }
@@ -7854,7 +7945,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                 {
                     // if (strcmp(emulator, "MD") == 0)
                     // {
-                    showLoadingScreen("Metadata loading...");
+                    showLoadingScreen(R8T(MSG_LOADING, "Metadata loading..."));
                     //}
                     // romlister.ClearMemory();
                     fr = f_getcwd(curdir, sizeof(curdir)); // f_getcwd(curdir, sizeof(curdir));

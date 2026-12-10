@@ -66,8 +66,16 @@ namespace r8lang
     X(CB_FOLDER, "MAPE", "FOLDER")                                                                         \
     X(CB_OPEN, "ATVĒRT", "OPEN")                                                                           \
     X(CB_NO_INFO, "NAV APRAKSTA", "NO DESCRIPTION")                                                        \
-    X(CB_MONTHS, "JANV.FEBR.MARTSAPR. MAIJSJŪN. JŪL. AUG. SEPT.OKT. NOV. DEC. ",                          \
-      "JAN  FEB  MAR  APR  MAY  JUN  JUL  AUG  SEP  OCT  NOV  DEC  ")                                      \
+    X(CB_MONTHS, "JANV. FEBR. MARTS APR. MAIJS JŪN. JŪL. AUG. SEPT. OKT. NOV. DEC.",                        \
+      "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC")                                                    \
+    X(CB_PUBLISHER, "IZDEVA", "PUB.")                                                                      \
+    X(CB_DISK, "DISKA SPĒLE", "DISK SYSTEM GAME")                                                          \
+    X(CB_MUSIC, "MŪZIKA", "MUSIC")                                                                         \
+    X(CB_SD_CARD, "SD KARTE", "SD CARD")                                                                   \
+    X(CB_NO_PREVIEW, "NAV ATTĒLA", "NO PREVIEW")                                                           \
+    X(CB_HINTS, "%s SPĒLĒT  %s ATPAKAĻ  SĀKT VAIRĀK  IZVĒLE IESTATĪJUMI",                                  \
+      "%s PLAY  %s BACK  START INFO  SELECT MENU")                                                          \
+    X(CB_DHINTS, "%s SPĒLĒT  %s ATPAKAĻ  AUGŠUP/LEJUP RITINĀT", "%s PLAY  %s BACK  UP/DOWN SCROLL")          \
     /* ---- plain game list (no metadata on the card) */                                                   \
     X(BR_NO_GAMES, "ŠEIT NAV SPĒĻU", "NO GAMES HERE")                                                      \
     X(BR_COPY_GAMES, "IEKOPĒ SPĒLES SD KARTĒ", "COPY GAMES TO THE SD CARD")                                \
@@ -75,7 +83,7 @@ namespace r8lang
     /* ---- video mode probe ("Keep this picture?") */                                                     \
     X(VM_TITLE, "ATTĒLA REŽĪMS", "PICTURE MODE")                                                           \
     X(VM_QUESTION, "VAI REDZI ŠO ATTĒLU?", "CAN YOU SEE THIS?")                                            \
-    X(VM_KEEP, "NOSPIED JEBKURU POGU", "PRESS ANY BUTTON")                                                 \
+    X(VM_KEEP, "JA JĀ, NOSPIED JEBKURU POGU", "IF YES, PRESS ANY BUTTON")                                           \
     X(VM_NEXT, "CITS REŽĪMS PĒC %d S", "NEXT MODE IN %d S")                                                \
     X(VM_RETRY, "LAI MAINĪTU: IESLĒDZOT TURI IZVĒLE", "TO CHANGE: HOLD SELECT AT POWER-ON")                       \
     X(VM_SAVED, "SAGLABĀTS", "SAVED")                                                                      \
@@ -127,11 +135,11 @@ namespace r8lang
     X(SV_KEEP, "PATURĒT IZMAIŅAS", "KEEP THE CHANGES")                                                      \
     X(SV_FORGET, "AIZMIRST IZMAIŅAS", "FORGET THE CHANGES")                                                 \
     X(SV_RESTORE, "ATJAUNOT NOKLUSĒTOS", "BACK TO THE DEFAULTS")                                            \
-    X(SV_HINT_CHOOSE, "PA LABI/KREISI: IZVĒLE  %s: APSTIPRINĀT", "LEFT/RIGHT: CHOOSE  %s: CONFIRM")          \
-    X(SV_HINT_OPEN, "AUGŠUP/LEJUP: IET  %s: ATVĒRT", "UP/DOWN: MOVE  %s: OPEN")                             \
-    X(SV_HINT_CHANGE, "AUGŠUP/LEJUP: IET  PA LABI/KREISI: MAINĪT", "UP/DOWN: MOVE  LEFT/RIGHT: CHANGE")     \
-    X(SV_HINT_BACK, "%s: ATPAKAĻ", "%s: BACK")                                                             \
-    X(SV_HINT_BACK_SAVE, "%s: ATPAKAĻ  IZVĒLE: UZ SAGLABĀT", "%s: BACK  SELECT: TO SAVE")                  \
+    X(SV_HINT_CHOOSE, "KREISI/LABI IZVĒLĒTIES  %s APSTIPRINĀT", "LEFT/RIGHT CHOOSE  %s CONFIRM")          \
+    X(SV_HINT_OPEN, "AUGŠUP/LEJUP IET  %s ATVĒRT", "UP/DOWN MOVE  %s OPEN")                             \
+    X(SV_HINT_CHANGE, "AUGŠUP/LEJUP IET  KREISI/LABI MAINĪT", "UP/DOWN MOVE  LEFT/RIGHT CHANGE")     \
+    X(SV_HINT_BACK, "%s ATPAKAĻ", "%s BACK")                                                             \
+    X(SV_HINT_BACK_SAVE, "%s ATPAKAĻ  IZVĒLE UZ_SAGLABĀŠANU", "%s BACK  SELECT GO_TO_SAVE")                  \
     X(SV_QUIT_GAME, "IZIET NO SPĒLES", "QUIT GAME")                                                        \
     X(SV_BACK_TO_MENU, "ATPAKAĻ", "BACK")                                                                  \
     X(SV_RESET_GAME, "SĀKT SPĒLI NO JAUNA", "RESTART GAME")                                                 \
@@ -198,8 +206,8 @@ namespace r8lang
     X(SVD_PSRAM_OFF, "TESTS: BEZ PSRAM (PĀRSTARTĒ)", "TEST: WITHOUT PSRAM (RESTARTS)")                       \
     /* ---- controller test */                                                                              \
     X(CT_TITLE, "PULTS PĀRBAUDE", "CONTROLLER TEST")                                                       \
-    X(CT_PRESS, "SPIED POGAS UZ PULTS", "PRESS THE BUTTONS ON A PAD")                                       \
-    X(CT_EXIT, "IZIET: TURI SĀKT UN IZVĒLE", "TO LEAVE: HOLD START AND SELECT")                             \
+    X(CT_PRESS, "NOSPIED JEBKURU POGU UZ PULTS", "PRESS ANY BUTTON ON A PAD")                                       \
+    X(CT_EXIT, "LAI IZIETU, TURI IZVĒLE+AUGŠUP 2 S", "HOLD SELECT+UP 2 S TO LEAVE")                             \
     X(CT_PORT, "PULTS %c", "PAD %c")                                                                       \
     X(CT_NONE, "NAV PIESLĒGTA", "NOT CONNECTED")                                                           \
     X(CT_NES, "PIESLĒGTA", "CONNECTED")                                                                    \
@@ -214,7 +222,67 @@ namespace r8lang
     X(RG_TITLE, "NESEN SPĒLĒTĀS", "RECENTLY PLAYED")                                                       \
     X(RG_EMPTY, "VĒL NEKAS NAV SPĒLĒTS", "NOTHING PLAYED YET")                                              \
     X(RG_HINT, "%s: SPĒLĒT  %s: ATPAKAĻ", "%s: PLAY  %s: BACK")                                            \
-    X(RG_MISSING, "ŠĪS SPĒLES VAIRS NAV", "THIS GAME IS GONE")
+    /* ---- more (save slots, recent games, pad test, USB drive, palettes) */                            \
+    X(RG_MISSING, "ŠĪS SPĒLES VAIRS NAV SD KARTĒ.", "THE GAME IS NO LONGER ON THE SD CARD.") \
+    X(RG_USE_SELECT, "AR IZVĒLE TO VAR IZŅEMT NO SARAKSTA.", "SELECT REMOVES IT FROM THE LIST.") \
+    X(RG_COUNT, "SPĒLES: %d%s", "GAMES: %d%s") \
+    X(RG_READY_NOTE, "___[GATAVA]:JAU ATMIŅĀ", "___[READY]:ALREADY IN FLASH") \
+    X(RG_READY_TAG, "_[GATAVA]", "_[READY]") \
+    X(RG_ASK_REMOVE, "IZŅEMT ŠO SPĒLI NO SARAKSTA?", "REMOVE THIS GAME FROM THE LIST?") \
+    X(RG_I_REMOVE_CANCEL, "%s:IZŅEMT__%s:ATCELT", "%s:REMOVE__%s:CANCEL") \
+    X(RG_I_START, "%s_____:SPĒLĒT", "%s_____:START GAME") \
+    X(RG_I_REMOVE, "IZVĒLE:IZŅEMT NO SARAKSTA", "SELECT:REMOVE FROM LIST") \
+    X(RG_I_INFO, "SĀKT__:APRAKSTS", "START_:INFO") \
+    X(I_BACK, "%s_____:ATPAKAĻ", "%s_____:BACK") \
+    X(MSG_NO_MEMORY, "NEPIETIEK ATMIŅAS.", "OUT OF MEMORY.") \
+    X(MSG_PRESS_ANY, "NOSPIED JEBKURU POGU.", "PRESS ANY BUTTON.") \
+    X(MSG_RESTARTING, "PĀRSTARTĒ", "RESTARTING") \
+    X(DLG_YESNO, "%s JĀ  %s NĒ", "%s YES  %s NO") \
+    X(SS_LINE_SLOT, "VIETA %d____: %s%s", "SLOT %d_____: %s%s") \
+    X(SS_LINE_QUICK, "ĀTRĀ VIETA_: %s%s", "QUICK SLOT__: %s%s") \
+    X(SS_LINE_AUTO, "AUTOMĀTISKĀ: %s - %s%s", "AUTO SAVE___: %s - %s%s") \
+    X(SS_JUST_SAVED, " SAGLABĀTS", " SAVED") \
+    X(SS_BTN_OVERWRITE, "%s:AIZSTĀT  %s:ATCELT", "%s:REPLACE  %s:CANCEL") \
+    X(SS_BTN_DELETE, "%s:DZĒST  %s:ATCELT", "%s:DELETE  %s:CANCEL") \
+    X(SS_I_TOGGLE, "KREISI/LABI: IESLĒGT/IZSLĒGT", "LEFT/RIGHT: AUTO SAVE ON/OFF") \
+    X(SS_I_SAVE, "%s_____:SAGLABĀT", "%s_____:SAVE") \
+    X(SS_I_DELETE, "IZVĒLE:DZĒST", "SELECT:DELETE") \
+    X(SS_I_LOAD, "SĀKT__:IELĀDĒT", "START_:LOAD") \
+    X(SS_I_PAUSE, "ĀTRĀ VIETA ARĪ PAUZĒ:", "THE QUICK SLOT IS ALSO IN PAUSE:") \
+    X(SS_I_PAUSE2, "IZVĒLE + SĀKT SPĒLES LAIKĀ", "SELECT + START DURING A GAME") \
+    X(SS_AUTO_ON_FAILED, "NEIZDEVĀS IESLĒGT AUTOMĀTISKO SAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE ON.") \
+    X(SS_AUTO_OFF_FAILED, "NEIZDEVĀS IZSLĒGT AUTOMĀTISKO SAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE OFF.") \
+    X(SV_USB_DRIVE, "USB DISKS", "USB DRIVE") \
+    X(SVD_USB_DRIVE, "SD KARTE DATORĀ PA USB VADU", "THE SD CARD ON A PC OVER USB") \
+    X(SVD_EXT_AUDIO, "SKAŅA PA ĀRĒJO IZEJU", "SOUND ON THE LINE OUT") \
+    X(SV_FDS_SIDE_A, "A PUSE", "SIDE A") \
+    X(SV_PAL_DEFAULT, "NOKLUSĒTĀ", "DEFAULT") \
+    X(PAL_D0, "PALETE, KO ŠĪ KONSOLE IZMANTOJA LĪDZ ŠIM.", "THE PALETTE THIS CONSOLE HAS ALWAYS USED.") \
+    X(PAL_D1, "ORIĢINĀLĀS KONSOLES SIGNĀLS, UZŅEMTS TIEŠI. DAŽAS SPILGTAS KRĀSAS NOBĪDĀS.", "THE ORIGINAL CONSOLE'S COMPOSITE SIGNAL, CAPTURED DIRECTLY. SOME BRIGHT COLOURS SHIFT HUE.") \
+    X(PAL_D2, "KRĀSAS NO 2016. GADA MINI KONSOLES DIGITĀLĀ ATTĒLA.", "COLOURS CAPTURED FROM THE 2016 MINI CONSOLE'S DIGITAL VIDEO.") \
+    X(PAL_D3, "KRĀSAS NO PLAYCHOICE-10 SPĒĻU AUTOMĀTU MIKROSHĒMĀM.", "COLOURS FROM THE PLAYCHOICE-10 ARCADE CHIPS.") \
+    X(PAL_D4, "KĀ ORIĢINĀLĀ KONSOLE IZSKATĀS SONY PVM MONITORĀ (D93).", "THE ORIGINAL CONSOLE ON A SONY PVM MONITOR AT D93.") \
+    X(PAL_D5, "IZMĒRĪTS KONSOLES SIGNĀLS, PIELĀGOTS DIGITĀLIEM EKRĀNIEM. PLAŠS DIAPAZONS.", "MEASURED CONSOLE OUTPUT, TUNED FOR DIGITAL SCREENS. A WIDE DARK-TO-LIGHT RANGE.") \
+    X(PAL_D6, "KĀ DAŽI SONY TELEVIZORI ATŠIFRĒ NTSC KRĀSAS.", "HOW SOME SONY TV SETS DECODE NTSC COLOUR.") \
+    X(PAL_D7, "KRĀSAS KĀ PARASTĀ NTSC TELEVIZORĀ, PIESĀTINĀTĀKAS NEKĀ SMOOTH.", "COLOURS AS ON A HOME NTSC TV, MORE SATURATED THAN SMOOTH.") \
+    X(PAL_D8, "MAIGĀKAS KRĀSAS LCD UN OLED EKRĀNIEM.", "SOFTER COLOURS FOR LCD AND OLED SCREENS.") \
+    X(CT_TESTING, "PULTS %d: %s", "PAD %d: %s") \
+    X(CT_TESTING_USB, "USB PULTS %d: %s", "USB PAD %d: %s") \
+    X(CT_MOUSE, "PELE", "MOUSE") \
+    X(CT_PORT_PAD, "PULTS", "PAD") \
+    X(CT_DETECT, "12 POGU PULTIJ SPIED A, X, L VAI R", "12-BUTTON PAD: PRESS A, X, L OR R") \
+    X(CT_SEL5, "[IZV]", "[SEL]") \
+    X(CT_STA5, "[SĀK]", "[STA]") \
+    X(USB_L1_SLEEP, "SD KARTE IR DATORĀ (DATORS GUĻ).", "SD CARD IS MOUNTED (COMPUTER ASLEEP).") \
+    X(USB_L1, "SD KARTE IR PIESLĒGTA DATORAM.", "SD CARD IS MOUNTED ON YOUR COMPUTER.") \
+    X(USB_L2, "KOPĒ VAI DZĒS FAILUS, TAD IZŅEM", "COPY OR DELETE FILES, THEN EJECT THE") \
+    X(USB_L3, "DISKU DATORĀ.", "DRIVE ON YOUR COMPUTER.") \
+    X(USB_CONNECT, "SAVIENO USB PORTU AR DATORU.", "CONNECT THE USB PORT TO A COMPUTER.") \
+    X(USB_WAITING, "GAIDU DATORU...", "WAITING FOR THE COMPUTER...") \
+    X(USB_EJECT, "IZŅEM DISKU DATORĀ VAI SPIED %s.", "EJECT ON THE COMPUTER, OR PRESS %s.") \
+    X(USB_WARN, "USB PULTIS NESTRĀDĀ, LĪDZ IZIESI.", "USB CONTROLLERS ARE OFF UNTIL YOU EXIT.") \
+    X(USB_NO_SD, "NEVAR NOLASĪT SD KARTI", "CANNOT READ THE SD CARD") \
+    X(USB_UNAVAILABLE, "USB DISKS NAV PIEEJAMS", "USB DRIVE MODE UNAVAILABLE")
 
     enum Id : uint16_t
     {
@@ -234,6 +302,7 @@ namespace r8lang
     // Latvian letters as the control codes GRID_LATVIAN_FIRST.. (r8ui::gridRow draws them), so
     // strlen() is the width in cells. Valid until the language changes.
     static const int GRID_LATVIAN_FIRST = 14, GRID_LATVIAN_COUNT = 11;
+    static const int GRID_STORE = 6144; // bytes for one language's grid strings
     const char *G(Id id);
     // UTF-8 to the grid's bytes (for text built at run time); returns the length
     int gridEncode(const char *utf8, char *out, int max);

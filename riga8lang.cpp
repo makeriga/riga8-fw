@@ -56,11 +56,12 @@ namespace r8lang
         return n;
     }
 
-    // The grid strings of the language in use, encoded once (about 3 KB)
+    // The grid strings of the language in use, encoded once (cards_host --check-strings
+    // checks that both languages fit)
     static char *gridText;
     static uint16_t gridOffset[COUNT];
     static int gridLang = -1;
-    static char gridStore[4096];
+    static char gridStore[GRID_STORE];
 
     const char *G(Id id)
     {
