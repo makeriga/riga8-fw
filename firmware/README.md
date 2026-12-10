@@ -1,6 +1,6 @@
 # RĪGA-8 firmware build
 
-`RIGA8.uf2`: the current firmware for the RĪGA-8 console, built from this branch (`riga8`)
+`RIGA8.uf2`: the current firmware for the RĪGA-8 console, built from `main`
 with `./bld.sh -c 16` (Pico SDK 2.3.1, arm-none-eabi-gcc 13.2). Hold BOOTSEL (or the
 SELECT+START+UP+A combo for 2 s in a game) and copy it to the RP2350 drive.
 

@@ -2,10 +2,10 @@
 
 The console becomes a full *izklaides sistēma*: games, a reading room, TV channels and music
 behind one home screen. The design, the controls every screen shares, the language switch and
-the content contract are in **riga8-games `docs/CONSOLE.md`** (branch `claude/console-ui-v2`),
-with mockups in its `docs/console/`. Work on the games side is tracked in riga8-games issues 8 (what every game supplies), 9 (books) and 10 (TV channels). This page is the firmware's side. The code lives on the
-`riga8` branch (`main.cpp`, and `riga8ui.cpp` / `riga8covers.cpp` in the `pico_shared-riga8`
-fork).
+the content contract are in **riga8-games `docs/CONSOLE.md`** (on its `main`),
+with mockups in its `docs/console/`. Work on the games side is tracked in riga8-games issues 8 (what every game supplies), 9 (books) and 10 (TV channels). This page is the firmware's side. The code lives on
+`main` (`main.cpp`, and the UI in the `pico_shared` submodule, whose source is this repo's
+`pico_shared-riga8` branch, a fork of PicoPlus-devel/pico_shared).
 
 Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/metadata/NES`,
 `/books`, `/tv`, `/music`. Flash holds only the firmware.
@@ -267,7 +267,7 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
 
 TV channels are NES ROMs from riga8-games in `/tv` (news, late show, vertical feed). The TV
 row shows them as live tiles; idle on the home screen for a while: the TV takes over (the
-attract mode on `main` starts random ROMs: merge `main` into `riga8` first). Music: the WAV
+upstream's attract mode only exists in bootloader builds). Music: the WAV
 player, as a row.
 
 ### TV (as built, stage 3)
@@ -291,7 +291,7 @@ player, as a row.
 
 ## Order
 
-1. Merge `main` (attract mode) into `riga8`.
+1. Merge upstream (attract mode) into the RĪGA-8 firmware (done).
 2. Language setting and string table; PAUZE; hotkeys out.
 3. Home screen with rows and heroes (works with the current metadata; heroes and LV texts
    arrive from riga8-games as its agent adds them).

@@ -1,3 +1,27 @@
+# RĪGA-8 firmware
+
+The firmware of the **RĪGA-8** console (*izklaides sistēma*), built on pico-infonesPlus
+(upstream's README follows below). Everything RĪGA-8 is on `main`:
+
+| | |
+|---|---|
+| [firmware/](firmware/) | `RIGA8.uf2`, the current build, with what it has and what to check first |
+| [docs/UI_V2.md](docs/UI_V2.md) | the console UI as built: ident, home screen, PAUZE, language, reader, TV |
+| [docs/ui-v2/](docs/ui-v2/) | the mockup source (the visual spec, 320 x 240) |
+| [METADATA.md](METADATA.md) | the game cards on the SD card |
+| `pico_shared/` | the UI code (`riga8home.cpp`, `riga8cards.cpp`, `riga8reader.cpp`, `riga8lang.h`); a submodule whose source is this repo's `pico_shared-riga8` branch |
+| [hosttest/](hosttest/) | run the emulator core and the menus on a PC |
+
+The look follows the brand pack in the hardware repository (`05-design/brand-pack/`): black
+ground, the gold wordmark, the light-line gradient. The earlier purple "R0" retrowave look
+(chrome, sunset, grid) is retired. The games, their metadata, the books and the console's
+design contract (`docs/CONSOLE.md`, mockups in `docs/console/`) live in `makeriga/riga8-games`.
+
+Build: `git submodule update --init --recursive`, then
+`PICO_SDK_PATH=/path/to/pico-sdk ./bld.sh -c 16`.
+
+---
+
 # pico-infonesPlus.
 
 ## Introduction
