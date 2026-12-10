@@ -63,7 +63,7 @@ handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
 Power-on: the wordmark lands with the light line sweeping (LEDs in step) on the
 *Rīga dimd!* ident, then set bit 0 above. Launching a game plays nothing: the game goes
 straight to its title. The ident is a WAV played from flash (riga8-games
-`docs/console/riga-dimd-ident.wav`, 22 kHz, 8 bits, about 130 KB) over the video link's
+`docs/console/riga-dimd-ident.wav`, 22 kHz, 8 bits, 7.5 s, about 165 KB) over the video link's
 audio; the APU sting table is only for games running off the console. Move / open / back
 sounds come from one small table.
 
