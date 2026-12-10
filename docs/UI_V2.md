@@ -73,7 +73,7 @@ plays them over the video link's audio. Move / open / back sounds from one small
   cell (40 x ~20 on screen), ASCII and the Latvian letters in both cases, drawn to match R8.
   The one new asset.
 - Pages computed per part (word wrap, widows), A / RIGHT next page, B / LEFT back, IZVĒLE:
-  contents. A plate opens each part with its title over it.
+  contents. A plate opens each part with its title over it; more plates stand between paragraphs (Nāves ēnā has 42, about one every two screens) and get a page of their own. At 72 KB each (RGB555) they are loaded from the card one at a time.
 - The place in each book saved on the card; progress on the card and in the light line
   (8 LEDs = 8 eighths of the book).
 
