@@ -149,12 +149,13 @@ struct ApuQualityData_t
   unsigned int sample_rate;
   DWORD cycle_rate;
 } ApuQual[] = {
+    // magic = 2^24 * CPU / sample_rate (the old 44100 entries were 0.08% high, NTSC; 0.19% PAL)
     // {0xa2567000, 0xa2567000, 0xa2567000, 183, 164, 11025, 1062658},
     // {0x512b3800, 0x512b3800, 0x512b3800, 367, 82, 22050, 531329},
     // {0x289d9c00, 0x289d9c00, 0x289d9c00, 735, 41, 44100, 265664},
     {0xa2567000, 0xa2567000, 0xa2567000, 45963, 164, 11025, 664935},
     {0x512b3800, 0x512b3800, 0x512b3800, 91926, 82, 22050, 1329870},
-    {0x289d9c00, 0x289d9c00, 0x289d9c00, 184402, 41, 44100, 2659741},
+    {0x28959CAA, 0x28959CAA, 0x28959CAA, 184402, 41, 44100, 2659741},
 };
 
 // PAL ApuQual: CPU clock 1.662607 MHz, 50.007 Hz, 312 scanlines.
@@ -169,7 +170,7 @@ struct ApuQualityData_t
 ApuQualityData_t ApuQualPal[] = {
     {0x96D5DA00, 0x96D5DA00, 0x96D5DA00, 46316, 151, 11025, 617700},
     {0x4B6AED00, 0x4B6AED00, 0x4B6AED00, 92631, 75, 22050, 1235399},
-    {0x25C5E680, 0x25C5E680, 0x25C5E680, 185263, 38, 44100, 2470798},
+    {0x25B36A2F, 0x25B36A2F, 0x25B36A2F, 185263, 38, 44100, 2470798},
 };
 
 // 44100/60/262*65536 = 183850.99236641222
@@ -584,18 +585,33 @@ WORD __not_in_flash_func(ApuFreqLimit)[8] =
 /*-------------------------------------------------------------------*/
 /* Phase increment of a rectangle channel for a given period         */
 /*-------------------------------------------------------------------*/
-/* The divisor is period / 2, so a period of 0 *or* 1 divides by zero:
-   a SIGFPE on the host harness, and an undefined quotient on ARM where
-   the hardware does not trap. Both are unreachable in audible output
-   because ApuRenderingWave1/2 already silence the channel while the
-   period is below 8 - exactly as the APU's sweep unit mutes it - so the
-   Skip value is never read in that range. Returning 0 below the
-   threshold therefore removes the division without altering a single
-   audible sample. The frequency sweep can walk a period down into this
-   range, which is how Konami VRC titles reached it. */
+/* The 2A03 pulse timer divides the CPU clock by 16 * (t + 1) for a 16-step
+   (8 steps x 2) waveform. This renderer walks a 32-entry table with a 29-bit
+   phase, so one step of the phase accumulator per output sample is
+   2^25 * CPU / fs / (t + 1). ApuPulseMagic is 2^24 * CPU / fs, hence
+   Skip = 2 * Magic / (t + 1). Doubling after the division (not before) keeps
+   the product inside 32 bits for every sample rate; the error is under 4 ppm
+   for t <= 2047. Rounded to nearest so odd and even periods are treated alike.
+   (The old code used Magic / (t / 2): truncated and without the +1, up to
+   ~16 cents sharp.)
+   The period is below 8 only when the sweep unit mutes the channel, and
+   ApuRenderingWave1/2 silence it then, so Skip is never read in that range;
+   returning 0 there also keeps the division away from pathological input. */
 static inline DWORD ApuPulseSkip(WORD wFreq)
 {
-  return (wFreq < 8) ? 0 : ApuPulseMagic / (wFreq / 2);
+  if (wFreq < 8)
+    return 0;
+  const DWORD d = (DWORD)wFreq + 1;
+  return ((ApuPulseMagic + (d >> 1)) / d) << 1;
+}
+
+/* Triangle: the sequencer has 32 steps and the timer divides by (t + 1), so
+   the frequency is CPU / (32 * (t + 1)): Skip = 2^24 * CPU / fs / (t + 1) =
+   ApuTriangleMagic / (t + 1). Same rounding as the pulse. */
+static inline DWORD ApuTriangleSkip(DWORD wFreq)
+{
+  const DWORD d = wFreq + 1;
+  return (ApuTriangleMagic + (d >> 1)) / d;
 }
 
 /*-------------------------------------------------------------------*/
@@ -1052,28 +1068,14 @@ int __not_in_flash_func(ApuWriteWave3)(int cycles, int event)
 
       case 2:
         ApuC3c = ApuEventQueue[event].data;
-        if (ApuC3Freq)
-        {
-          ApuC3Skip = ApuTriangleMagic / ApuC3Freq;
-        }
-        else
-        {
-          ApuC3Skip = 0;
-        }
+        ApuC3Skip = ApuTriangleSkip(ApuC3Freq);
         break;
 
       case 3:
         ApuC3d = ApuEventQueue[event].data;
         ApuC3Atl = ApuC3LengthCounter;
         ApuC3ReloadFlag = true;
-        if (ApuC3Freq)
-        {
-          ApuC3Skip = ApuTriangleMagic / ApuC3Freq;
-        }
-        else
-        {
-          ApuC3Skip = 0;
-        }
+        ApuC3Skip = ApuTriangleSkip(ApuC3Freq);
       }
     }
     else if (ApuEventQueue[event].type == APUET_W_CTRL)
@@ -1120,7 +1122,10 @@ void __not_in_flash_func(ApuRenderingWave3)(int n)
   }
   else
   {
-    memset(wave_buffers[2], 0, 2 * n);
+    /* The triangle sequencer halts when the length or linear counter reaches
+       zero, but the DAC keeps the step it stopped on; it does not drop to 0.
+       Holding the last step avoids the click of a step to zero. */
+    memset(wave_buffers[2], triangle_50[ApuC3Index >> 24], n);
   }
 }
 

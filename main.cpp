@@ -72,6 +72,8 @@ static int g_dvi_audio_gain_q8 = DVI_AUDIO_GAIN_Q8;
 #endif
 static int g_record_gain_q8 = RECORD_GAIN_Q8;
 
+#include "dc_blocker.h"
+
 static uint32_t CPUFreqKHz = EMULATOR_CLOCKFREQ_KHZ;
 // Visibility configuration for options menu (NES specific)
 // 1 = show option line, 0 = hide.
@@ -964,11 +966,9 @@ static inline void recordSampleToSoundRecorder(int l, int r)
 
 void __not_in_flash_func(InfoNES_SoundOutput)(int samples, BYTE *wave1, BYTE *wave2, BYTE *wave3, BYTE *wave4, BYTE *wave5, BYTE *wave6)
 {
-    // DC blocker state. Larger shift = slower response / more low-frequency
-    // preserved; smaller shift = stronger DC removal. 10 ≈ 20 Hz corner.
+    // DC blocker state (Q12, ~20 Hz corner), see dc_blocker.h.
     static int32_t dc_l = 0;
     static int32_t dc_r = 0;
-    constexpr int DC_FILTER_SHIFT = 10;
 
 #if !HSTX
 #if EXT_AUDIO_IS_ENABLED
@@ -983,14 +983,11 @@ void __not_in_flash_func(InfoNES_SoundOutput)(int samples, BYTE *wave1, BYTE *wa
             int w5 = wave5[i];
             int w6 = wave6 ? wave6[i] : 0;
 
-            int raw_l = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
-            int raw_r = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+            int raw_l = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+            int raw_r = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
 
-            dc_l += (raw_l - dc_l) >> DC_FILTER_SHIFT;
-            dc_r += (raw_r - dc_r) >> DC_FILTER_SHIFT;
-
-            int out_l = (raw_l - dc_l) * 2;
-            int out_r = (raw_r - dc_r) * 2;
+            int out_l = DcBlocker::process2x(dc_l, raw_l);
+            int out_r = DcBlocker::process2x(dc_r, raw_r);
 #if PICO_RP2350
             recordSampleToSoundRecorder(out_l, out_r);
 #endif
@@ -1026,14 +1023,11 @@ void __not_in_flash_func(InfoNES_SoundOutput)(int samples, BYTE *wave1, BYTE *wa
             int w5 = *wave5++;
             int w6 = wave6 ? *wave6++ : 0;
 
-            int raw_l = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
-            int raw_r = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+            int raw_l = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+            int raw_r = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
 
-            dc_l += (raw_l - dc_l) >> DC_FILTER_SHIFT;
-            dc_r += (raw_r - dc_r) >> DC_FILTER_SHIFT;
-
-            int out_l = (raw_l - dc_l) * 2;
-            int out_r = (raw_r - dc_r) * 2;
+            int out_l = DcBlocker::process2x(dc_l, raw_l);
+            int out_r = DcBlocker::process2x(dc_r, raw_r);
 #if PICO_RP2350
             recordSampleToSoundRecorder(out_l, out_r);
 #endif
@@ -1069,14 +1063,11 @@ void __not_in_flash_func(InfoNES_SoundOutput)(int samples, BYTE *wave1, BYTE *wa
                 - null when no expansion cart is loaded. */
         int w6 = wave6 ? wave6[i] : 0;
 
-        int raw_l = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
-        int raw_r = w1 * 6 + w2 * 3 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+        int raw_l = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
+        int raw_r = w1 * 6 + w2 * 6 + w3 * 5 + w4 * 51 + w5 * 80 + w6 * 18;
 
-        dc_l += (raw_l - dc_l) >> DC_FILTER_SHIFT;
-        dc_r += (raw_r - dc_r) >> DC_FILTER_SHIFT;
-
-        int out_l = (raw_l - dc_l) * 2;
-        int out_r = (raw_r - dc_r) * 2;
+        int out_l = DcBlocker::process2x(dc_l, raw_l);
+        int out_r = DcBlocker::process2x(dc_r, raw_r);
 
     #if PICO_RP2350
         recordSampleToSoundRecorder(out_l, out_r);

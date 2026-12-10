@@ -25,6 +25,7 @@
 // framebuffer. dump_ppm reads the centre 256 columns and unpacks them to
 // RGB888 the same way the picoDVI build's CC() macro does.
 
+#include "dc_blocker.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -549,10 +550,9 @@ void InfoNES_SoundOutput(int samples, BYTE *w1, BYTE *w2, BYTE *w3,
     static std::vector<int16_t> buf;        // a scanline has about three
     buf.resize((size_t)samples * 2);
     for (int i = 0; i < samples; i++) {
-        const int raw = w1[i] * 6 + w2[i] * 3 + w3[i] * 5 + w4[i] * 51 + w5[i] * 80 +
+        const int raw = w1[i] * 6 + w2[i] * 6 + w3[i] * 5 + w4[i] * 51 + w5[i] * 80 +
                         (w6 ? w6[i] : 0) * 18;
-        dc += (raw - dc) >> 10;
-        int v = (raw - dc) * 2 * 1024 >> 8;
+        int v = DcBlocker::process2x(dc, raw) * 1024 >> 8;
         v = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
         buf[2 * i] = buf[2 * i + 1] = (int16_t)v;
     }
