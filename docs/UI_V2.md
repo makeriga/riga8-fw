@@ -54,14 +54,14 @@ into PAUZE; the palette into IESTATĪJUMI.
 A global setting, LV by default, saved with the settings. Every firmware string in a two-
 column table (LV, EN). Cards: `<tagline_lv>` / `<desc_lv>` when LV, else the English tags.
 Games: answer CPU reads of **$5FF8-$5FFF** with `RIGA8`, version 1, the language (0 LV,
-1 EN) and flags (bit 0: the sting was played, bit 1: two pads), per docs/CONSOLE.md.
+1 EN) and flags (bit 0: the ident was played at power-on, so the game skips its splash; bit 1: two pads), per docs/CONSOLE.md.
 Confirm the address range is free for every mapper the console runs (InfoNES read
 handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
 
 ## 5. Ident, sting and UI sounds
 
 Power-on: the wordmark lands with the light line sweeping (LEDs in step) on the
-*Rīga dimd!* ident; launching a game: the short sting, then set bit 0 above. The note tables
+*Rīga dimd!* ident, then set bit 0 above. Launching a game plays nothing: the game goes straight to its title. The note tables
 are shared with the games (riga8-games `docs/console/riga-dimd-*.txt`); `riga8ui::chime`
 plays them over the video link's audio. Move / open / back sounds from one small table.
 
