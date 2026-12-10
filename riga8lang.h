@@ -76,6 +76,66 @@ namespace r8lang
     X(CB_HINTS, "%s SPĒLĒT  %s ATPAKAĻ  SĀKT VAIRĀK  IZVĒLE IESTATĪJUMI",                                  \
       "%s PLAY  %s BACK  START INFO  SELECT MENU")                                                          \
     X(CB_DHINTS, "%s SPĒLĒT  %s ATPAKAĻ  AUGŠUP/LEJUP RITINĀT", "%s PLAY  %s BACK  UP/DOWN SCROLL")          \
+    /* ---- home screen: the section map, rows and shelves (docs/CONSOLE.md) */                           \
+    X(HM_SEC_HOME, "SĀKUMS", "HOME")                                                                       \
+    X(HM_SEC_GAMES, "SPĒLES", "GAMES")                                                                     \
+    X(HM_SEC_READING, "LASĪTAVA", "READING")                                                               \
+    X(HM_SEC_TV, "TV", "TV")                                                                               \
+    X(HM_SEC_MUSIC, "MŪZIKA", "MUSIC")                                                                     \
+    X(HM_ROW_CONTINUE, "TURPINĀT", "CONTINUE")                                                             \
+    X(HM_ROW_TWO, "DIVIEM", "FOR TWO")                                                                     \
+    X(HM_ROW_NEW, "JAUNUMI", "NEW")                                                                        \
+    X(HM_ROW_ALL, "VISAS SPĒLES", "ALL GAMES")                                                             \
+    X(HM_ROW_CONSOLE, "KONSOLE", "CONSOLE")                                                                \
+    X(HM_SH_ACTION, "DARBĪBA", "ACTION")                                                                   \
+    X(HM_SH_SHOOTER, "ŠAUŠANA", "SHOOTERS")                                                                \
+    X(HM_SH_RACING, "SACĪKSTES", "RACING")                                                                 \
+    X(HM_SH_PLATFORM, "PLATFORMAS", "PLATFORMERS")                                                         \
+    X(HM_SH_PUZZLE, "PUZLES", "PUZZLES")                                                                   \
+    X(HM_SH_TABLE, "GALDA SPĒLES", "TABLE GAMES")                                                          \
+    X(HM_SH_STORY, "STĀSTI", "STORIES")                                                                    \
+    X(HM_SH_PARTY, "BALLĪTE", "PARTY")                                                                     \
+    X(HM_SH_MUSIC_QUIZ, "DZIESMAS UN VIKTORĪNAS", "SONGS AND QUIZZES")                                     \
+    X(HM_MD_COOP, "KOPĀ", "TOGETHER")                                                                      \
+    X(HM_MD_VERSUS, "PRET", "VERSUS")                                                                      \
+    X(HM_MD_TURNS, "PA KĀRTAI", "TAKING TURNS")                                                            \
+    X(HM_MD_CPU, "PRET DATORU", "VS COMPUTER")                                                             \
+    X(HM_NEW_ONE, "JAUNUMS", "NEW")                                                                        \
+    X(HM_PLAY, "SPĒLĒT", "PLAY")                                                                           \
+    X(HM_MORE, "VAIRĀK", "MORE")                                                                           \
+    X(HM_OPEN, "ATVĒRT", "OPEN")                                                                           \
+    X(HM_PILL_PLAY, "SĀKT: SPĒLĒT", "START: PLAY")                                                         \
+    X(HM_PILL_MORE, "IZVĒLE: VAIRĀK", "SELECT: MORE")                                                      \
+    X(HM_PILL_SCROLL, "AUGŠUP/LEJUP: TEKSTS", "UP/DOWN: TEXT")                                             \
+    X(HM_LOADING, "MEKLĒ SPĒLES...", "LOOKING FOR GAMES...")                                               \
+    X(HM_GAME_NO, "SPĒLE  NR. %s", "GAME  NO. %s")                                                         \
+    X(HM_GAME, "SPĒLE", "GAME")                                                                            \
+    X(HM_SIMILAR, "LĪDZĪGAS", "MORE LIKE THIS")                                                            \
+    X(HM_PAD_BUTTON, "PULTS", "CONTROLLER")                                                                \
+    X(HM_STOP, "APTURĒT", "STOP")                                                                          \
+    X(HM_SONG, "DZIESMA", "SONG")                                                                          \
+    X(HM_PLAYING, "SKAN", "PLAYING")                                                                       \
+    /* ---- home screen: the cards that are not games */                                                   \
+    X(HM_START_HERE, "SĀC ŠEIT", "START HERE")                                                             \
+    X(HM_START_HERE_TAG, "KĀ LIETOT PULTI", "HOW THE CONTROLLER WORKS")                                    \
+    X(HM_SETTINGS_TAG, "VALODA, EKRĀNS, PULTS", "LANGUAGE, PICTURE, CONTROLLER")                           \
+    X(HM_SD_CARD_TAG, "VISAS MAPES UN FAILI", "EVERY FOLDER AND FILE")                                     \
+    X(HM_GOT_IT, "SAPRATU", "GOT IT")                                                                      \
+    /* ---- the controller page (SĀC ŠEIT) */                                                              \
+    X(PG_TITLE, "PULTS", "THE CONTROLLER")                                                                 \
+    X(PG_SUB, "VISU DARA AR ŠĪM POGĀM", "THESE BUTTONS DO EVERYTHING")                                     \
+    X(PG_DPAD, "IET UZ AUGŠU, LEJU, PA LABI, PA KREISI", "MOVE UP, DOWN, LEFT AND RIGHT")                  \
+    X(PG_A, "ATVĒRT, SPĒLĒT", "OPEN, PLAY")                                                                \
+    X(PG_B, "ATPAKAĻ. TURI: UZ SĀKUMU", "BACK. HOLD IT: HOME")                                             \
+    X(PG_START, "SPĒLĒT UZREIZ", "PLAY AT ONCE")                                                           \
+    X(PG_SELECT, "VAIRĀK PAR SPĒLI", "MORE ABOUT THE GAME")                                                \
+    X(PG_PAUSE, "SPĒLĒ: IZVĒLE + SĀKT = PAUZE", "IN A GAME: SELECT + START = PAUSE")                       \
+    X(PG_TRY, "PAMĒĢINI POGAS!", "TRY THE BUTTONS!")                                                       \
+    X(PG_SELECT_KEY, "IZVĒLE", "SELECT")                                                                   \
+    X(PG_START_KEY, "SĀKT", "START")                                                                       \
+    /* ---- first power-on: the language (shown in both) */                                                \
+    X(LG_QUESTION, "IZVĒLIES VALODU", "CHOOSE YOUR LANGUAGE")                                              \
+    X(LG_NAME, "LATVIEŠU", "ENGLISH")                                                                      \
     /* ---- plain game list (no metadata on the card) */                                                   \
     X(BR_NO_GAMES, "ŠEIT NAV SPĒĻU", "NO GAMES HERE")                                                      \
     X(BR_COPY_GAMES, "IEKOPĒ SPĒLES SD KARTĒ", "COPY GAMES TO THE SD CARD")                                \

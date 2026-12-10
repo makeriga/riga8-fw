@@ -20,6 +20,7 @@ vumeter.cpp
 riga8lights.cpp # RIGA-8 LED chain; replaces vumeter.cpp when RIGA8_BOARD is set
 riga8ui.cpp # RIGA-8 boot screen, menu skin, logo and chime
 riga8covers.cpp # RIGA-8 cover browser (box art, preview, info card)
+riga8home.cpp # RIGA-8 UI v2 home screen: hero, rows of cards, game page (riga8home.h)
 riga8cards.cpp # RIGA-8 UI v2 cards: ident, PAUZE, IESTATĪJUMI (riga8cards.h)
 riga8lang.cpp # RIGA-8 on-screen text, LV and EN (riga8lang.h)
 soundrecorder.cpp
