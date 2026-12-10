@@ -7,7 +7,7 @@ flashing a console.
 
 ```sh
 hosttest/covers/build.sh                                         # -> hosttest/covers/covers_host
-python3 hosttest/covers/make_test_card.py ../riga8-games /tmp/card --recent 3 --music # fake roms + metadata
+python3 hosttest/covers/make_test_card.py ../riga8-games /tmp/card --recent 3 --music --books --tv # fake roms + metadata
 hosttest/covers/render.sh /tmp/card /roms/NES "1:sel=1 300:shot 301:start 360:shot" /tmp/out
 ```
 
@@ -31,7 +31,9 @@ reads take no time here, so loading looks faster than on the console.
 
 `make_test_card.py` builds the card from riga8-games' own `tools/metadata.py` (every game's
 metadata.txt, box art, hero, preview; random bytes for the ROMs) and leaves a few games without
-a hero, a preview or metadata, to show the fallbacks.
+a hero, a preview or metadata, to show the fallbacks. `--books` copies riga8-games' books to
+`/books` (their drawn plates converted by `book555.py`, the others missing, as the reader must
+cope with) and adds a short test book with a cover; `--tv` puts two channels in `/tv`.
 
 `shim/` holds the host stand-ins: FatFs over POSIX (`shim/host_fs.cpp`) (case-insensitive like FAT), the few
 `Frens::` helpers, `RomLister`. The two sources are compiled through links in `obj/` so
@@ -73,3 +75,10 @@ Steps are `FRAME:ACTION`: `up` `down` `left` `right` `a` `b` `select` `start`, `
 `/recent_NES.txt` and starts the home again, as coming back from a game does. Each shot prints
 the focus and the time one frame takes to draw on this PC. `--slices N` (default 3) is how many
 slices of file work run per frame; file reads take no time here.
+
+LASĪTAVA and TV run here too: A on a book opens the reader (the shot then describes the
+reader's page), its place goes to `/SAVES/books.txt` on the card (delete it to start over);
+a TV channel played is not added to the recent list. Idle is as on the console: 3 minutes
+without a press start a random channel ("tv watch", the home is begun again), or with no
+channels the screensaver ("screensaver"); `--idle N` makes it N frames. While a book is read
+the light line's level is printed as it changes ("leds N/2048").

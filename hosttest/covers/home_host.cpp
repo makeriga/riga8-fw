@@ -11,7 +11,10 @@
 //   shot                                   write OUTDIR/fFRAME.ppm
 //   end                                    stop
 // A game started (A / SĀKT) is "played": it goes to the recently played list, the home is
-// ended and begun again, as when the console comes back from a game.
+// ended and begun again, as when the console comes back from a game. A TV channel (/tv) is
+// played the same way but not listed. Idle is as in menu.cpp: after 3 minutes without a
+// press a TV channel starts in watch mode ("tv watch"), or with no channels the screensaver
+// ("screensaver"); --idle N makes it N frames instead, for short scripts.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -140,6 +143,7 @@ int main(int argc, char **argv)
     const char *outdir = argv[2];
     bool firstBoot = false;
     int pads = 1, slices = 3;
+    int idleScale = 0; // --idle N: the idle checks see N frames as 3 minutes
     for (int i = 4; i < argc; i++)
     {
         if (!strcmp(argv[i], "--first-boot"))
@@ -148,6 +152,8 @@ int main(int argc, char **argv)
             pads = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--slices") && i + 1 < argc)
             slices = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--idle") && i + 1 < argc)
+            idleScale = atoi(argv[++i]);
     }
     if (const char *l = getenv("R8_LANG"))
         r8lang::current = (uint8_t)atoi(l);
@@ -175,6 +181,7 @@ int main(int argc, char **argv)
     const int last = steps.empty() ? 0 : steps.back().first;
     size_t k = 0;
     int holdB = 0;
+    int lastInput = 0, lastLed = -2;
     for (int frame = 0; frame <= last; frame++)
     {
         uint32_t pushed = 0, held = 0;
@@ -199,12 +206,15 @@ int main(int argc, char **argv)
         if (holdB > 0)
             held |= r8home::BTN_B, holdB--;
         held |= pushed;
+        if (held)
+            lastInput = frame;
         r8home::tick(frame, pads);
         switch (r8home::input(pushed, held))
         {
         case r8home::ACT_PLAY:
             printf("frame %d: play %s\n", frame, r8home::actionPath());
-            addRecent(r8home::actionPath());
+            if (!r8home::isTvPath(r8home::actionPath()))
+                addRecent(r8home::actionPath());
             r8home::end();
             r8home::begin(pads, false); // back from the game
             break;
@@ -228,6 +238,31 @@ int main(int argc, char **argv)
             shot(outdir, frame);
         for (int s = 0; s < slices && r8home::work(); s++)
         {
+        }
+        {
+            // idle, as menu.cpp's home loop (no music plays here)
+            int idleFor = frame - lastInput;
+            if (idleScale > 0)
+                idleFor = idleFor * (60 * 180) / idleScale;
+            if (r8home::tvIdle(idleFor))
+            {
+                printf("frame %d: tv watch %s\n", frame, r8home::actionPath());
+                r8home::end();
+                r8home::begin(pads, false); // any button: back home
+                lastInput = frame;
+            }
+            else if (r8home::idle(idleFor))
+            {
+                printf("frame %d: screensaver\n", frame);
+                lastInput = frame;
+            }
+        }
+        {
+            // the light line while reading (eighths of the book)
+            int led = r8home::ledProgress();
+            if ((led < 0 ? -1 : led / 64) != (lastLed < 0 ? -1 : lastLed / 64))
+                printf("frame %d: leds %d/2048\n", frame, led);
+            lastLed = led;
         }
         if (stop)
             break;
