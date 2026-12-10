@@ -29,6 +29,9 @@
 #include "InfoNES_NSF.h"
 #include "zapper.h"
 #include "nes_palettes.h"
+#if RIGA8_BRANDING
+#include "riga8lang.h"
+#endif
 // pico-bootLoader attract mode may start this emulator with a random game from
 // here (bootloader builds only, see pico_shared/attract.h).
 FRENS_ATTRACT_DIRS("/roms/NES");
@@ -575,6 +578,17 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
 
         auto pushed = v & ~prevButtons[i];
 
+#if RIGA8_BRANDING
+        // RĪGA-8: no hidden hotkeys in a game (FPS overlay, sound recorder, quick save and
+        // load, palette, screen mode, light line...). IZVĒLE + SĀKT opens PAUZE, which has
+        // everything a player needs; the rest is in SERVISS.
+        if ((p1 & SELECT) && (pushed & START) && !IsNSF)
+        {
+            FrensSettings::savesettings();
+            paletteChangedByHotkey = false;
+            showSettings = true;
+        }
+#else
         if (p1 & START)
         {
             if (pushed & A) // Toggle frame rate
@@ -669,6 +683,7 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
             }
 #endif
         }
+#endif // RIGA8_BRANDING
 
         prevButtons[i] = v;
     }
@@ -1137,6 +1152,18 @@ static void paceFrame(bool init)
 #endif
 }
 
+#if RIGA8_BRANDING && HSTX
+// The console info games read at $5FF8-$5FFF (InfoNES_Mapper_000.cpp, riga8-games
+// docs/CONSOLE.md): bytes 6 and 7, the language and the flags, as they are now.
+extern BYTE InfoNES_ConsoleInfo[8];
+static void updateConsoleInfo()
+{
+    int pads = riga8v2::padsMask();
+    InfoNES_ConsoleInfo[6] = r8lang::current;
+    InfoNES_ConsoleInfo[7] = r8lang::infoFlags | (pads == 3 ? R8INFO_FLAG_TWO_PADS : 0);
+}
+#endif
+
 int InfoNES_LoadFrame()
 {
 //      if (pendingLoadState) {         // perform at frame start
@@ -1210,10 +1237,22 @@ int InfoNES_LoadFrame()
     }
 #endif
    
+#if RIGA8_BRANDING && HSTX
+    updateConsoleInfo();
+#endif
     if (showSettings && !IsNSF)
     {
         showSettings = false;
+#if RIGA8_BRANDING && HSTX
+        // PAUZE (UI v2) instead of the settings list, which is SERVISS now
+        int rval = riga8v2::pauseMenu(romName, Emulator_SaveState, Emulator_LoadState);
+        if (rval == PAUSE_RESULT_LOAD_FAILED)
+        {
+            reset = true;
+        }
+#else
         int rval = showSettingsMenu(true);
+#endif
         if (rval == 3)
         {
             reset = true;
@@ -1808,14 +1847,22 @@ int main()
             if ( !Frens::isPsramEnabled() ) 
             {
                 // Lagrange Point  needs PSRAM for its memory requirements.
+#if RIGA8_BRANDING
+                strcpy(ErrorMessage, r8lang::G(r8lang::MSG_LAGRANGE));
+#else
                 strcpy(ErrorMessage, "Lagrange Point needs PSRAM to run.");
+#endif
                 selectedRom[0] = 0;
                 continue;
             }
             if ( !settings.flags.overclock ) 
             {
                 // Lagrange Point  needs overclocking to run.
+#if RIGA8_BRANDING
+                strcpy(ErrorMessage, r8lang::G(r8lang::MSG_LAGRANGE));
+#else
                 strcpy(ErrorMessage, "Set Overclock ON in settings menu.");
+#endif
                 selectedRom[0] = 0;
                 continue;
             }
@@ -1830,7 +1877,10 @@ int main()
         reset = resetGame = loadSaveStateMenu = false;
         applyNesPalette(); // the settings menu in the rom browser may have changed it
         showPaletteMessage = false;
-        paletteMessageRequested = true; // name the palette in use as the game starts
+        paletteMessageRequested = !RIGA8_BRANDING; // name the palette in use as the game starts (not on RĪGA-8: nothing technical on screen)
+#if RIGA8_BRANDING && HSTX
+        updateConsoleInfo(); // before the game's first read of $5FF8
+#endif
         printf("NES palette: %s\n", NesPaletteNames[settings.flags.nesPalette]);
         //EXT_AUDIO_MUTE_INTERNAL_SPEAKER(settings.flags.fruitJamEnableInternalSpeaker == 0);
         EXT_AUDIO_SETVOLUME(settings.fruitjamVolumeLevel);
@@ -1870,7 +1920,7 @@ int main()
             }
             else if (!romSelector_.init(ROM_FILE_ADDR) ) {
 #if RIGA8_BRANDING
-                strcpy(ErrorMessage, "Not a game ROM file.");
+                strcpy(ErrorMessage, r8lang::G(r8lang::MSG_NOT_A_GAME));
 #else
                 strcpy(ErrorMessage, "Not a NES ROM file.");
 #endif
