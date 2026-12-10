@@ -24,6 +24,7 @@
 #include "RomLister.h"
 #include "riga8ui.h"
 #include "riga8covers.h"
+#include "riga8lang.h"
 #undef DIR // ff.h maps FatFs DIR onto FF_DIR; here DIR is the POSIX one
 
 HostSettings settings = {{0}};
@@ -236,6 +237,8 @@ int main(int argc, char **argv)
     });
     for (auto &n : names)
         list.add(n.second.c_str(), !n.first);
+    if (const char *l = getenv("R8_LANG")) // 0 Latvian (the default), 1 English
+        r8lang::current = (uint8_t)atoi(l);
     r8ui::menuLayout = r8ui::LAYOUT_COVERS;
     if (!r8covers::begin(list, g_cwd.c_str()))
     {
