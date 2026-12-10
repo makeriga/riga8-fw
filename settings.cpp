@@ -3,6 +3,9 @@
 #include <string.h>
 #include <strings.h> // for strcasecmp
 #include "vumeter.h"
+#if RIGA8_BRANDING
+#include "riga8lang.h"
+#endif
 struct settings settings;
 namespace FrensSettings
 {
@@ -130,6 +133,7 @@ namespace FrensSettings
         printf("nesPalette: %d\n", settings.flags.nesPalette);
         printf("snesButtonLayout: %d\n", settings.flags.snesButtonLayout);
         printf("tateMode: %d\n", settings.flags.tateMode);
+        printf("language: %d\n", settings.flags.language);
         printf("\n");
     }
     void resetsettings(struct settings *settingsPtr)
@@ -175,7 +179,14 @@ namespace FrensSettings
         settings.flags.unusedVideoClockFix = 0; // retired bit, see settings.h
         settings.flags.snesButtonLayout = 0; // default: NES layout, the buttons games have always used
         settings.flags.tateMode = 0; // default: vertical games turned upright for a normal monitor
-        settings.flags.reserved = 0;  // clear spare bits
+        settings.flags.language = 0; // Latvian
+#if RIGA8_BRANDING
+        // RĪGA-8 (owner's choice): the strongest CRT look the HSTX driver has (8:7, scanlines,
+        // the LCD type, which also darkens every other column: a grille) and video with sound.
+        settings.screenMode = ScreenMode::SCANLINE_8_7;
+        settings.scanlineType = (uint8_t)ScanlineType::LCD;
+        settings.flags.useDVIModeForHDMI = 0;
+#endif
         if (emulatorType == emulators::ARCADE)
         {
             // All arcade games share one settings file, so they share one currentDir as well.
@@ -227,6 +238,30 @@ namespace FrensSettings
 #endif
     }
 
+    // Takes over a file of the previous version: 115 has the same size and layout, with the
+    // spare bit where `language` is now. On RĪGA-8 the picture and sound settings are set to the
+    // new defaults once (resetsettings), so consoles that already have a settings file get them
+    // too; everything else is kept. The HDMI video mode chosen by the "Keep this picture?" probe
+    // is not in this file (FlashParams), so it stays as it is.
+    static bool migrateSettings()
+    {
+        if (settings.version != 115)
+        {
+            return false;
+        }
+        printf("Settings: version 115 taken over as %d\n", SETTINGS_VERSION);
+        settings.flags.language = 0;
+#if RIGA8_BRANDING
+        settings.screenMode = ScreenMode::SCANLINE_8_7;
+        settings.scanlineType = (uint8_t)ScanlineType::LCD;
+        settings.flags.useDVIModeForHDMI = 0;
+        settings.flags.useExtAudio = 0; // as the settings menu pairs it with DVI+A
+        settings.flags.displayFrameRate = 0; // its START + A hotkey is gone, and so is its menu entry
+#endif
+        settings.version = SETTINGS_VERSION;
+        return true;
+    }
+
     void loadsettings()
     {
         // FIL ~600 bytes, DIR ~80 bytes, FILINFO ~280 bytes - put on heap
@@ -243,6 +278,7 @@ namespace FrensSettings
         }
         UINT br;
         FRESULT fr;
+        bool migrated = false;
         // Load settings from file
         printf("Loading settings\n");
         // determine size of settings file
@@ -269,8 +305,14 @@ namespace FrensSettings
                     }
                     else
                     {
+                        // An older version that can be taken over is, and saved as the new one
+                        // once the file is closed
+                        if (br == sizeof(settings) && migrateSettings())
+                        {
+                            migrated = true;
+                        }
                         // If file is corrupt, reset settings to default
-                        if (br != sizeof(settings)  || settings.version != SETTINGS_VERSION)
+                        else if (br != sizeof(settings)  || settings.version != SETTINGS_VERSION)
                         {
                             if (settings.version != SETTINGS_VERSION) {
                                 printf("File %s has wrong version %d, expected %d\n", getSettingsFileName(), settings.version, SETTINGS_VERSION);
@@ -286,6 +328,10 @@ namespace FrensSettings
                         }
                     }
                     f_close(fil);
+                    if (migrated)
+                    {
+                        savesettings();
+                    }
                 }
                 else
                 {
@@ -317,6 +363,9 @@ namespace FrensSettings
         Frens::f_free(fil);
         Frens::f_free(dir);
         Frens::f_free(fno);
+#if RIGA8_BRANDING
+        r8lang::current = settings.flags.language;
+#endif
         printsettings();
     }
     // Get the current emulator type, this may be different from emulatorTypeForSettings when in multi-emulator mode

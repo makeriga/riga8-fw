@@ -6,7 +6,9 @@
 
 
 extern struct settings settings;
-#define SETTINGS_VERSION 115
+// 116: the last spare flag became `language` (RĪGA-8). A 115 file is the same size and layout
+// and is taken over by loadsettings() (migrateSettings), not reset.
+#define SETTINGS_VERSION 116
 
 struct settings
 {
@@ -52,8 +54,8 @@ struct settings
         uint32_t unusedVideoClockFix : 1; // Retired with 384 MHz: was the Video Clock Fix (HSTX from PLL_USB). Older saved files may hold 1 here, so reuse it only with a SETTINGS_VERSION bump.
         uint32_t snesButtonLayout : 1; // NES only, in game (not the menu or hotkeys): 1 = SNES layout, NES B/A on the left/bottom face button (SNES Y/B) of a pad with four, 0 = NES layout (SNES B/A). The spare bits (0) of older saved files select NES.
         uint32_t tateMode : 2;         // Vertical arcade games: 0 = Off, picture turned upright for a normal monitor; 1 = Bottom left, tate for a monitor turned clockwise (its bottom edge on the left); 2 = Bottom right, tate for a monitor turned counter-clockwise. The spare bits (0) of older saved files select 0.
-        uint32_t reserved : 1;         // spare bits for future flags; reset to 0
-    } flags; // 31 bits used + 1 reserved = full 32-bit container
+        uint32_t language : 1;         // RĪGA-8 screens: 0 = Latvian, 1 = English (riga8lang.h). Was the spare bit (0 in older files: Latvian).
+    } flags; // 32 bits used: the container is full, a new flag needs a new field and a SETTINGS_VERSION bump
 
 };
 namespace FrensSettings
