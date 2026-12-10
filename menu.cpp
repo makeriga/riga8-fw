@@ -2506,10 +2506,14 @@ namespace riga8v2
     }
 
     // ------------------------------------------------------------------ PAUZE
-    static bool quickSaveExists()
+    // PAUZE runs on the game's stack, under the emulator's frames, and SERVISS can open on top
+    // of it: its path buffers are static (it is never re-entered) and these helpers stay out of
+    // its frame.
+    static char s_pausePath[FF_MAX_LFN];
+    static __attribute__((noinline)) bool quickSaveExists()
     {
-        char path[FF_MAX_LFN];
-        getQuickSavePath(path, sizeof(path));
+        char *path = s_pausePath;
+        getQuickSavePath(path, sizeof(s_pausePath));
         return Frens::fileExists(path);
     }
 
@@ -2530,7 +2534,7 @@ namespace riga8v2
         return fr == FR_OK || fr == FR_EXIST;
     }
 
-    static void titleFit(const char *in, char *out, size_t cap)
+    static __attribute__((noinline)) void titleFit(const char *in, char *out, size_t cap)
     {
         // as much of the name as fits the card (156 px), "..." when cut
         snprintf(out, cap, "%s", in);
@@ -2567,7 +2571,8 @@ namespace riga8v2
         scaleMode8_7_ = Frens::applyScreenMode(ScreenMode::NOSCANLINE_1_1);
         gridBegin();
 
-        char title[96] = "", name[96];
+        static char title[96], name[96];
+        title[0] = 0;
         if (r8covers::gameTitle(Frens::getCrcOfLoadedRom(), romPath, name, sizeof(name)))
             titleFit(name, title, sizeof(title));
 
@@ -2604,8 +2609,8 @@ namespace riga8v2
                     break;
                 case PAUSE_SAVE:
                 {
-                    char path[FF_MAX_LFN];
-                    getQuickSavePath(path, sizeof(path));
+                    char *path = s_pausePath;
+                    getQuickSavePath(path, sizeof(s_pausePath));
                     if (haveSave && !ask(m, r8lang::T(r8lang::ASK_OVERWRITE), nullptr, true))
                         break;
                     const bool ok = saveFolders() && savefn(path) == 0;
@@ -2623,8 +2628,8 @@ namespace riga8v2
                     }
                     if (!ask(m, r8lang::T(r8lang::ASK_LOAD), r8lang::T(r8lang::ASK_LOSE), true))
                         break;
-                    char path[FF_MAX_LFN];
-                    getQuickSavePath(path, sizeof(path));
+                    char *path = s_pausePath;
+                    getQuickSavePath(path, sizeof(s_pausePath));
                     const bool ok = loadfn(path) == 0;
                     printf("PAUZE: load from %s %s\n", path, ok ? "done" : "failed");
                     // a state that did not load leaves the game in pieces: home, as before
