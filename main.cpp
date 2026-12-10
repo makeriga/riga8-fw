@@ -40,6 +40,9 @@ extern "C" const unsigned char embedded_nes_rom[];
 extern "C" const unsigned int embedded_nes_rom_len;
 #endif
 bool isFatalError = false;
+#if RIGA8_BRANDING && HSTX
+static int tvPlaying = 0; // the game is a TV channel: 1 from its card, 2 in watch mode (riga8v2::tvMode)
+#endif
 //static bool pendingLoadState = false;
 char *romName;
 bool showSettings = false;
@@ -731,6 +734,24 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
         }
     }
 
+#if RIGA8_BRANDING && HSTX
+    // A TV channel (riga8-games docs/CONSOLE.md): B held for a second goes home; started by
+    // the idle home (watch mode), any button does. PAUZE works as in a game.
+    if (tvPlaying)
+    {
+        static DWORD tvPrev = 0;
+        static int tvBHeld = 0;
+        const DWORD now = prevButtons[0] | prevButtons[1];
+        if (tvPlaying == 2 && (now & ~tvPrev))
+            reset = true;
+        tvBHeld = (now & B) ? tvBHeld + 1 : 0;
+        if (tvBHeld >= 60)
+            reset = true;
+        if (reset)
+            tvBHeld = 0;
+        tvPrev = now;
+    }
+#endif
     if (reset && !IsNSF)
     {
         saveNVRAM();
@@ -1880,6 +1901,8 @@ int main()
         paletteMessageRequested = !RIGA8_BRANDING; // name the palette in use as the game starts (not on RĪGA-8: nothing technical on screen)
 #if RIGA8_BRANDING && HSTX
         updateConsoleInfo(); // before the game's first read of $5FF8
+        tvPlaying = riga8v2::tvMode;
+        riga8v2::tvMode = 0;
 #endif
         printf("NES palette: %s\n", NesPaletteNames[settings.flags.nesPalette]);
         //EXT_AUDIO_MUTE_INTERNAL_SPEAKER(settings.flags.fruitJamEnableInternalSpeaker == 0);
