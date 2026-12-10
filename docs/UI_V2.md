@@ -31,6 +31,49 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - Smooth row and focus motion at 60 fps (the cover browser's per-scanline compositor and
   background loader carry over). Card art and heroes in PSRAM, loaded nearest-first.
 
+### Home screen (as built, stage 2)
+
+`pico_shared/riga8home.cpp` (`riga8home.h`), its loop `riga8v2::home()` in `menu.cpp`; on a PC
+`hosttest/covers/home_host` renders it (README there).
+
+- **Content.** Every `.nes` / `.fds` / `.nsf` in `/roms/NES` (else `/NES`, `/roms`), keyed by
+  CRC through the cover browser's `/metadata/NES/crc.idx`. Text from `descr` with the RĪGA-8
+  tags (`tagline_lv`, `desc_lv`, `modes`, `shelf`, `releasedate`); an English tagline stands in
+  when `tagline_lv` is missing (no game has one yet). Up to 400 games, 160 card pictures and
+  6 heroes, all in PSRAM (about 1.3 MB); without PSRAM, or with no games, the old browser
+  comes up as before.
+- **Hero.** `images/hero` 256 x 144; else the `.r8m` preview's first frame (rows 24-95,
+  doubled); else a band of the box art; else a generated picture (chocolate-to-black, the
+  speedlines, the game's initials). Never an empty hole. Cross-fades when the focus moves.
+  The preview does not play in the hero yet.
+- **Rows** (each remembers its position): TURPINĀT (the recent list, 10), DIVIEM (first with
+  two pads), JAUNUMI (10 newest by `releasedate`, ties by file name), one per `shelf` in
+  CONSOLE.md order, VISAS SPĒLES (A-Z, every ROM, with or without metadata), MŪZIKA (WAVs in
+  `/music`, A plays / stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old
+  cover browser over all folders, where B at the card's root comes back home). LASĪTAVA and TV
+  are marked in `buildRows()` for stage 3. The featured hero (focus on the hero) is the newest
+  game. Rows are built once the catalog is read (at most 1.5 s, then rebuilt when idle).
+- **Controls.** UP / DOWN rows, LEFT / RIGHT along; A opens the game page, SĀKT plays at once,
+  IZVĒLE opens the page too, B goes up a row (held 1 s: to the hero, every row back at its
+  start). Edges bump: the row or the hero nudges (no sound, no LED flick yet). From the hero
+  UP reaches LV | EN (A switches, everything redraws).
+- **Game page** (S3): title, pads and info, the description in the current language (22
+  columns, scrolls by itself after 4 s, UP / DOWN scroll), SPĒLĒT and PULTS (the controller
+  page), LĪDZĪGAS (same shelf; DOWN, the page slides up under the top bar).
+- **First power-on.** No `/.riga8_welcome` on the card: after the ident (and the video-mode
+  probe) the language page (LATVIEŠU / ENGLISH, saved in the settings, then the marker file is
+  written), then home with SĀC ŠEIT first in the top row, focused. A on it: the controller page
+  (`shapes/controller-face.png` from the brand pack, `tools/make_home_assets.py`), each control
+  lights as it is pressed. Once the recent list has a game, SĀC ŠEIT moves to the end of the
+  top row.
+- **Timing.** Drawing a frame costs about 2.3x the screensaver's scene (host measurement);
+  file work runs after drawing until 11 ms into the frame, a slice at a time (one
+  open-seek-read-close), focus first, then the cards on screen nearest-first, then the rest.
+- **Not as in the mockups:** no line of hints under the focused card (the hint bar says it,
+  and the mockup's "SĀKT INFORMĀCIJA" contradicts the controls); the game page offers
+  SPĒLĒT and PULTS, not modes (the firmware cannot pick a game's mode); no progress bars on
+  TURPINĀT cards (nothing records progress); the generated hero for games without pictures.
+
 ## 2. Controls (the same on every screen)
 
 D-pad moves (UP/DOWN rows, LEFT/RIGHT along a row; a row remembers its position), A opens,
