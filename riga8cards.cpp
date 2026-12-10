@@ -397,6 +397,43 @@ namespace r8card
         m.nHints = 2;
     }
 
+    // ------------------------------------------------------------------ the video mode probe
+    static void probeBoth(int y, r8lang::Id id, int ty, int scale, C3 c, int arg = -1)
+    {
+        char s[64];
+        for (int lang = 0; lang < 2; lang++)
+        {
+            const char *f = r8lang::T(id, lang);
+            if (arg >= 0)
+                snprintf(s, sizeof(s), f, arg);
+            else
+                snprintf(s, sizeof(s), "%s", f);
+            textCentred(y, s, W / 2, lang ? ty + 10 * scale + 1 : ty, lang ? DIM : c, lang ? 1 : scale);
+        }
+    }
+
+    void probeRow(int y, const char *modeName, int secondsLeft, bool saved)
+    {
+        // a frame at the very edge shows how much of the picture the display crops
+        const bool edge = y < 2 || y >= 238;
+        fill(y, 0, W - 1, edge ? SILK : BLACK);
+        fill(y, 0, 1, SILK);
+        fill(y, W - 2, W - 1, SILK);
+        lightBar(y, 60, 24, 259, 25);
+        probeBoth(y, r8lang::VM_TITLE, 36, 2, CREAM);
+        if (saved)
+        {
+            probeBoth(y, r8lang::VM_SAVED, 116, 2, CREAM);
+            return;
+        }
+        if (modeName)
+            textCentred(y, modeName, W / 2, 78, DIM);
+        probeBoth(y, r8lang::VM_QUESTION, 100, 2, CREAM);
+        probeBoth(y, r8lang::VM_KEEP, 140, 1, CREAM);
+        probeBoth(y, r8lang::VM_NEXT, 172, 1, SILK, secondsLeft);
+        probeBoth(y, r8lang::VM_RETRY, 204, 1, DIM);
+    }
+
     // ------------------------------------------------------------------ the ident
     // Speedline bands (brand pack: rows that run solid silk to a break, then gold dashes that
     // shrink to the right; 2 px bars on a 5 px pitch), as stream.py speedband().

@@ -12,6 +12,10 @@
 #include "gamepad.h"
 #include "nespad.h"
 #include "tusb.h"
+#if RIGA8_BRANDING && HSTX
+#include "riga8ui.h"
+#include "riga8cards.h"
+#endif
 
 namespace videomode
 {
@@ -108,6 +112,30 @@ namespace videomode
         }
     }
 
+#if RIGA8_BRANDING
+    // RĪGA-8: the R8 font and brand colours (riga8cards.cpp probeRow)
+    static void drawScreen(int secondsLeft)
+    {
+        char name[32];
+        snprintf(name, sizeof(name), "%s", video_output_mode_name(video_output_get_mode_id()));
+        for (char *p = name; *p; p++)
+            *p = (char)toupper((unsigned char)*p);
+        for (int y = 0; y < 240; y++)
+        {
+            r8card::probeRow(y, name, secondsLeft, false);
+            r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+        }
+    }
+
+    static void drawMessage(const char *)
+    {
+        for (int y = 0; y < 240; y++)
+        {
+            r8card::probeRow(y, nullptr, 0, true);
+            r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+        }
+    }
+#else
     static void drawScreen(int secondsLeft)
     {
         const uint16_t bg = rgb555(16, 8, 48);
@@ -147,6 +175,7 @@ namespace videomode
         }
         drawText(text, -1, 140, 2, rgb555(130, 255, 170));
     }
+#endif
 
     // ---------------------------------------------------------------- buttons
     // Buttons of both controller ports (and USB pads), NES order: 0x01 A,

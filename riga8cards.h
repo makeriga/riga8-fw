@@ -110,6 +110,11 @@ namespace r8card
     // Power-on ident, 7.5 s on the "Rīga dimd!" sound: the speedlines run in, the eight
     // light-line colours sweep under the mark (the LEDs do the same, ledsIdentFrame), the gold
     // wordmark lands on "dimd!", IZKLAIDES SISTĒMA and the credit line follow.
+    // ---- the first power-on's "Keep this picture?" probe (videomode.cpp). Nobody has picked a
+    // language yet, so every line is in Latvian with the English under it. saved: the
+    // confirmation instead of the question.
+    void probeRow(int y, const char *modeName, int secondsLeft, bool saved);
+
     static const int IDENT_FRAMES = 450;  // the sound's length at 60 fps
     static const int IDENT_LAND = 78;     // the wordmark lands ("dimd!", 1.30 s)
     static const int IDENT_FADE = 30;     // fade to the menu at the end
