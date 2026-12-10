@@ -61,12 +61,11 @@ handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
 ## 5. Ident, sting and UI sounds
 
 Power-on: the wordmark lands with the light line sweeping (LEDs in step) on the
-*Rīga dimd!* ident, then set bit 0 above. Launching a game plays nothing: the game goes straight to its title. The note tables
-are shared with the games (riga8-games `docs/console/riga-dimd-*.txt`); `riga8ui::chime`
-plays them over the video link's audio. Move / open / back sounds from one small table.
-
-Power-on plays `riga-dimd-ident.wav` from flash (22 kHz, 8 bits, about 116 KB); the sting
-is an APU table the games share.
+*Rīga dimd!* ident, then set bit 0 above. Launching a game plays nothing: the game goes
+straight to its title. The ident is a WAV played from flash (riga8-games
+`docs/console/riga-dimd-ident.wav`, 22 kHz, 8 bits, about 130 KB) over the video link's
+audio; the APU sting table is only for games running off the console. Move / open / back
+sounds come from one small table.
 
 Sound bugs found while checking the sting, which affect every game (`infones/InfoNES_pAPU.cpp`,
 `main.cpp`):
