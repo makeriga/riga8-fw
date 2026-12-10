@@ -33,3 +33,6 @@ FRESULT f_opendir(DIR *dp, const char *path);
 FRESULT f_readdir(DIR *dp, FILINFO *fno);
 FRESULT f_closedir(DIR *dp);
 FRESULT f_getcwd(char *buf, UINT len);
+FRESULT f_unlink(const char *path);
+FRESULT f_mkdir(const char *path);
+#define FR_EXIST 8

@@ -1,0 +1,237 @@
+// Host harness for the RĪGA-8 home screen (pico_shared/riga8home.cpp, with riga8ui / riga8cards /
+// riga8lang): drives it with a script of pad presses against a folder that stands in for the SD
+// card, and writes frames as PPM. See README.md.
+//
+//   home_host CARD_ROOT OUTDIR "SCRIPT" [--first-boot] [--pads N] [--slices N]
+//
+// SCRIPT: space-separated "FRAME:ACTION" steps. Actions:
+//   up down left right a b select start   one press (pushed for a frame, then released)
+//   holdb                                  B held for 70 frames (home)
+//   pads=N                                 the pads plugged in (bit 0, bit 1)
+//   shot                                   write OUTDIR/fFRAME.ppm
+//   end                                    stop
+// A game started (A / SĀKT) is "played": it goes to the recently played list, the home is
+// ended and begun again, as when the console comes back from a game.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <string>
+#include <vector>
+#include <chrono>
+#include "ff.h"
+#include "FrensHelpers.h"
+#include "settings.h"
+#include "recentgames.h"
+#include "riga8ui.h"
+#include "riga8home.h"
+#include "riga8lang.h"
+
+extern std::string g_root, g_cwd;
+
+// The recently played list, as recentgames.cpp keeps it (/recent_NES.txt)
+namespace Frens
+{
+    namespace Recent
+    {
+        List *load()
+        {
+            List *l = (List *)calloc(1, sizeof(List));
+            FIL f;
+            if (f_open(&f, "/recent_NES.txt", FA_READ) != FR_OK)
+                return l;
+            std::string all(f.size, 0);
+            UINT got;
+            f_read(&f, &all[0], f.size, &got);
+            f_close(&f);
+            size_t i = 0;
+            while (i < all.size() && l->count < RECENTGAMES_MAX)
+            {
+                size_t j = all.find('\n', i);
+                if (j == std::string::npos)
+                    j = all.size();
+                std::string line = all.substr(i, j - i);
+                i = j + 1;
+                if (line.empty() || line[0] == '#')
+                    continue;
+                size_t a = line.find('|'), b = line.find('|', a + 1), c = line.find('|', b + 1);
+                if (c == std::string::npos)
+                    continue;
+                Entry &e = l->items[l->count++];
+                snprintf(e.emu, sizeof(e.emu), "%s", line.substr(0, a).c_str());
+                e.crc = (uint32_t)strtoul(line.substr(a + 1, b - a - 1).c_str(), nullptr, 16);
+                e.size = (uint32_t)strtoul(line.substr(b + 1, c - b - 1).c_str(), nullptr, 16);
+                snprintf(e.path, sizeof(e.path), "%s", line.substr(c + 1).c_str());
+            }
+            return l;
+        }
+        void free(List *l) { ::free(l); }
+    }
+}
+
+static void addRecent(const char *path)
+{
+    std::vector<std::string> lines;
+    FIL f;
+    if (f_open(&f, "/recent_NES.txt", FA_READ) == FR_OK)
+    {
+        std::string all(f.size, 0);
+        UINT got;
+        f_read(&f, &all[0], f.size, &got);
+        f_close(&f);
+        size_t i = 0;
+        while (i < all.size())
+        {
+            size_t j = all.find('\n', i);
+            if (j == std::string::npos)
+                j = all.size();
+            std::string line = all.substr(i, j - i);
+            i = j + 1;
+            if (!line.empty() && line[0] != '#' && line.find(path) == std::string::npos)
+                lines.push_back(line);
+        }
+    }
+    std::string out = "#PICORECENT1\nNES|0|0|" + std::string(path) + "\n";
+    for (auto &l : lines)
+        out += l + "\n";
+    f_open(&f, "/recent_NES.txt", FA_WRITE | FA_CREATE_ALWAYS);
+    UINT bw;
+    f_write(&f, out.data(), (UINT)out.size(), &bw);
+    f_close(&f);
+}
+
+static void shot(const char *outdir, int frame)
+{
+    static uint16_t line[320];
+    char path[512];
+    snprintf(path, sizeof(path), "%s/f%05d.ppm", outdir, frame);
+    FILE *f = fopen(path, "wb");
+    fprintf(f, "P6\n320 240\n255\n");
+    for (int y = 0; y < 240; y++)
+    {
+        r8home::row(y);
+        r8ui::outputRow(line, 256, 0);
+        for (int x = 0; x < 320; x++)
+        {
+            uint16_t v = line[x];
+            int r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
+            unsigned char rgb[3] = {(unsigned char)(r << 3 | r >> 2), (unsigned char)(g << 3 | g >> 2), (unsigned char)(b << 3 | b >> 2)};
+            fwrite(rgb, 1, 3, f);
+        }
+    }
+    fclose(f);
+    // the cost of drawing a frame here (the console is some 20-40x slower per row)
+    auto t0 = std::chrono::steady_clock::now();
+    for (int rep = 0; rep < 20; rep++)
+        for (int y = 0; y < 240; y++)
+            r8home::row(y);
+    auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count() / 20;
+    printf("shot %s  [%s]  draw %ld us\n", path, r8home::debugState(), (long)us);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4)
+    {
+        fprintf(stderr, "usage: %s CARD_ROOT OUTDIR SCRIPT [--first-boot] [--pads N] [--slices N]\n", argv[0]);
+        return 2;
+    }
+    g_root = argv[1];
+    const char *outdir = argv[2];
+    bool firstBoot = false;
+    int pads = 1, slices = 3;
+    for (int i = 4; i < argc; i++)
+    {
+        if (!strcmp(argv[i], "--first-boot"))
+            firstBoot = true;
+        else if (!strcmp(argv[i], "--pads") && i + 1 < argc)
+            pads = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--slices") && i + 1 < argc)
+            slices = atoi(argv[++i]);
+    }
+    if (const char *l = getenv("R8_LANG"))
+        r8lang::current = (uint8_t)atoi(l);
+    if (!r8home::begin(pads, firstBoot))
+    {
+        fprintf(stderr, "no home (no games found)\n");
+        return 1;
+    }
+    std::vector<std::pair<int, std::string>> steps;
+    {
+        std::string s = argv[3];
+        size_t i = 0;
+        while (i < s.size())
+        {
+            size_t j = s.find(' ', i);
+            if (j == std::string::npos)
+                j = s.size();
+            std::string tok = s.substr(i, j - i);
+            i = j + 1;
+            size_t c = tok.find(':');
+            if (c != std::string::npos)
+                steps.push_back({atoi(tok.c_str()), tok.substr(c + 1)});
+        }
+    }
+    const int last = steps.empty() ? 0 : steps.back().first;
+    size_t k = 0;
+    int holdB = 0;
+    for (int frame = 0; frame <= last; frame++)
+    {
+        uint32_t pushed = 0, held = 0;
+        bool doShot = false, stop = false;
+        for (; k < steps.size() && steps[k].first == frame; k++)
+        {
+            const std::string &a = steps[k].second;
+            using namespace r8home;
+            if (a == "up") pushed |= BTN_UP;
+            else if (a == "down") pushed |= BTN_DOWN;
+            else if (a == "left") pushed |= BTN_LEFT;
+            else if (a == "right") pushed |= BTN_RIGHT;
+            else if (a == "a") pushed |= BTN_A;
+            else if (a == "b") pushed |= BTN_B;
+            else if (a == "select") pushed |= BTN_SELECT;
+            else if (a == "start") pushed |= BTN_START;
+            else if (a == "holdb") holdB = 70, pushed |= BTN_B;
+            else if (a.rfind("pads=", 0) == 0) pads = atoi(a.c_str() + 5);
+            else if (a == "shot") doShot = true;
+            else if (a == "end") stop = true;
+        }
+        if (holdB > 0)
+            held |= r8home::BTN_B, holdB--;
+        held |= pushed;
+        r8home::tick(frame, pads);
+        switch (r8home::input(pushed, held))
+        {
+        case r8home::ACT_PLAY:
+            printf("frame %d: play %s\n", frame, r8home::actionPath());
+            addRecent(r8home::actionPath());
+            r8home::end();
+            r8home::begin(pads, false); // back from the game
+            break;
+        case r8home::ACT_LANGUAGE:
+            printf("frame %d: language %s\n", frame, r8lang::current ? "EN" : "LV");
+            break;
+        case r8home::ACT_SETTINGS:
+            printf("frame %d: settings\n", frame);
+            break;
+        case r8home::ACT_BROWSE:
+            printf("frame %d: browse\n", frame);
+            break;
+        case r8home::ACT_MUSIC:
+            printf("frame %d: music %s\n", frame, r8home::actionPath());
+            r8home::setMusicPlaying(r8home::actionPath());
+            break;
+        default:
+            break;
+        }
+        if (doShot)
+            shot(outdir, frame);
+        for (int s = 0; s < slices && r8home::work(); s++)
+        {
+        }
+        if (stop)
+            break;
+    }
+    r8home::end();
+    return 0;
+}

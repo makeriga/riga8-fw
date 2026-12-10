@@ -7,8 +7,8 @@ flashing a console.
 
 ```sh
 hosttest/covers/build.sh                                         # -> hosttest/covers/covers_host
-python3 hosttest/covers/make_test_card.py ../riga8-games /tmp/card # fake roms + metadata
-hosttest/covers/render.sh /tmp/card /roms "1:sel=1 300:shot 301:start 360:shot" /tmp/out
+python3 hosttest/covers/make_test_card.py ../riga8-games /tmp/card --recent 3 --music # fake roms + metadata
+hosttest/covers/render.sh /tmp/card /roms/NES "1:sel=1 300:shot 301:start 360:shot" /tmp/out
 ```
 
 The browser speaks Latvian, as a new console does; `R8_LANG=1 hosttest/covers/render.sh ...`
@@ -29,7 +29,11 @@ The card can be a real SD card's contents (`/metadata/NES/...` per METADATA.md, 
 FOLDER); the browser writes `/metadata/NES/crc.idx` there as it does on the console. File
 reads take no time here, so loading looks faster than on the console.
 
-`shim/` holds the host stand-ins: FatFs over POSIX (case-insensitive like FAT), the few
+`make_test_card.py` builds the card from riga8-games' own `tools/metadata.py` (every game's
+metadata.txt, box art, hero, preview; random bytes for the ROMs) and leaves a few games without
+a hero, a preview or metadata, to show the fallbacks.
+
+`shim/` holds the host stand-ins: FatFs over POSIX (`shim/host_fs.cpp`) (case-insensitive like FAT), the few
 `Frens::` helpers, `RomLister`. The two sources are compiled through links in `obj/` so
 their `#include "..."` find the shims first.
 
@@ -51,3 +55,21 @@ hosttest/covers/cards_host /tmp/cards game.ppm   # PPM files; game.ppm: a 256 x 
 hosttest/covers/cards_host --check-strings       # every table string has glyphs and fits the grid store
 hosttest/covers/cards_host --ident-wav /tmp/i.wav # the ident's sound as the console decodes it
 ```
+
+## home_host: the home screen
+
+`build.sh` also builds `home_host`, which runs `pico_shared/riga8home.cpp` (the UI v2 home
+screen) against the card frame by frame, as `riga8v2::home()` does on the console, and writes
+PPM frames.
+
+```sh
+hosttest/covers/home_host /tmp/card /tmp/out "150:shot 160:down 165:right 210:shot 220:a 270:shot"
+hosttest/covers/home_host /tmp/card /tmp/out "80:shot 90:a 150:shot" --first-boot  # language page first
+R8_LANG=1 hosttest/covers/home_host /tmp/card /tmp/out "150:shot" --pads 3      # English, two pads
+```
+
+Steps are `FRAME:ACTION`: `up` `down` `left` `right` `a` `b` `select` `start`, `holdb` (B held
+70 frames), `pads=N`, `shot`, `end`. Playing a game (SĀKT, or A on SPĒLĒT) adds it to
+`/recent_NES.txt` and starts the home again, as coming back from a game does. Each shot prints
+the focus and the time one frame takes to draw on this PC. `--slices N` (default 3) is how many
+slices of file work run per frame; file reads take no time here.

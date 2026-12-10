@@ -1,95 +1,97 @@
 #!/usr/bin/env python3
-"""A stand-in SD card for covers_host: fake ROMs in /roms with metadata in the standard
-layout (METADATA.md), box art cut from the riga8-games screenshots.
+"""A stand-in SD card for covers_host and home_host: one fake ROM per riga8-games game in
+/roms/NES, with the game's real metadata in the standard layout (METADATA.md), built by
+riga8-games' own tools/metadata.py from its metadata.txt files and screenshots.
 
-    make_test_card.py GAMES_REPO CARD_DIR
+    make_test_card.py GAMES_REPO CARD_DIR [--recent N] [--music] [--games NN-name ...]
+
+The ROMs are random bytes (the CRC is all the console needs to find the metadata). A few
+games are left incomplete on purpose, to show the fallbacks:
+    03-pirma-egle   no hero picture       (the hero comes from the preview's first frame)
+    05-saluts       no hero, no preview   (the hero is cut from the box art)
+    07-trolejbuss   text only             (the hero is generated)
+    zz-homebrew.nes no metadata at all    (only in VISAS SPĒLES)
+--recent N writes /recent_NES.txt with the first N games (TURPINĀT); --music puts two short
+songs in /music (the MŪZIKA row).
 """
+import argparse
+import math
 import os
 import random
 import struct
 import sys
+import wave
 import zlib
 
-from PIL import Image, ImageDraw
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tools"))
-import r8meta  # noqa: E402  (write_r8m, rgb555, fit)
-
-GAMES = [
-    ("02-riga-type", "RĪGA-TYPE", "Side-scrolling shooter over Rīga", "Shooter", "1-2",
-     "Fly a tram-sized starfighter down the Daugava, through the Central Market and out over Jūrmala.\n\n"
-     "Five stages, each with its own boss: the market gull, the rent collector and worse. Power-ups stack into "
-     "a wall of bullets; lose a life and you lose them all. Two players can fly together, sharing the screen and the score."),
-    ("01-sprotu-karba", "ŠPROTU KĀRBA", "Falling-block puzzle in a sprat tin", "Puzzle", "1-2",
-     "Every block is a sprat, and its colour is the way it faces: gold fish look left, smoked fish look right. "
-     "Rotate a piece and the whole piece turns round.\n\nFill a row with fish that all face one way for a Perfect Tin: "
-     "big points, and one row of the rising oil drains away. Versus mode pours oil into your rival's tin."),
-    ("03-pirma-egle", "PIRMĀ EGLE 1510", "", "Party", "1-2", "A short one."),
-    ("09-egle-pari-ielai", "EGLE PĀRI IELAI", "Get the tree across the street", "Action", "1", ""),
-]
-
-
-def first_shot(gdir):
-    d = os.path.join(gdir, "docs")
-    for name in ("title.png", "overview.png"):
-        if os.path.exists(os.path.join(d, name)):
-            return Image.open(os.path.join(d, name)).convert("RGB")
-    pngs = sorted(p for p in os.listdir(d) if p.endswith(".png")) if os.path.isdir(d) else []
-    return Image.open(os.path.join(d, pngs[0])).convert("RGB") if pngs else None
-
-
-def box(shot, name):
-    """A quick 160 x 216 box: band, screenshot, name."""
-    img = Image.new("RGB", (160, 216), (40, 10, 70))
-    dr = ImageDraw.Draw(img)
-    for y in range(216):
-        dr.line([(0, y), (159, y)], fill=(40 + y // 3, 10, 70 + y // 4))
-    dr.rectangle([0, 0, 159, 18], fill=(255, 70, 160))
-    dr.text((6, 4), "RIGA-8", fill=(255, 255, 255))
-    if shot:
-        s = shot.crop((0, 0, 256, 240)).resize((144, 135))
-        img.paste(s, (8, 26))
-    dr.text((8, 170), name.encode("ascii", "replace").decode(), fill=(255, 240, 200))
-    dr.text((8, 196), "MAKE RIGA", fill=(160, 220, 255))
-    return img
+NO_HERO = {"03-pirma-egle", "05-saluts", "07-trolejbuss"}
+NO_PREVIEW = {"05-saluts", "07-trolejbuss"}
+NO_ART = {"07-trolejbuss"}
 
 
 def main():
-    repo, card = sys.argv[1], sys.argv[2]
-    roms = os.path.join(card, "roms")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo")
+    ap.add_argument("card")
+    ap.add_argument("--recent", type=int, default=0)
+    ap.add_argument("--music", action="store_true")
+    ap.add_argument("--games", nargs="*")
+    a = ap.parse_args()
+    sys.path.insert(0, os.path.join(os.path.abspath(a.repo), "tools"))
+    import metadata as md  # noqa: E402  (riga8-games/tools/metadata.py)
+
+    roms = os.path.join(a.card, "roms", "NES")
     os.makedirs(roms, exist_ok=True)
-    meta = os.path.join(card, "metadata", "NES")
+    out_root = os.path.join(a.card, "metadata", "NES")
     rnd = random.Random(8)
-    for i, (gid, name, tag, genre, players, desc) in enumerate(GAMES):
-        body = bytes(rnd.getrandbits(8) for _ in range(40960 + i * 977))
-        rom = b"NES\x1a" + bytes(12) + body
-        open(os.path.join(roms, gid + ".nes"), "wb").write(rom)
+    recent = []
+    for i, gdir in enumerate(md.game_dirs(a.games)):
+        slug = os.path.basename(gdir)
+        body = bytes(rnd.getrandbits(8) for _ in range(24576 + i * 977))
+        rom = os.path.join(roms, slug + ".nes")
+        open(rom, "wb").write(b"NES\x1a" + bytes(12) + body)
         crc = "%08X" % (zlib.crc32(body) & 0xFFFFFFFF)
         c = crc[0]
-        if i == 3:
-            continue  # no metadata at all
-        os.makedirs(os.path.join(meta, "descr", c), exist_ok=True)
-        tags = f"<name>{name}</name>\n<genre>{genre}</genre>\n<players>{players}</players>\n"
-        tags += "<releasedate>20260301T000000</releasedate>\n<developer>MAKE RIGA</developer>\n<publisher>MAKE RIGA</publisher>\n"
-        if tag:
-            tags += f"<tagline>{tag}</tagline>\n"
-        if i == 0:
-            tags += "<rating>0.7</rating>\n"
-        tags += f"<desc>{desc.replace('&', '&amp;')}</desc>\n"
-        open(os.path.join(meta, "descr", c, crc + ".txt"), "w", encoding="utf-8").write(tags)
-        shot = first_shot(os.path.join(repo, "games", gid))
-        if i != 2:  # 03: text only
-            os.makedirs(os.path.join(meta, "images", "160", c), exist_ok=True)
-            art = box(shot, name)
-            with open(os.path.join(meta, "images", "160", c, crc + ".555"), "wb") as f:
-                f.write(struct.pack("<HH", *art.size) + r8meta.rgb555(art))
-        if i == 0 and shot:
-            os.makedirs(os.path.join(meta, "video", c), exist_ok=True)
-            d = os.path.join(repo, "games", gid, "docs")
-            frames = [r8meta.fit(Image.open(os.path.join(d, p)).convert("RGB").crop((0, 0, 256, 240)), 128, 120)
-                      for p in ("title.png", "tirgus.png", "daugava.png", "boss.png") if os.path.exists(os.path.join(d, p))]
-            r8meta.write_r8m(os.path.join(meta, "video", c, crc + ".r8m"), r8meta.fit(shot, 64, 60), frames, 150, True)
-        print(gid, crc)
+        if len(recent) < a.recent:
+            recent.append("NES|%s|%X|/roms/NES/%s.nes" % (crc, len(body) + 16, slug))
+        meta, desc, _ = md.parse_meta(os.path.join(gdir, "metadata.txt"))
+        p = {k: os.path.join(out_root, sub, c, crc + ext) for k, sub, ext in
+             (("txt", "descr", ".txt"), ("555", "images/160", ".555"),
+              ("r8m", "video", ".r8m"), ("hero", "images/hero", ".555"))}
+        for f in p.values():
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(p["txt"], "w", encoding="utf-8", newline="\n") as f:
+            f.write(md.descr_text(meta, desc))
+        shots = md.game_shots(gdir)
+        title = md.title_shot(gdir, meta, shots, None)
+        if slug not in NO_ART:
+            cover, _ = md.cover_for(gdir, meta["name"], title)
+            open(p["555"], "wb").write(md.pack16(cover, 5))
+        if slug not in NO_HERO:
+            hero = md.hero_for(gdir, meta, shots, title, None)
+            if hero is not None:
+                open(p["hero"], "wb").write(md.pack16(hero, 5))
+        if slug not in NO_PREVIEW:
+            frames = md.slides(gdir, meta, shots, md.named_title(shots) or title)
+            if frames:
+                md.write_r8m(p["r8m"], md.named_title(shots) or title or frames[0], frames,
+                             round(md.SLIDE_HOLD * 60), True)
+        print(slug, crc)
+    if not a.games:
+        body = bytes(rnd.getrandbits(8) for _ in range(16384))
+        open(os.path.join(roms, "zz-homebrew.nes"), "wb").write(b"NES\x1a" + bytes(12) + body)
+    if recent:
+        with open(os.path.join(a.card, "recent_NES.txt"), "w", newline="\n") as f:
+            f.write("#PICORECENT1\n" + "\n".join(recent) + "\n")
+    if a.music:
+        mdir = os.path.join(a.card, "music")
+        os.makedirs(mdir, exist_ok=True)
+        for name, hz in (("Rigas vakars.wav", 440.0), ("Daugava.wav", 330.0)):
+            with wave.open(os.path.join(mdir, name), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(22050)
+                w.writeframes(b"".join(struct.pack("<h", int(4000 * math.sin(2 * math.pi * hz * t / 22050)))
+                                       for t in range(22050)))
 
 
 if __name__ == "__main__":
