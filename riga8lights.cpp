@@ -170,6 +170,8 @@ static void show()
 
 // Reads the USB-C source's advertised current from CC1/CC2 (whichever is higher).
 // Rd is 5.1 k on the board: Default USB about 0.41 V, 1.5 A about 0.92 V, 3 A about 1.68 V.
+// clk_adc is clk_sys / 8 = 47.25 MHz (FrensHelpers.cpp setClocksAndStartStdio), in spec; the
+// reading does not depend on it beyond that (16 conversions averaged per line).
 static uint32_t readSourceBudgetmA()
 {
     adc_init();

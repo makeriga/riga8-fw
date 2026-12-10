@@ -2809,6 +2809,18 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                                 CLOCKS_CLK_ADC_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
                                 sys_hz, USB_CLK_HZ);
             }
+#if HSTX_ALWAYS_ON_PLL_USB
+            // clk_adc runs from PLL_USB after reset, which becomes 126 or 135 MHz below: far
+            // over the ADC's 48 MHz. Give it clk_sys over the smallest whole divider that is
+            // in spec (378 MHz / 8 = 47.25 MHz) first. RIGA-8 reads its USB-C CC lines with
+            // it (riga8lights.cpp).
+            {
+                const uint32_t adcDiv = (sys_hz + USB_CLK_HZ - 1) / USB_CLK_HZ;
+                clock_configure(clk_adc, 0,
+                                CLOCKS_CLK_ADC_CTRL_AUXSRC_VALUE_CLKSRC_PLL_SYS,
+                                sys_hz, sys_hz / adcDiv);
+            }
+#endif
             // (Re)configure PLL_USB as the HSTX source (126 or 135 MHz).
             pllUsbInitForHstx();
             // Remember whether USB lost its 48 MHz with it. If so, the native
