@@ -12,8 +12,9 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 
 ## 1. Home screen (replaces the cover browser as the first screen)
 
-- Top: the gold wordmark (`r8_logo_menu`), the section map SĀKUMS · SPĒLES · LASĪTAVA · TV ·
-  MŪZIKA (lit by the row in focus, not focusable), LV | EN (focusable, UP from the hero).
+- Top: the gold wordmark (`r8_logo_menu`) and LV | EN (focusable, UP from the hero). The
+  section map that stood between them (SĀKUMS · SPĒLES · LASĪTAVA · TV · MŪZIKA) is gone
+  since the playtest (below): where you are is the gold tab on the focused row's label.
 - Hero, 320 x ~150: the focused item's `images/hero/<C>/<CRC>.555` (256 x 144, RGB555), placed
   right, dissolved into the black on the left through speedline rows, faded at the bottom and
   under the top bar, with a dark scrim under the text column. Title (2x), tagline, players /
@@ -22,8 +23,8 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - Rows of 66 x 42 cards (the hero scaled down: 256 x 144 is exactly 4x 64 x 36), the focused
   one with a 2 px light-line ring, others dimmed to ~78 %; the next card peeks at the right
   edge. Rows: TURPINĀT (recent games with progress, and books being read), DIVIEM (`modes`
-  has coop / versus / turns; first when both ports have a pad), JAUNUMI, one row per `shelf`
-  (labels in docs/CONSOLE.md), LASĪTAVA, TV, MŪZIKA.
+  has coop / versus / turns; first when both ports have a pad), one row per `shelf`
+  (labels in docs/CONSOLE.md), LASĪTAVA, TV, MŪZIKA (only with WAVs on the card).
 - Hint bar: the controller's round A / B caps and white IZVĒLE / SĀKT pills with this
   screen's actions, the two pad icons on the left (lit when connected).
 - First boot: language choice, then a SĀC ŠEIT card first in the top row (the controller
@@ -46,19 +47,39 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   doubled); else a band of the box art; else a generated picture (chocolate-to-black, the
   speedlines, the game's initials). Never an empty hole. Cross-fades when the focus moves.
   The preview does not play in the hero yet.
-- **Rows** (each remembers its position): TURPINĀT (the recent list, 10), DIVIEM (first with
-  two pads), JAUNUMI (10 newest by `releasedate`, ties by file name), one per `shelf` in
-  CONSOLE.md order, VISAS SPĒLES (A-Z, every ROM, with or without metadata), MŪZIKA (WAVs in
-  `/music`, A plays / stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old
-  cover browser over all folders, where B at the card's root comes back home). LASĪTAVA and TV
-  came in stage 3 (sections 6 and 7). The featured hero (focus on the hero) is the newest
-  game. Rows are built once the catalog is read (at most 1.5 s, then rebuilt when idle).
+- **Rows** (each remembers its position): TURPINĀT (SĀC ŠEIT, the recent list, 10, and the
+  book being read; called SĀKUMS until something has been played), DIVIEM (first with two
+  pads, once a game has been played), one per `shelf` in CONSOLE.md order, VISAS SPĒLES (A-Z,
+  every ROM, with or without metadata), LASĪTAVA, TV, MŪZIKA (WAVs in `/music`, A plays /
+  stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old cover browser over all
+  folders, where B at the card's root comes back home; TITRI). A row with nothing in it is not
+  shown, so MŪZIKA is there only when the card has WAVs (the shipped card has none). There is
+  no JAUNUMI row: the console has no internet and the card's games do not change, so the
+  "newest" never were news. The featured hero (focus on the hero) is the last game played,
+  else the newest by `releasedate`. Rows are built once the catalog is read (at most 1.5 s,
+  then rebuilt when idle).
 - **Controls** (CONSOLE.md). UP / DOWN rows, LEFT / RIGHT along; A and SĀKT play the
   focused game, IZVĒLE opens its page, B goes up a row (held 1 s: to the hero, every row back
-  at its start). Under the focused card, the line of mockup 3: its title, then what its
-  buttons do ("A SPĒLĒT  IZVĒLE VAIRĀK"; a book: LASĪT / SATURS; a channel: SKATĪTIES /
-  PROGRAMMA). Edges bump: the row or the hero nudges (no sound, no LED flick yet). From the hero
-  UP reaches LV | EN (A switches, everything redraws).
+  at its start). The hint bar says what the buttons do (A SPĒLĒT, IZVĒLE: VAIRĀK; a book:
+  LASĪT / SATURS; a channel: SKATĪTIES / PROGRAMMA). Edges bump: the row or the hero nudges
+  (no sound, no LED flick yet). From the hero UP reaches LV | EN (A switches, everything
+  redraws).
+- **Layout after the playtest (2026-12-13): nothing is ever cut.**
+  - The hero is two lines: the name (2x when it fits beside what goes next to it, else 1x),
+    with that beside it (the pad icons, the mode and the year; a book's author, year and per
+    cent read; a channel's TIEŠRAIDE box), then one line of description (a game's tagline, a
+    book's `about:`, a channel's tagline), cut with "..." when long. When the name 2x and the
+    side text do not fit together the side text gives way (a book's author and year then open
+    the description line). With the focus on the hero, its two buttons under it; on a TV
+    channel, its ticker band. The hero picture is as tall as that (64 px in the rows, 96 on
+    the hero), its middle shown.
+  - The focused row's label is a bookmark: a gold tab from the left edge with the label in
+    mask black and the row's count after it. The other rows' labels are plain and dim.
+  - A row is drawn only when all of it fits above the hint bar (it fades out as it nears it);
+    the arrows at the left of the hint bar say there is more below. No title or hint line
+    under the focused card any more: the hero and the hint bar say both.
+  - The game page's LĪDZĪGAS shows its label; its cards appear once the page has slid up and
+    they fit.
 - **Game page** (S3): title, pads and info, the description in the current language (22
   columns, scrolls by itself after 4 s, UP / DOWN scroll), the game's modes as buttons
   (mockup 4: SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ, PA KĀRTAI, VIENS PRET CPU, VIENAM, from `modes`;
@@ -75,10 +96,9 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - **Timing.** Drawing a frame costs about 2.3x the screensaver's scene (host measurement);
   file work runs after drawing until 11 ms into the frame, a slice at a time (one
   open-seek-read-close), focus first, then the cards on screen nearest-first, then the rest.
-- **Not as in the mockups:** the line under the focused card says IZVĒLE for the page, as
-  CONSOLE.md's controls do (the mockup's "SĀKT INFORMĀCIJA" contradicts them); progress bars
-  only on books in TURPINĀT (a game's progress is not something the console can know); the
-  generated hero for games without pictures.
+- **Not as in the mockups:** no section map at the top and no line under the focused card
+  (the playtest, above); a shorter hero; progress bars only on books (a game's progress is not
+  something the console can know); the generated hero for games without pictures.
 - **KONSOLE row**: IESTATĪJUMI, SD KARTE and TITRI: the credits roll (MAKE RIGA 2026, the
   backers, the software it is built on, PALDIES!). The backers' names are `/titri.txt` on the
   card, UTF-8, one per line (`#` comments); the screensaver's panel cycles them too.
@@ -92,7 +112,11 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 
 D-pad moves (UP/DOWN rows, LEFT/RIGHT along a row; a row remembers its position), A opens,
 B goes back (held 1 s: home), SĀKT = play / continue, IZVĒLE = more about the focused item.
-Edges bump (sound, the LED line flicks) instead of wrapping.
+The home's rows bump at their edges. Every vertical menu wraps both ways (since the playtest):
+UP on the first item goes to the last, DOWN on the last to the first: PAUZE (UP from
+TURPINĀT reaches UZ SĀKUMU in one press; DOWN runs on through LV | EN back to TURPINĀT),
+IESTATĪJUMI, PROGRAMMA, the reader's SATURS and its card. SERVISS and the save slots already
+wrapped.
 
 ## 3. PAUZE (IZVĒLE + SĀKT in a game)
 
@@ -242,13 +266,18 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
   goes down too); no paragraph's first line alone at a page's foot or last line alone at the
   top. A part starts on a new page: its opening plate (`@plate` right after `## `) on a page of
   its own with the number (gold) and title (2x, or 1x when long) over its upper left, else a
-  3-line heading over the text. A plate between paragraphs gets a page too; a plate that is not
-  on the card (missing or not 256 x 144) is left out, its part opens with the heading. Pages
+  3-line heading over the text. A plate between paragraphs gets a page too, but the text does
+  not stop for it (since the playtest): the page it falls on is filled first and the plate
+  follows that page, so no text page ends half empty before a plate (Nāves ēnā: the text pages
+  before a plate went from about 10 of 17 lines to 16). A plate that is not on the card
+  (missing or not 256 x 144) is left out, its part opens with the heading. Pages
   are laid out a part at a time, the parts next to the one read ahead of time, so a page turn
   never waits for the card; the text (up to 2 MB) is read into PSRAM in 16 KB slices when the
   book opens, the plates near the page (this one, the next, the last) 16 rows a slice.
-- **Screen**: the book's title (dim, left) and the part (right) on top; the page number in
-  the part ("4 / 6") and a light line of the whole book at the foot. Pages slide across (eased,
+- **Screen**: the book's title (dim, left) and the part (right) on top; at the foot the page
+  in the whole book ("37 / 185", once every part is laid out: the rest of the book is laid out
+  in the background after the parts next to the one read; until then the per cent) and a
+  light line of the whole book. Pages slide across (eased,
   about 0.2 s). For the first 4 s the hint bar: A TĀLĀK, B ATPAKAĻ, IZVĒLE: SATURS. After the last
   page a BEIGAS page (A: back home).
 - **Controls**: A / RIGHT next page, B / LEFT back, IZVĒLE the contents (the parts, the one
@@ -277,11 +306,10 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
   converter is `hosttest/covers/book555.py` (meant to move to riga8-games `tools/book.py`).
 - **As the mockup** (stream.py S4_books, since the mockup pass): portrait covers in the
   LASĪTAVA row (38 x 60: the cloth with the title, generated, in a thumb slot under its own
-  key; the row is 24 px taller); with the focus in the row the hero keeps its room: TURPINĀT
-  LASĪT, the title, "author, year", the book's `about:` line from book.txt (new optional header
-  key), how much is read with the per cent, and the buttons ▶ N. NODAĻA (or LASĪT) and
-  SATURS, which stand for A and IZVĒLE. Still not as the mockup: the hero shows the book's
-  plate, not a cover beside a text column.
+  key; the row is 24 px taller). The hero is the two lines of section 1 (the title with
+  author, year and per cent; the book's `about:` line from book.txt), not the mockup's taller
+  block with buttons: the playtest asked for a shorter hero, and the covers must not be cut.
+  Still not as the mockup: the hero shows the book's plate, not a cover beside a text column.
 
 ## 7. TV and music
 
@@ -294,8 +322,8 @@ player, as a row.
 
 - **Channels**: every `.nes` in `/tv`, keyed by CRC like the games (their CRCs are computed
   each power-on, not kept in `crc.idx`), with the cards from `/metadata/NES` (`shelf: tv` keeps
-  them out of the shelves). Only in the TV row (A-Z; none, no row), never in VISAS SPĒLES,
-  JAUNUMI or TURPINĀT, and never added to the recently played list.
+  them out of the shelves). Only in the TV row (A-Z; none, no row), never in VISAS SPĒLES or
+  TURPINĀT, and never added to the recently played list.
 - **Tiles** look live: the card picture with scanlines, a band of light rolling down and a
   breathing on-air dot (top right, the light line's first colour). The hero: the channel's
   hero picture, title, tagline, a gold TIEŠRAIDE box and VISU DIENNAKTI.
@@ -306,10 +334,10 @@ player, as a row.
   Without channels the screensaver comes after 2 minutes as before; while a book is open,
   after 15 minutes. (Upstream's attract mode only runs in bootloader builds; this is the
   home's own.)
-- **As the mockup** (mockup 6): the row is KANĀLI (the section map keeps TV); with the focus
-  in it the hero keeps its room: TIEŠRAIDE, the channel, its tagline, a ticker band running the
-  channel's `ticker` items (metadata, `|` between items, `ticker_lv` for Latvian) with gold dots
-  between them, SKATĪTIES and PROGRAMMA. IZVĒLE on a channel opens PROGRAMMA: every channel
+- **As the mockup** (mockup 6): the row is KANĀLI; with the focus in it the hero is the
+  channel with its TIEŠRAIDE box, its tagline and a ticker band running the channel's `ticker`
+  items (metadata, `|` between items, `ticker_lv` for Latvian) with gold dots between them (the
+  buttons SKATĪTIES and PROGRAMMA are in the hint bar). IZVĒLE on a channel opens PROGRAMMA: every channel
   with its `programme` items (`programme_lv`), A watches the focused one, B back.
 - **Not yet**: the tile is the channel's still picture made to look live, not its picture
   now; no clock on the ticker (the console has no real-time clock).
