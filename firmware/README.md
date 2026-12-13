@@ -4,7 +4,7 @@
 with `./bld.sh -c 16` (Pico SDK 2.3.1, arm-none-eabi-gcc 13.2). Hold BOOTSEL (or the
 SELECT+START+UP+A combo for 2 s in a game) and copy it to the RP2350 drive.
 
-Built from commit `be60938` (pico_shared `6dd31e8`). Rebuild and replace it when the
+Built from commit `c902eb0` (pico_shared `cd16db4`). Rebuild and replace it when the
 firmware changes:
 
 ```sh
@@ -28,23 +28,37 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
   older settings get these once.
 - LASĪTAVA: books from `/books/<slug>/` with a reading font, plates, the place saved.
 - TV: channels from `/tv/*.nes`; after 3 idle minutes on the home a channel starts.
-- Games read the console's language and flags at $5FF8-$5FFF (riga8-games docs/CONSOLE.md).
+- Games read the console's language, flags and the mode picked on the game page at
+  $5FF8-$5FFF (block version 2, riga8-games docs/CONSOLE.md).
+- The home as the riga8-games mockups show it: A plays, IZVĒLE the game page with the
+  game's modes as buttons, portrait book covers and the reading hero, the TV ticker and
+  PROGRAMMA, TITRI (the credits, with the backers from `/titri.txt`).
+- Battery saves reach the card while playing (PAUZE, before SĀKT NO JAUNA, and after the
+  game's RAM settles), not only on UZ SĀKUMU.
+- Both board revisions: the R1 LED chain (14 LEDs on GPIO 25) and the R0 one (12 on GPIO
+  20) are driven together; the backlight glows white (brand pack `glow`). Caches shrink
+  on 2 MB PSRAM (R1).
+- The R1 screen look on every screen (no R0 sunset and grid left), no other companies'
+  names on screen.
 - Always overclocked (378 MHz), no USB gamepads or USB drive mode.
 
 ## The SD card
 
 The riga8-games release zip (`riga8-roms.zip`), unzipped to the card's root: the games
-(at the root or in `/roms/NES`) and `/metadata/NES` (box art, previews, descriptions, hero
-banners). Books go in `/books/<slug>/` (book.txt, plates/*.555), TV channels in `/tv/`.
+(at the root; your own may also go in `/roms/NES`, `/NES` or `/roms`: the home lists every
+one of them) and `/metadata/NES` (box art, previews, descriptions, hero banners).
+`/titri.txt`: the backers' names for TITRI, one per line. Books go in `/books/<slug>/` (book.txt, plates/*.555), TV channels in `/tv/`.
 A card without the new metadata still works: the home draws its own banners.
 
 ## Check first on the console
 
 1. The probe picture, the ident with sound and the LED sweep, the language page, the home.
+   On R1: all 14 LEDs (8 in the line, 3 under each rim) and the backlight's colour.
 2. Moving around the home: watch the lower third of the screen for tearing when the hero
    changes (a short blend can drop to ~50 fps; anything worse is a bug).
 3. Start a game from a card, PAUZE, UZ SĀKUMU: back on the same card. Save, load,
-   SĀKT NO JAUNA. A battery-save game writes its .SAV after going home.
+   SĀKT NO JAUNA. A battery-save game's high score survives switching off in the game
+   (its .SAV is written a moment after the score is), and SĀKT NO JAUNA.
 4. DVI+A on your TVs; the LCD scanlines in 8:7.
 5. Both pad ports with NES (and SNES) pads; DIVIEM goes first with two pads.
 6. A book in LASĪTAVA: page turns, the place kept after a power cycle.

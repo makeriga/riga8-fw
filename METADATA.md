@@ -13,6 +13,8 @@ games' own metadata side by side.
 /metadata/NES/images/160/<C>/<CRC>.555     box art, RGB555 (standard, HSTX builds: RĪGA-8)
 /metadata/NES/images/160/<C>/<CRC>.444     the same, RGB444 (standard, PicoDVI builds)
 /metadata/NES/video/<C>/<CRC>.r8m          preview clip or slideshow (RĪGA-8 extension)
+/metadata/NES/images/hero/<C>/<CRC>.555    the home screen's hero banner, 256 x 144 (RĪGA-8)
+/metadata/NES/crc.idx                      the console's own: name, size, date and CRC per ROM
 ```
 
 - `<CRC>`: CRC-32 (IEEE, as zlib's `crc32`) of the `.nes` file **without its 16-byte iNES
@@ -50,6 +52,11 @@ theirs. `&amp; &lt; &gt; &quot; &apos;` and `&#NNN;` are decoded.
 | `developer`, `publisher` | details page | standard |
 | `rating` | stars on the details page | standard, `0.0` to `1.0`; leave it out for our own games |
 | `desc` | the scrolling description | standard. Plain text; a blank line inside the tag (two newlines) starts a new paragraph, single newlines are spaces. Write 300-1200 characters: the card scrolls it, the details page shows all of it. |
+| `tagline_lv`, `desc_lv` | the same in Latvian | RĪGA-8; shown when the console is set to LV, else the English ones |
+| `modes` | the DIVIEM row, the info line, the game page's buttons | RĪGA-8; any of `solo coop versus turns cpu`. The button picked is passed to the game ($5FFF bits 4-6, riga8-games docs/CONSOLE.md) |
+| `shelf` | the home screen's row | RĪGA-8; one of riga8-games docs/METADATA.md's shelves, `tv` for a TV channel |
+| `ticker`, `ticker_lv` | a TV channel's ticker band in the hero | RĪGA-8; short headlines, `|` between them |
+| `programme`, `programme_lv` | a TV channel in PROGRAMMA | RĪGA-8; what it shows, `|` between the items |
 
 The console's font has capital letters only: lower case is shown as capitals. It draws
 printable ASCII and the Latvian letters Ā Č Ē Ģ Ī Ķ Ļ Ņ Š Ū Ž (either case); typographic
@@ -90,6 +97,10 @@ At most 64 frames. The thumbnail is used in the strip when there is no box art.
 - Any other ROM: `tools/r8meta.py` in this repository (`r8meta.py game ROM SD_ROOT ...`).
 
 ## What the console does with them
+
+- **The home screen** (UI v2, docs/UI_V2.md): the hero banner from `images/hero` (else the
+  preview's first frame, a band of the box art, or a generated picture), the rows by `shelf`
+  and `modes`, the texts in the console's language, the TV channels' ticker and programme.
 
 - **Cover browser** (rom browser, RĪGA-8): a folder with ROMs gets the cover view when the
   card has a `/metadata/NES` folder. The CRCs of the folder's ROMs are worked out in the

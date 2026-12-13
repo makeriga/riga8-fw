@@ -53,13 +53,19 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   cover browser over all folders, where B at the card's root comes back home). LASĪTAVA and TV
   came in stage 3 (sections 6 and 7). The featured hero (focus on the hero) is the newest
   game. Rows are built once the catalog is read (at most 1.5 s, then rebuilt when idle).
-- **Controls.** UP / DOWN rows, LEFT / RIGHT along; A opens the game page, SĀKT plays at once,
-  IZVĒLE opens the page too, B goes up a row (held 1 s: to the hero, every row back at its
-  start). Edges bump: the row or the hero nudges (no sound, no LED flick yet). From the hero
+- **Controls** (CONSOLE.md). UP / DOWN rows, LEFT / RIGHT along; A and SĀKT play the
+  focused game, IZVĒLE opens its page, B goes up a row (held 1 s: to the hero, every row back
+  at its start). Under the focused card, the line of mockup 3: its title, then what its
+  buttons do ("A SPĒLĒT  IZVĒLE VAIRĀK"; a book: LASĪT / SATURS; a channel: SKATĪTIES /
+  PROGRAMMA). Edges bump: the row or the hero nudges (no sound, no LED flick yet). From the hero
   UP reaches LV | EN (A switches, everything redraws).
 - **Game page** (S3): title, pads and info, the description in the current language (22
-  columns, scrolls by itself after 4 s, UP / DOWN scroll), SPĒLĒT and PULTS (the controller
-  page), LĪDZĪGAS (same shelf; DOWN, the page slides up under the top bar).
+  columns, scrolls by itself after 4 s, UP / DOWN scroll), the game's modes as buttons
+  (mockup 4: SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ, PA KĀRTAI, VIENS PRET CPU, VIENAM, from `modes`;
+  the two-player ones first with two pads in; none known: SPĒLĒT), then KĀ SPĒLĒT (the
+  controller page), LĪDZĪGAS (same shelf; DOWN, the page slides up under the top bar). The
+  mode picked reaches the game in the console-info block (section 4): a game that reads it
+  starts in that mode; one that does not shows its own menu as usual. SĀKT plays the first.
 - **First power-on.** No `/.riga8_welcome` on the card: after the ident (and the video-mode
   probe) the language page (LATVIEŠU / ENGLISH, saved in the settings, then the marker file is
   written), then home with SĀC ŠEIT first in the top row, focused. A on it: the controller page
@@ -69,10 +75,18 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - **Timing.** Drawing a frame costs about 2.3x the screensaver's scene (host measurement);
   file work runs after drawing until 11 ms into the frame, a slice at a time (one
   open-seek-read-close), focus first, then the cards on screen nearest-first, then the rest.
-- **Not as in the mockups:** no line of hints under the focused card (the hint bar says it,
-  and the mockup's "SĀKT INFORMĀCIJA" contradicts the controls); the game page offers
-  SPĒLĒT and PULTS, not modes (the firmware cannot pick a game's mode); no progress bars on
-  TURPINĀT cards (nothing records progress); the generated hero for games without pictures.
+- **Not as in the mockups:** the line under the focused card says IZVĒLE for the page, as
+  CONSOLE.md's controls do (the mockup's "SĀKT INFORMĀCIJA" contradicts them); progress bars
+  only on books in TURPINĀT (a game's progress is not something the console can know); the
+  generated hero for games without pictures.
+- **KONSOLE row**: IESTATĪJUMI, SD KARTE and TITRI: the credits roll (MAKE RIGA 2026, the
+  backers, the software it is built on, PALDIES!). The backers' names are `/titri.txt` on the
+  card, UTF-8, one per line (`#` comments); the screensaver's panel cycles them too.
+- **Memory.** On boards with under 4 MB of PSRAM (R1: APS1604M, 2 MB) the home keeps 4 heroes
+  and 48 card pictures instead of 6 and 160, so the reader fits on top of it (host peak with a
+  book open: 1.53 MB; `R8_MEM=1 R8_PSRAM_MB=2 hosttest/covers/home_host ...`).
+- **Games folders.** Every one of `/roms/NES`, `/NES`, `/roms` and the card's root is listed
+  (the release zip uses the root); each game keeps its folder.
 
 ## 2. Controls (the same on every screen)
 
@@ -135,8 +149,10 @@ Defaults (`SETTINGS_VERSION` 116):
 
 A global setting, LV by default, saved with the settings. Every firmware string in a two-
 column table (LV, EN). Cards: `<tagline_lv>` / `<desc_lv>` when LV, else the English tags.
-Games: answer CPU reads of **$5FF8-$5FFF** with `RIGA8`, version 1, the language (0 LV,
-1 EN) and flags (bit 0: the ident was played at power-on, so the game skips its splash; bit 1: two pads), per docs/CONSOLE.md.
+Games: answer CPU reads of **$5FF8-$5FFF** with `RIGA8`, version 2, the language (0 LV,
+1 EN) and flags (bit 0: the ident was played at power-on, so the game skips its splash; bit 1:
+two pads; bits 4-6, since version 2: the mode picked on the game page, 1 solo, 2 together,
+3 head to head, 4 taking turns, 5 against the CPU, 0 none), per docs/CONSOLE.md.
 Confirm the address range is free for every mapper the console runs (InfoNES read
 handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
 
@@ -259,9 +275,13 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
 - **.555 pictures** are 256 x 144 RGB555 little endian, either raw (73 728 bytes) or after a
   4-byte size (uint16 width, height; 73 732 bytes, as the metadata's). The test card's
   converter is `hosttest/covers/book555.py` (meant to move to riga8-games `tools/book.py`).
-- **Not as in the mockup** (stream.py S4_books): landscape cards (the rows' 66 x 42) instead
-  of portrait covers; no buttons in the hero (A on the card reads, IZVĒLE is the contents);
-  the hero shows the book's plate, not a cover beside a text column.
+- **As the mockup** (stream.py S4_books, since the mockup pass): portrait covers in the
+  LASĪTAVA row (38 x 60: the cloth with the title, generated, in a thumb slot under its own
+  key; the row is 24 px taller); with the focus in the row the hero keeps its room: TURPINĀT
+  LASĪT, the title, "author, year", the book's `about:` line from book.txt (new optional header
+  key), how much is read with the per cent, and the buttons ▶ N. NODAĻA (or LASĪT) and
+  SATURS, which stand for A and IZVĒLE. Still not as the mockup: the hero shows the book's
+  plate, not a cover beside a text column.
 
 ## 7. TV and music
 
@@ -286,8 +306,13 @@ player, as a row.
   Without channels the screensaver comes after 2 minutes as before; while a book is open,
   after 15 minutes. (Upstream's attract mode only runs in bootloader builds; this is the
   home's own.)
-- **Not yet**: no programme guide (PROGRAMMA) and no ticker in the hero; the tile is the
-  channel's still picture made to look live, not its picture now.
+- **As the mockup** (mockup 6): the row is KANĀLI (the section map keeps TV); with the focus
+  in it the hero keeps its room: TIEŠRAIDE, the channel, its tagline, a ticker band running the
+  channel's `ticker` items (metadata, `|` between items, `ticker_lv` for Latvian) with gold dots
+  between them, SKATĪTIES and PROGRAMMA. IZVĒLE on a channel opens PROGRAMMA: every channel
+  with its `programme` items (`programme_lv`), A watches the focused one, B back.
+- **Not yet**: the tile is the channel's still picture made to look live, not its picture
+  now; no clock on the ticker (the console has no real-time clock).
 
 ## Order
 
