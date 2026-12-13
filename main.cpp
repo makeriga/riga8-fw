@@ -295,6 +295,106 @@ void saveNVRAM()
     SRAMwritten = false;
 }
 
+// ---------------------------------------------------------------------------
+// Battery RAM to the card while a game runs. saveNVRAM() used to run only on
+// the way out (UZ SĀKUMU), so switching the console off lost every high score
+// and save since the game started, and SĀKT NO JAUNA reloaded the old file over
+// them. Now the battery RAM is also written:
+//   - when PAUZE opens (the game is stopped: a card write cannot hitch it);
+//   - before SĀKT NO JAUNA;
+//   - in play, once it has changed and then held still for 1.5 s (a game saves
+//     its table and goes on), checked twice a second by a hash;
+//   - in play at most every 5 minutes for games that never hold still.
+// Only for cartridges with a battery (ROM_SRAM): games that use the RAM at
+// $6000 as scratch must not write the card all the time.
+static uint32_t nvramHash(const BYTE *p, size_t n)
+{
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+static bool batteryRam(const BYTE *&p, size_t &n)
+{
+    if (IsNSF || IsFDS || !ROM_SRAM)
+        return false;
+    p = MapperPrgRam ? MapperPrgRam : SRAM;
+    n = MapperPrgRam ? MapperPrgRamSize : SRAM_SIZE;
+    return true;
+}
+
+static uint32_t nvramSavedHash = 0;  // what the card holds
+static uint32_t nvramSeenHash = 0;   // at the last check
+static int nvramStillChecks = 0;     // checks in a row it did not change
+static uint32_t nvramLastSaveUs = 0;
+
+// After the game's save file was loaded: what is on the card now.
+static void nvramBaseline()
+{
+    const BYTE *p;
+    size_t n;
+    if (batteryRam(p, n))
+        nvramSavedHash = nvramSeenHash = nvramHash(p, n);
+    nvramStillChecks = 0;
+    nvramLastSaveUs = Frens::time_us();
+    SRAMwritten = false;
+}
+
+// Write the battery RAM now if it differs from the card (force: whenever written).
+static void nvramSaveIfChanged()
+{
+    const BYTE *p;
+    size_t n;
+    if (!batteryRam(p, n))
+    {
+        if (SRAMwritten || IsFDS)
+            saveNVRAM(); // no battery: as on the way out (FDS: its disk sidecar)
+        return;
+    }
+    if (!SRAMwritten)
+        return;
+    uint32_t h = nvramHash(p, n);
+    if (h == nvramSavedHash)
+    {
+        SRAMwritten = false; // written, but back to what the card has
+        return;
+    }
+    saveNVRAM();
+    if (!SRAMwritten) // saveNVRAM clears it once the file is written
+        nvramSavedHash = h;
+    nvramSeenHash = h;
+    nvramStillChecks = 0;
+    nvramLastSaveUs = Frens::time_us();
+}
+
+// Once per frame in play.
+static void nvramAutoSave()
+{
+    static uint32_t frame = 0;
+    const BYTE *p;
+    size_t n;
+    if (++frame % 30 != 0 || !SRAMwritten || !batteryRam(p, n))
+        return;
+    uint32_t h = nvramHash(p, n);
+    if (h == nvramSavedHash)
+    {
+        SRAMwritten = false;
+        nvramStillChecks = 0;
+        nvramSeenHash = h;
+        return;
+    }
+    nvramStillChecks = h == nvramSeenHash ? nvramStillChecks + 1 : 0;
+    nvramSeenHash = h;
+    const bool settled = nvramStillChecks >= 3;                              // 1.5 s without a change
+    const bool overdue = Frens::time_us() - nvramLastSaveUs > 300u * 1000000u; // 5 minutes
+    if (settled || overdue)
+    {
+        printf("Auto-save (%s)\n", settled ? "settled" : "5 min");
+        nvramSaveIfChanged();
+    }
+}
+
 bool loadNVRAM()
 {
     char pad[FF_MAX_LFN];
@@ -1261,9 +1361,13 @@ int InfoNES_LoadFrame()
 #if RIGA8_BRANDING && HSTX
     updateConsoleInfo();
 #endif
+    if (!IsNSF)
+        nvramAutoSave();
     if (showSettings && !IsNSF)
     {
         showSettings = false;
+        // The game stops for PAUZE: the moment to put its battery RAM on the card.
+        nvramSaveIfChanged();
 #if RIGA8_BRANDING && HSTX
         // PAUZE (UI v2) instead of the settings list, which is SERVISS now
         int rval = riga8v2::pauseMenu(romName, Emulator_SaveState, Emulator_LoadState);
@@ -1288,6 +1392,8 @@ int InfoNES_LoadFrame()
            
         }
         if (rval == 5) {
+           // SĀKT NO JAUNA reloads the save file: write this session's first
+           nvramSaveIfChanged();
            resetGame = true;
         }
     }
@@ -1737,6 +1843,7 @@ bool loadAndReset()
     {
         return false;
     }
+    nvramBaseline(); // what the card holds now; nvramAutoSave() writes changes back
     Frens::dumpHeapStats("game start"); // peak usage: every core and mapper buffer is allocated now
     return true;
 }

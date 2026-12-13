@@ -216,11 +216,11 @@ const WORD NesPaletteTables[NES_PALETTE_COUNT][64] = {
 const char *const NesPaletteNames[NES_PALETTE_COUNT] = {
     "Default",
     "Composite Direct (FBX)",
-    R8TEXT("Classic Mini (FBX)", "NES Classic (FBX)"),
-    "PC-10",
-    "PVM Style D93 (FBX)",
+    R8TEXT("Mini (FBX)", "NES Classic (FBX)"),
+    R8TEXT("Arcade", "PC-10"),
+    R8TEXT("Studio Monitor D93 (FBX)", "PVM Style D93 (FBX)"),
     "Smooth (FBX)",
-    "Sony CXA",
+    R8TEXT("TV Decoder", "Sony CXA"),
     "Wavebeam",
     "Bubbles",
 };

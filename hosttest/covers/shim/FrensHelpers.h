@@ -10,6 +10,7 @@ namespace Frens
     void *f_malloc(size_t size);
     void f_free(void *p);
     bool isPsramEnabled();
+    size_t psramSize(); // R8_PSRAM_MB (default 8)
     unsigned GetAvailableMemory();
 }
 // riga8ui.cpp's boot chime: the HDMI audio queue, stubbed in covers_host.cpp

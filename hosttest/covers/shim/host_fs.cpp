@@ -134,9 +134,38 @@ FRESULT f_getcwd(char *buf, UINT len)
 
 namespace Frens
 {
-    void *f_malloc(size_t size) { return malloc(size); }
-    void f_free(void *p) { free(p); }
+    // Heap use as on the console, where these go to PSRAM (2 MB on R1 boards):
+    // R8_MEM=1 prints the peak at exit.
+    static size_t s_now = 0, s_peak = 0;
+    static void memReport() { fprintf(stderr, "f_malloc peak: %zu bytes (%.2f MB)\n", s_peak, s_peak / 1048576.0); }
+    void *f_malloc(size_t size)
+    {
+        static bool hooked = false;
+        if (!hooked && getenv("R8_MEM"))
+            atexit(memReport), hooked = true;
+        size_t *p = (size_t *)malloc(size + sizeof(size_t) * 2);
+        if (!p)
+            return nullptr;
+        p[0] = size;
+        s_now += size;
+        if (s_now > s_peak)
+            s_peak = s_now;
+        return p + 2;
+    }
+    void f_free(void *q)
+    {
+        if (!q)
+            return;
+        size_t *p = (size_t *)q - 2;
+        s_now -= p[0];
+        free(p);
+    }
     bool isPsramEnabled() { return true; }
+    size_t psramSize()
+    {
+        const char *mb = getenv("R8_PSRAM_MB");
+        return (size_t)(mb ? atoi(mb) : 8) * 1024 * 1024;
+    }
     unsigned GetAvailableMemory() { return 8u << 20; }
 }
 
