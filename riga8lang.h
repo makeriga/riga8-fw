@@ -78,16 +78,14 @@ namespace r8lang
     X(CB_DHINTS, "%s SPĒLĒT  %s ATPAKAĻ  AUGŠUP/LEJUP RITINĀT", "%s PLAY  %s BACK  UP/DOWN SCROLL")          \
     /* ---- home screen: the section map, rows and shelves (docs/CONSOLE.md) */                           \
     X(HM_SEC_HOME, "SĀKUMS", "HOME")                                                                       \
-    X(HM_SEC_GAMES, "SPĒLES", "GAMES")                                                                     \
     X(HM_SEC_READING, "LASĪTAVA", "READING")                                                               \
     X(HM_SEC_TV, "TV", "TV")                                                                               \
     X(HM_SEC_MUSIC, "MŪZIKA", "MUSIC")                                                                     \
     X(HM_ROW_CONTINUE, "TURPINĀT", "CONTINUE")                                                             \
     X(HM_ROW_TWO, "DIVIEM", "FOR TWO")                                                                     \
-    X(HM_ROW_NEW, "JAUNUMI", "NEW")                                                                        \
     X(HM_ROW_ALL, "VISAS SPĒLES", "ALL GAMES")                                                             \
     X(HM_ROW_CONSOLE, "KONSOLE", "CONSOLE")                                                                \
-    X(HM_SH_ACTION, "DARBĪBA", "ACTION")                                                                   \
+    X(HM_SH_ACTION, "ASA SIŽETA", "ACTION")                                                                \
     X(HM_SH_SHOOTER, "ŠAUŠANA", "SHOOTERS")                                                                \
     X(HM_SH_RACING, "SACĪKSTES", "RACING")                                                                 \
     X(HM_SH_PLATFORM, "PLATFORMAS", "PLATFORMERS")                                                         \
@@ -100,7 +98,6 @@ namespace r8lang
     X(HM_MD_VERSUS, "PRET", "VERSUS")                                                                      \
     X(HM_MD_TURNS, "PA KĀRTAI", "TAKING TURNS")                                                            \
     X(HM_MD_CPU, "PRET DATORU", "VS COMPUTER")                                                             \
-    X(HM_NEW_ONE, "JAUNUMS", "NEW")                                                                        \
     X(HM_PLAY, "SPĒLĒT", "PLAY")                                                                           \
     X(HM_MORE, "VAIRĀK", "MORE")                                                                           \
     X(HM_OPEN, "ATVĒRT", "OPEN")                                                                           \

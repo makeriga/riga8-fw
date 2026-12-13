@@ -9,8 +9,10 @@
 // Pages are laid out a part at a time when first needed: lines broken at spaces within the
 // text column, a paragraph's first line indented (not the part's first), no paragraph that
 // ends in a single word when the word before it can join it, no paragraph's last line alone
-// at the top of a page, no first line alone at the foot. A plate stands on a page of its own;
-// a plate whose file is not on the card is left out. A page is drawn by laying its lines out
+// at the top of a page, no first line alone at the foot. A plate stands on a page of its own,
+// but the text does not stop for it: the page it falls on is filled first and the plate follows
+// that page (as a book's plates float to the next page), so no text page ends half empty
+// before a plate. A plate whose file is not on the card is left out. A page is drawn by laying its lines out
 // again from its first letter to the next page's (the same breaks, so the same lines).
 //
 // The place is the part and the offset of the page's first letter in that part's text, so it
@@ -780,6 +782,19 @@ namespace r8read
             addPage(pos, PK_TEXT, PF_HEADING, -1);
             lines = HEADING_LINES;
         }
+        // plates met while a text page still had room: they follow that page
+        static int16_t pending[16];
+        int nPending = 0;
+        auto flushPlates = [&](uint32_t at) {
+            for (int i = 0; i < nPending; i++)
+                addPage(at, PK_PLATE, 0, pending[i]);
+            nPending = 0;
+        };
+        auto openText = [&](uint32_t at) {
+            flushPlates(at); // the plates waiting for the page before close it
+            addPage(at, PK_TEXT, 0, -1);
+            lines = 0;
+        };
         while (pos < pt.end && s_nPages < MAX_PAGES)
         {
             if (s_text[pos] == MARK)
@@ -787,8 +802,14 @@ namespace r8read
                 const int idx = markPlate(pos);
                 if (plateShown(idx))
                 {
-                    addPage(pos, PK_PLATE, 0, idx);
-                    lines = -1;
+                    if (lines >= 0 && lines < LINES && nPending < (int)(sizeof(pending) / sizeof(pending[0])))
+                        pending[nPending++] = (int16_t)idx; // after the page now filling
+                    else
+                    {
+                        flushPlates(pos);
+                        addPage(pos, PK_PLATE, 0, idx);
+                        lines = -1;
+                    }
                 }
                 pos += 4;
                 continue;
@@ -818,11 +839,8 @@ namespace r8read
             int k = 0;
             while (k < n)
             {
-                if (lines < 0)
-                {
-                    addPage(starts[k], PK_TEXT, 0, -1);
-                    lines = 0;
-                }
+                if (lines < 0 || lines >= LINES)
+                    openText(starts[k]);
                 const int room = LINES - lines, rem = n - k;
                 if (rem <= room)
                 {
@@ -835,9 +853,10 @@ namespace r8read
                 else if (rem - take == 1 && take >= 2)
                     take--;   // the last line alone at the top of the next page
                 k += take;
-                lines = -1;
+                lines = LINES; // full: the next line opens a page (after any waiting plates)
             }
         }
+        flushPlates(pt.end);
         pt.first = first;
         pt.nPages = (uint16_t)(s_nPages - first);
     }
@@ -1173,6 +1192,13 @@ namespace r8read
             paginate(s_part - 1);
             return true;
         }
+        // then the rest of the book, a part at a time, for the whole book's page count
+        for (int pi = 0; pi < s_nParts; pi++)
+            if (s_parts[pi].first < 0)
+            {
+                paginate(pi);
+                return true;
+            }
         return false;
     }
 
@@ -1362,9 +1388,23 @@ namespace r8read
         int per = 1000;
         if (s_part < s_nParts)
         {
-            snprintf(pg, sizeof(pg), "%d / %d", s_page + 1, (int)s_parts[s_part].nPages);
+            // the page in the whole book once every part is laid out, else how far in it is
             const Page *p = pageAt(s_part, s_page);
             per = p ? permilleOf(s_part, p->off - s_parts[s_part].start) : 0;
+            int before = 0, total = 0;
+            bool all = true;
+            for (int pi = 0; pi < s_nParts && all; pi++)
+            {
+                if (s_parts[pi].first < 0)
+                    all = false;
+                total += s_parts[pi].nPages;
+                if (pi < s_part)
+                    before += s_parts[pi].nPages;
+            }
+            if (all)
+                snprintf(pg, sizeof(pg), "%d / %d", before + s_page + 1, total);
+            else
+                snprintf(pg, sizeof(pg), "%d %%", per / 10);
         }
         const int pw = textWidth(pg);
         text(y, pg, TEXT_X + TEXT_W - pw, FOOT_Y, DIM);
@@ -1565,16 +1605,10 @@ namespace r8read
             s_bHeld = 0;
         if (s_screen == RS_CONTENTS)
         {
-            if (pushed & BTN_UP)
-            {
-                if (s_cFocus > 0)
-                    s_cFocus--;
-            }
+            if (pushed & BTN_UP) // the list wraps both ways
+                s_cFocus = s_cFocus > 0 ? s_cFocus - 1 : (s_nParts > 0 ? s_nParts - 1 : 0);
             else if (pushed & BTN_DOWN)
-            {
-                if (s_cFocus < s_nParts - 1)
-                    s_cFocus++;
-            }
+                s_cFocus = s_cFocus < s_nParts - 1 ? s_cFocus + 1 : 0;
             else if (pushed & (BTN_A | BTN_RIGHT))
             {
                 s_screen = RS_PAGE;
@@ -1591,9 +1625,9 @@ namespace r8read
         if (s_screen == RS_PROMPT)
         {
             if (pushed & BTN_UP)
-                s_pFocus = s_pFocus > 0 ? s_pFocus - 1 : 0;
+                s_pFocus = s_pFocus > 0 ? s_pFocus - 1 : 2;
             else if (pushed & BTN_DOWN)
-                s_pFocus = s_pFocus < 2 ? s_pFocus + 1 : 2;
+                s_pFocus = s_pFocus < 2 ? s_pFocus + 1 : 0;
             else if (pushed & (BTN_B | BTN_START))
                 s_screen = RS_PAGE;
             else if (pushed & BTN_A)

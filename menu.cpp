@@ -2495,10 +2495,11 @@ namespace riga8v2
                 continue; // maybe on the way to SERVISS
             if (pad & B)
                 return 0;
-            if ((pad & UP) && focus > 0)
-                focus--;
-            else if ((pad & DOWN) && focus < SET_ITEMS - 1)
-                focus++;
+            // the list wraps both ways, as every vertical menu does
+            if (pad & UP)
+                focus = focus > 0 ? focus - 1 : SET_ITEMS - 1;
+            else if (pad & DOWN)
+                focus = focus < SET_ITEMS - 1 ? focus + 1 : 0;
             else if (pad & (A | LEFT | RIGHT))
             {
                 if (focus == SET_LANGUAGE)
@@ -2604,10 +2605,12 @@ namespace riga8v2
             DWORD pad = cardFrame(m);
             if (pad & (B | START))
                 break; // TURPINĀT
+            // Wraps both ways: UP on TURPINĀT reaches UZ SĀKUMU (the last row) in one press;
+            // DOWN goes ... UZ SĀKUMU, LV | EN, TURPINĀT.
             if (pad & UP)
-                focus = focus == FOCUS_LANG ? PAUSE_ITEMS - 1 : (focus > 0 ? focus - 1 : 0);
+                focus = focus == FOCUS_LANG ? PAUSE_ITEMS - 1 : (focus > 0 ? focus - 1 : PAUSE_ITEMS - 1);
             else if (pad & DOWN)
-                focus = focus == PAUSE_ITEMS - 1 ? FOCUS_LANG : (focus == FOCUS_LANG ? FOCUS_LANG : focus + 1);
+                focus = focus == PAUSE_ITEMS - 1 ? FOCUS_LANG : (focus == FOCUS_LANG ? 0 : focus + 1);
             else if (focus == FOCUS_LANG && (pad & (A | LEFT | RIGHT)))
                 setLanguage(r8lang::other(r8lang::current));
             else if (pad & A)

@@ -80,10 +80,12 @@ namespace r8home
     static const int BOOK_HEAD = 1024;             // bytes of book.txt read for its card
 
     // stream.py positions
-    static const int S1_ROW_Y = 158;  // the first row's label with the focus on the hero
-    static const int S2_ROW_Y = 88;   // the focused row's label
+    // The hero is two lines (name, description) at y 31..59; S1 adds its buttons at 64..78.
+    // A row is drawn only when all of it fits above the hint bar: nothing is ever cut.
+    static const int S1_ROW_Y = 88;   // the first row's label with the focus on the hero
+    static const int S2_ROW_Y = 64;   // the focused row's label
     static const int ROW_PITCH = 66;  // label + card + gap
-    static const int ROW_EXTRA = 36;  // under the focused row: the focused card's title
+    static const int ROW_EXTRA = 8;   // under the focused row: its focused card is taller
     static const int HINT_Y = 222;
 
     static const char *META = "/metadata/nes";
@@ -177,7 +179,6 @@ namespace r8home
     {
         RK_CONTINUE,
         RK_TWO,
-        RK_NEW,
         RK_SHELF0,
         RK_ALL = RK_SHELF0 + N_SHELVES,
         RK_BOOKS, // LASĪTAVA (/books)
@@ -294,20 +295,18 @@ namespace r8home
         int lang;
         uint8_t title[2][28];
         int nTitle, titleScale;
-        uint8_t tag[3][34];    // S1: tagline + players, wrapped at 30
-        int nTag;
-        uint8_t tag1[40];      // S2: the tagline on one line
-        uint8_t s2[2][28];     // S2: the title on one 2x line (s2Scale 2) or up to two 1x lines
-        int nS2, s2Scale;
-        uint8_t label[24];     // S1: JAUNUMS, TURPINĀT ... (gold)
         uint8_t info[40];      // S2 / page: modes, shelf, year (halo)
-        uint8_t under[24];     // S2: the title under the focused card
         int padsMask;          // pad icons before info: how many play
         uint8_t pageLabel[24]; // page: SPĒLE NR. 08
         int bookPer;           // a book: how much is read (permille; -1: not a book or not started)
-        uint8_t about[2][34];  // a book: `about`, two lines of 30 (the LASĪTAVA hero)
-        int nAbout;
         bool live;             // a TV channel: TIEŠRAIDE
+        // The hero (home, S1 and S2): two lines only. The name, 2x when it fits beside what
+        // goes next to it, with that beside it (pad icons, mode and year; a book's author,
+        // year and how much is read; a channel's TIEŠRAIDE); then one line of description.
+        uint8_t name[50];
+        int nameScale;
+        uint8_t side[50];
+        uint8_t desc[50];
     };
 
     // ------------------------------------------------------------------ state
@@ -1299,7 +1298,9 @@ namespace r8home
         s_builtWith = withText;
         s_builtAt = s_now;
         const bool startHereFirst = s_firstBoot || !s_played;
-        // the top row: TURPINĀT (or, before anything was played, JAUNUMI) with SĀC ŠEIT
+        // The top row: TURPINĀT (SĀKUMS before anything was played) with SĀC ŠEIT. There is
+        // no row of the newest games: the card's games do not change, so it was never news.
+        // The newest is still the featured game until something has been played.
         int newest[12], nNew = 0;
         for (int k = 0; k < s_nMain; k++)
         {
@@ -1322,7 +1323,7 @@ namespace r8home
         }
         if (nNew > 10)
             nNew = 10;
-        s_featured = nNew ? newest[0] : (s_nMain ? s_order[0] : -1);
+        s_featured = s_nRecent ? s_recent[0] : (nNew ? newest[0] : (s_nMain ? s_order[0] : -1));
         const bool two = (s_pads & 3) == 3;
         auto twoRow = [&]() {
             beginRow(RK_TWO);
@@ -1331,14 +1332,18 @@ namespace r8home
                     addItem(IT_GAME, s_order[k]);
             endRow();
         };
-        if (two)
+        // with two pads in, DIVIEM comes first (after SĀC ŠEIT's row on a new card)
+        const bool twoFirst = two && !startHereFirst;
+        if (twoFirst)
             twoRow();
         // the book being read goes into TURPINĀT too, after the last game played
         sortBooks();
         const int readingBook = s_nBooks && reading(s_books[s_bookOrder[0]]) ? s_bookOrder[0] : -1;
-        if (s_nRecent || readingBook >= 0)
         {
+            // SĀC ŠEIT: first until a game has been played, then last
             beginRow(RK_CONTINUE);
+            if (startHereFirst)
+                addItem(IT_START_HERE, 0);
             for (int k = 0; k < s_nRecent && k < 10; k++)
             {
                 if (k == 1 && readingBook >= 0)
@@ -1347,14 +1352,12 @@ namespace r8home
             }
             if (readingBook >= 0 && s_nRecent < 2)
                 addItem(IT_BOOK, readingBook);
+            if (!startHereFirst)
+                addItem(IT_START_HERE, 0);
             endRow();
         }
-        if (!two)
+        if (!twoFirst)
             twoRow();
-        beginRow(RK_NEW);
-        for (int k = 0; k < nNew; k++)
-            addItem(IT_GAME, newest[k]);
-        endRow();
         for (int sh = 0; sh < N_SHELVES; sh++)
         {
             beginRow(RK_SHELF0 + sh);
@@ -1400,17 +1403,6 @@ namespace r8home
         addItem(IT_BROWSE, 0);
         addItem(IT_CREDITS, 0);
         endRow();
-        // SĀC ŠEIT in the top row: first until a game has been played, then last
-        if (s_nRows && s_nItems < MAX_ITEMS)
-        {
-            const int at = startHereFirst ? 0 : s_rows[0].count;
-            memmove(&s_items[at + 1], &s_items[at], sizeof(Item) * (s_nItems - at));
-            s_items[at] = {IT_START_HERE, 0};
-            s_nItems++;
-            s_rows[0].count++;
-            for (int r = 1; r < s_nRows; r++)
-                s_rows[r].first++;
-        }
         // the focus where it was: the same row and item, else the same row, else the top row
         for (int r = 0; r < s_nRows; r++)
         {
@@ -2054,18 +2046,6 @@ namespace r8home
         return k;
     }
 
-    static void playersText(int pmax, char *out, size_t cap)
-    {
-        if (pmax > 1)
-        {
-            char n[8];
-            snprintf(n, sizeof(n), "1-%d", pmax);
-            snprintf(out, cap, r8lang::T(r8lang::CB_N_PLAYERS), n);
-        }
-        else
-            snprintf(out, cap, "%s", r8lang::T(r8lang::CB_1_PLAYER));
-    }
-
     static const char *modeWord(uint8_t m)
     {
         if (m & MD_VERSUS)
@@ -2077,6 +2057,88 @@ namespace r8home
         if (m & MD_CPU)
             return r8lang::T(r8lang::HM_MD_CPU);
         return nullptr;
+    }
+
+    static int ewidth(const uint8_t *s, int scale = 1)
+    {
+        int n = (int)strlen((const char *)s);
+        return n ? (n * 6 - 1) * scale : 0;
+    }
+
+    // Cut an encoded line to w pixels (1x), ending it with "..." when it had to be cut.
+    static void cutLine(uint8_t *s, int w)
+    {
+        int n = (int)strlen((const char *)s);
+        const int fit = (w + 1) / 6;
+        if (n <= fit)
+            return;
+        if (fit < 4)
+        {
+            s[fit > 0 ? fit : 0] = 0;
+            return;
+        }
+        uint8_t dot[2];
+        r8ui::encodeText(".", dot, sizeof(dot));
+        n = fit - 3;
+        while (n > 0 && s[n - 1] == ' ')
+            n--;
+        s[n] = s[n + 1] = s[n + 2] = dot[0];
+        s[n + 3] = 0;
+    }
+    static const int HERO_TEXT_W = 292; // x 14 to 306
+
+    static void layoutHeroLines(const char *title, const char *side, const char *desc, bool bookSide)
+    {
+        HeroText &t = s_ht;
+        enc(title, t.name, sizeof(t.name));
+        enc(side, t.side, sizeof(t.side));
+        enc(desc, t.desc, sizeof(t.desc));
+        cutLine(t.desc, HERO_TEXT_W);
+        // what sits before the side text: the pad icons, or the TIEŠRAIDE badge
+        int lead = 0;
+        if (t.live)
+            lead = textWidth(r8lang::T(r8lang::TV_LIVE)) + 10 + 8;
+        else if (t.padsMask >= 0)
+            lead = 26;
+        const int sideW = t.side[0] ? ewidth(t.side) : 0;
+        const int name2 = ewidth(t.name, 2);
+        const int lead2 = lead ? 10 + lead : 0;
+        // 1. the name 2x with everything beside it
+        if (name2 + (lead || sideW ? 10 + lead + sideW : 0) <= HERO_TEXT_W)
+        {
+            t.nameScale = 2;
+            return;
+        }
+        // 2. the name 2x; the side text gives way (a book's author and year open the
+        // description line instead)
+        if (name2 + lead2 <= HERO_TEXT_W)
+        {
+            t.nameScale = 2;
+            if (bookSide && t.side[0] && desc[0])
+            {
+                static char both[160];
+                snprintf(both, sizeof(both), "%s   %s", side, desc);
+                enc(both, t.desc, sizeof(t.desc));
+                cutLine(t.desc, HERO_TEXT_W);
+            }
+            else if (bookSide && t.side[0])
+                memcpy(t.desc, t.side, sizeof(t.desc));
+            t.side[0] = 0;
+            return;
+        }
+        // 3. the name 1x, keeping at least half the line; the side text is cut to the rest
+        t.nameScale = 1;
+        const int nameW = ewidth(t.name);
+        int room = HERO_TEXT_W - nameW - 10 - lead;
+        if (room < 60 && nameW > HERO_TEXT_W / 2)
+        {
+            cutLine(t.name, HERO_TEXT_W / 2);
+            room = HERO_TEXT_W - ewidth(t.name) - 10 - lead;
+        }
+        if (room < 24)
+            t.side[0] = 0;
+        else
+            cutLine(t.side, room);
     }
 
     static void layoutHero(const Item &it)
@@ -2095,6 +2157,9 @@ namespace r8home
         const char *title = "", *tag = "";
         static char buf[96];
         buf[0] = 0;
+        static char sideBuf[96];
+        sideBuf[0] = 0;
+        const char *descSrc = nullptr; // the description line, when it is not the tagline
         switch (it.kind)
         {
         case IT_GAME:
@@ -2107,6 +2172,7 @@ namespace r8home
                 // a TV channel: TIEŠRAIDE, no players or shelf
                 t.live = true;
                 enc(r8lang::T(r8lang::TV_ALL_DAY), t.info, sizeof(t.info));
+                snprintf(sideBuf, sizeof(sideBuf), "%s", r8lang::T(r8lang::TV_ALL_DAY));
                 enc(r8lang::T(r8lang::HM_SEC_TV), t.pageLabel, sizeof(t.pageLabel));
                 break;
             }
@@ -2125,8 +2191,18 @@ namespace r8home
                     n += snprintf(buf + n, sizeof(buf) - n, "%s%lu", n ? "   " : "", (unsigned long)(g.date / 10000));
                 enc(buf, t.info, sizeof(t.info));
             }
-            if (gi == s_featured)
-                enc(r8lang::T(r8lang::HM_NEW_ONE), t.label, sizeof(t.label));
+            if (full && g.state == ST_META)
+            {
+                // next to the name: the mode and the year (the row label names the shelf)
+                int n = 0;
+                const char *mw = g.pmax > 1 ? modeWord(g.modes & ~MD_CPU) : nullptr;
+                if (!mw && (g.modes & MD_CPU))
+                    mw = modeWord(MD_CPU);
+                if (mw)
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s", mw);
+                if (g.date)
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s%lu", n ? "   " : "", (unsigned long)(g.date / 10000));
+            }
             char num[4];
             const char *leaf = strrchr(poolStr(g.file), '/');
             char dummy[8];
@@ -2187,15 +2263,13 @@ namespace r8home
                 snprintf(inf, sizeof(inf), "%s", r8lang::T(bk->plate1[0] ? r8lang::RD_ILLUSTRATED : r8lang::RD_NEW_BOOK));
             }
             enc(inf, t.info, sizeof(t.info));
-            if (reading(*bk))
-                enc(r8lang::T(r8lang::RD_CONTINUE_READING), t.label, sizeof(t.label));
-            {
-                static uint8_t e[110], lines[2 * 31];
-                int n = r8ui::encodeText(bk->about, e, sizeof(e));
-                t.nAbout = r8ui::wrapText(e, n, 30, 2, lines);
-                for (int i = 0; i < t.nAbout; i++)
-                    memcpy(t.about[i], lines + i * 31, 31);
-            }
+            // next to the name: author and year, and how far it is read
+            if (t.bookPer > 0 && t.bookPer < 1000)
+                snprintf(sideBuf, sizeof(sideBuf), "%s   %d %%", buf, (t.bookPer + 5) / 10);
+            else
+                snprintf(sideBuf, sizeof(sideBuf), "%s", buf);
+            // the line: about the book, else where it stands (new, illustrated, finished)
+            descSrc = bk->about[0] ? bk->about : inf;
             break;
         }
         }
@@ -2224,39 +2298,7 @@ namespace r8home
             for (int i = 0; i < t.nTitle; i++)
                 memcpy(t.title[i], tmp + i * 27, 27);
         }
-        // S2: one 2x line when the whole title fits beside nothing (24 glyphs), else 1x
-        if (r8ui::wrapText(e, n, 24, 1, tmp) == 1 && n <= 24)
-        {
-            t.s2Scale = 2;
-            t.nS2 = 1;
-            memcpy(t.s2[0], tmp, 25 < 28 ? 25 : 28);
-        }
-        else
-        {
-            t.s2Scale = 1;
-            t.nS2 = r8ui::wrapText(e, n, 26, 2, tmp);
-            for (int i = 0; i < t.nS2; i++)
-                memcpy(t.s2[i], tmp + i * 27, 27);
-        }
-        // S1 tagline with the players
-        static char tl[128];
-        if (it.kind == IT_GAME && full && s_games[gi].state == ST_META)
-        {
-            char pl[32];
-            playersText(s_games[gi].pmax, pl, sizeof(pl));
-            snprintf(tl, sizeof(tl), "%s%s%s", tag, tag[0] ? ".  " : "", pl);
-            // no full stop after a tagline that has its own
-            size_t L = strlen(tag);
-            if (L && (tag[L - 1] == '.' || tag[L - 1] == '!' || tag[L - 1] == '?'))
-                snprintf(tl, sizeof(tl), "%s  %s", tag, pl);
-        }
-        else
-            snprintf(tl, sizeof(tl), "%s", tag);
-        t.nTag = wrapInto(tl, &t.tag[0][0], sizeof(t.tag[0]), 30, 2);
-        // S2: the tagline on one line, cut
-        wrapInto(tag, t.tag1, sizeof(t.tag1), 38, 1);
-        // under the focused card
-        wrapInto(title, t.under, sizeof(t.under), 22, 1);
+        layoutHeroLines(title, sideBuf, descSrc ? descSrc : tag, it.kind == IT_BOOK);
     }
 
     // ------------------------------------------------------------------ drawing: text
@@ -2304,11 +2346,6 @@ namespace r8home
         etext(y, e, x, ty, c, scale, alpha, shadow);
     }
 
-    static int ewidth(const uint8_t *s, int scale = 1)
-    {
-        int n = (int)strlen((const char *)s);
-        return n ? (n * 6 - 1) * scale : 0;
-    }
 
     static inline void put(int x, C3 c)
     {
@@ -2519,39 +2556,12 @@ namespace r8home
     }
 
     // ------------------------------------------------------------------ drawing: the top bar
-    static const r8lang::Id SECTIONS[5] = {r8lang::HM_SEC_HOME, r8lang::HM_SEC_GAMES, r8lang::HM_SEC_READING, r8lang::HM_SEC_TV,
-                                           r8lang::HM_SEC_MUSIC};
-    static int sectionOf(int rowKind)
-    {
-        if (rowKind <= RK_NEW)
-            return 0;
-        if (rowKind <= RK_ALL)
-            return 1;
-        if (rowKind == RK_BOOKS)
-            return 2;
-        if (rowKind == RK_TV)
-            return 3;
-        if (rowKind == RK_MUSIC)
-            return 4;
-        return -1;
-    }
-
-    static void topBar(int y, int section, bool langFocus)
+    static void topBar(int y, bool langFocus)
     {
         if (y >= 26)
             return;
+        // the logo and LV | EN only: where you are is the gold tab on the focused row's label
         r8ui::logoRow(y, r8ui::LOGO_MENU, 8 + (s_lbump < 0 ? s_lbump / 2 : 0), 3, 256);
-        int x = 78;
-        for (int k = 0; k < 5; k++)
-        {
-            const char *s = r8lang::T(SECTIONS[k]);
-            const bool on = k == section;
-            const int w = textWidth(s);
-            utext(y, s, x, 10, on ? SILK : mix(DIM, BLACK, 38));
-            if (on && y == 20)
-                lightBox(y, x, 20, x + w, 20);
-            x += w + 8;
-        }
         // LV | EN: the language in use lit and underlined
         const int lx = 283 + s_lbump;
         for (int l = 0; l < 2; l++)
@@ -2665,9 +2675,8 @@ namespace r8home
     }
 
     // ------------------------------------------------------------------ the home screen
-    // With the focus in LASĪTAVA the hero keeps the room of the top (mockup 5): the label, the
-    // title, about the book, how much is read and its two buttons; the rows sit lower.
-    static const int BOOK_HERO_EXTRA = 56;
+    // With the focus on a TV channel its ticker band runs under the hero; the rows sit lower.
+    static const int TV_HERO_EXTRA = 16;
     static bool bookFocus()
     {
         const int f = s_nav.level == LV_ROWS ? focusRow() : -1;
@@ -2679,7 +2688,7 @@ namespace r8home
         const int f = s_nav.level == LV_ROWS ? focusRow() : -1;
         return f >= 0 && s_rows[f].kind == RK_TV;
     }
-    static bool bigHero() { return bookFocus() || tvFocus(); }
+    static int heroExtra() { return tvFocus() ? TV_HERO_EXTRA : 0; }
     // a row's height: LASĪTAVA's portrait covers are taller
     static int rowPitch(int r) { return ROW_PITCH + (s_rows[r].kind == RK_BOOKS ? BOOK_ROW_EXTRA : 0); }
     static int rowLabelTarget(int r)
@@ -2693,8 +2702,7 @@ namespace r8home
         else
             for (int i = r; i < from; i++)
                 y -= rowPitch(i);
-        return y + (f >= 0 && r > f ? ROW_EXTRA : 0) +
-               (f >= 0 && (s_rows[f].kind == RK_BOOKS || s_rows[f].kind == RK_TV) ? BOOK_HERO_EXTRA : 0);
+        return y + (f >= 0 && r > f ? ROW_EXTRA : 0) + (f >= 0 ? heroExtra() : 0);
     }
 
     static int rowFirstVisible(int r)
@@ -2710,45 +2718,14 @@ namespace r8home
         using namespace r8lang;
         switch (kind)
         {
-        case RK_CONTINUE: return T(HM_ROW_CONTINUE);
+        case RK_CONTINUE: return T(s_nRecent || (s_nBooks && reading(s_books[s_bookOrder[0]])) ? HM_ROW_CONTINUE : HM_SEC_HOME);
         case RK_TWO: return T(HM_ROW_TWO);
-        case RK_NEW: return T(HM_ROW_NEW);
         case RK_ALL: return T(HM_ROW_ALL);
         case RK_MUSIC: return T(HM_SEC_MUSIC);
         case RK_CONSOLE: return T(HM_ROW_CONSOLE);
         case RK_BOOKS: return T(HM_SEC_READING);
         case RK_TV: return T(TV_CHANNELS); // the section map at the top still says TV
         default: return T(SHELF_LABELS[kind - RK_SHELF0]);
-        }
-    }
-
-    // "A SPĒLĒT   IZVĒLE VAIRĀK" under the focused card: the button name in gold, its action
-    // in silk (the controls of CONSOLE.md, the line of mockup 3)
-    static void cardHint(int y, const Item &it, int x, int ty, int a)
-    {
-        if (y < ty - 2 || y > ty + 9 || a <= 0)
-            return;
-        using namespace r8lang;
-        const bool tv = it.kind == IT_GAME && s_games[it.ref].tv;
-        const bool game = it.kind == IT_GAME && !tv;
-        const bool book = it.kind == IT_BOOK;
-        const char *keys[2] = {"A", nullptr}, *what[2] = {nullptr, nullptr};
-        if (tv)
-            what[0] = T(TV_WATCH), keys[1] = T(PG_SELECT_KEY), what[1] = T(TV_GUIDE);
-        else if (game)
-            what[0] = T(HM_PLAY), keys[1] = T(PG_SELECT_KEY), what[1] = T(HM_MORE);
-        else if (book)
-            what[0] = T(RD_READ), keys[1] = T(PG_SELECT_KEY), what[1] = T(RD_CONTENTS);
-        else if (it.kind == IT_MUSIC)
-            what[0] = T(HM_PLAY);
-        else
-            what[0] = T(HM_OPEN);
-        for (int k = 0; k < 2 && keys[k]; k++)
-        {
-            utext(y, keys[k], x, ty, GOLD, 1, a);
-            x += textWidth(keys[k]) + 6;
-            utext(y, what[k], x, ty, SILK, 1, a);
-            x += textWidth(what[k]) + 14;
         }
     }
 
@@ -2764,27 +2741,38 @@ namespace r8home
             const int extra = books ? BOOK_ROW_EXTRA : 0;
             if (ly > H || ly + 90 + extra < 0)
                 continue;
-            if (y < ly - 2 || y > ly + 12 + FCARD_H + extra + 30)
+            if (y < ly - 3 || y > ly + 12 + FCARD_H + extra + 4)
                 continue;
             // rows above the focused one slide away under the hero
             int a = 256;
-            const int clip = f >= 0 ? (bigHero() ? 84 + BOOK_HERO_EXTRA : 84) : 140;
+            const int clip = f >= 0 ? S2_ROW_Y - 4 + heroExtra() : S1_ROW_Y - 4;
             if (ly < clip)
                 a = clampi(256 - (clip - ly) * 10, 0, 256);
+            // a row that does not fit above the hint bar is not drawn: it fades as it nears it
+            // (the arrows in the hint bar say there is more below)
+            const int bottom = ly + 12 + (r == f ? FCARD_H : CARD_H + 4) + extra + (r == f && books ? 10 : 0);
+            if (bottom > HINT_Y - 2)
+                a = a * clampi(256 - (bottom - (HINT_Y - 2)) * 32, 0, 256) >> 8;
             if (a <= 0)
                 continue;
-            if (f >= 0 && y < clip - 4)
+            if (y < clip - 4)
                 continue;
-            // label and count
+            // the label; the focused row's is a bookmark: a gold tab from the left edge
             {
                 const char *lab = rowLabel(rd.kind);
-                utext(y, lab, ROW_X0, ly, SILK, 1, a);
                 if (r == f)
                 {
                     char cnt[8];
                     snprintf(cnt, sizeof(cnt), "%d", rd.count);
-                    utext(y, cnt, ROW_X0 + textWidth(lab) + 6, ly, DIM, 1, a);
+                    const int lw = textWidth(lab), tabR = ROW_X0 + lw + 5;
+                    if (y >= ly - 3 && y <= ly + 9)
+                        for (int xx = 0; xx <= tabR + (y > ly + 2 ? ly + 9 - y : 6); xx++)
+                            blendPx(xx, GOLD, a);
+                    utext(y, lab, ROW_X0, ly, BLACK, 1, a, false);
+                    utext(y, cnt, tabR + 12, ly, DIM, 1, a);
                 }
+                else
+                    utext(y, lab, ROW_X0, ly, mix(SILK, BLACK, 60), 1, a);
             }
             const int cy = ly + 12; // cards' top (unfocused cards are centred on cy + 25)
             if (y < cy - 4 || y > cy + FCARD_H + extra + 30)
@@ -2816,15 +2804,7 @@ namespace r8home
                 x += w + 6;
             }
             if (focX > -1000)
-            {
                 ring(y, focX, focY, focX + focW - 1, focY + focH - 1, fw);
-                // the focused card's title under the row, and what its buttons do (mockup 3)
-                if (s_ht.key == itemKey(s_items[rd.first + p]) || s_ht.key == -2)
-                {
-                    etext(y, s_ht.under, focX, focY + focH + 10, SILK, 1, fw * a >> 8);
-                    cardHint(y, s_items[rd.first + p], focX, focY + focH + 21, fw * a >> 8);
-                }
-            }
         }
     }
 
@@ -2901,169 +2881,59 @@ namespace r8home
         }
     }
 
+    // The hero's text: two lines, the same with the focus on the hero (S1) and in the rows (S2).
+    // S1 adds the two buttons under them; a TV channel in focus adds its ticker band.
+    static const int NAME_Y = 31, DESC_Y = 51, HERO_BTN_Y = 64, TICKER_Y = 63;
     static void heroText(int y)
     {
         if (!s_nRows)
             return; // still reading the catalog
-        HeroText &t = s_ht;
+        const HeroText &t = s_ht;
         const int a1 = s_heroF, a2 = 256 - s_heroF;
         const C3 soft = mix(SILK, BLACK, 51);
-        if (a1 > 0 && y >= 30 && y < 140)
+        if (y >= NAME_Y - 2 && y < DESC_Y + 10)
         {
-            // S1: label, title, tagline, buttons
-            const int hb = s_heroBump;
-            if (t.label[0])
+            int x = 14;
+            if (t.nameScale == 2)
             {
-                etext(y, t.label, 14, 38, GOLD, 1, a1);
-                int lw = ewidth(t.label);
-                if (y == 41)
-                    for (int xx = 14 + lw + 4; xx <= 14 + lw + 18; xx++)
-                        blendPx(xx, GOLD, a1);
-            }
-            int ty = 56;
-            const int pitch = t.titleScale == 2 ? 20 : 11;
-            for (int k = 0; k < t.nTitle; k++)
-                etext(y, t.title[k], 14, ty + k * pitch, SILK, t.titleScale, a1);
-            ty += t.nTitle * pitch + (t.titleScale == 2 ? 2 : 4);
-            for (int k = 0; k < t.nTag; k++)
-                etext(y, t.tag[k], 14, ty + k * 11, soft, 1, a1);
-            if (y >= 124 && y <= 138)
-            {
-                const bool hf = s_nav.level == LV_HERO;
-                const char *b0 = r8lang::T(r8lang::HM_PLAY), *b1 = r8lang::T(r8lang::HM_MORE);
-                int x = 14 + hb;
-                button(y, x, 124, b0, hf && s_nav.heroBtn == 0, true, 0, a1);
-                x += buttonWidth(b0, true) + 6;
-                button(y, x, 124, b1, hf && s_nav.heroBtn == 1, false, 0, a1);
-            }
-        }
-        if (a2 > 0 && tvFocus() && y >= 30 && y < 84 + BOOK_HERO_EXTRA)
-        {
-            // TV (mockup 6): TIEŠRAIDE, the channel 2x, its tagline, the ticker, the buttons
-            const char *lv = r8lang::T(r8lang::TV_LIVE);
-            const int bw = textWidth(lv) + 10;
-            if (y >= 34 && y <= 46)
-                for (int xx = 14; xx < 14 + bw; xx++)
-                    blendPx(xx, GOLD, a2);
-            utext(y, lv, 19, 37, BLACK, 1, a2, false);
-            int ty = 52;
-            if (t.s2Scale == 2 && ewidth(t.s2[0], 2) < 292)
-            {
-                etext(y, t.s2[0], 14, ty, SILK, 2, a2);
-                ty += 20;
+                etext(y, t.name, x, NAME_Y, SILK, 2);
+                x += ewidth(t.name, 2) + 10;
             }
             else
             {
-                for (int k = 0; k < t.nS2 && k < 2; k++)
-                    etext(y, t.s2[k], 14, ty + k * 10, SILK, 1, a2);
-                ty += 22;
+                etext(y, t.name, x, NAME_Y + 5, SILK);
+                x += ewidth(t.name) + 10;
             }
-            etext(y, t.tag1, 14, ty, soft, 1, a2);
-            etext(y, t.info, 14, ty + 11, HALO, 1, a2);
-            tickerRow(y, 100, a2);
-            const int btnY = 122;
-            if (y >= btnY && y <= btnY + 14)
-            {
-                const char *b0 = r8lang::T(r8lang::TV_WATCH), *b1 = r8lang::T(r8lang::TV_GUIDE);
-                button(y, 14, btnY, b0, true, true, 0, a2);
-                button(y, 14 + buttonWidth(b0, true) + 6, btnY, b1, false, false, 0, a2);
-            }
-        }
-        else if (a2 > 0 && bookFocus() && y >= 30 && y < 84 + BOOK_HERO_EXTRA)
-        {
-            // LASĪTAVA (mockup 5): TURPINĀT LASĪT, the title, author and year, about the book,
-            // how much is read, and the buttons A and IZVĒLE stand for
-            int ty = 36;
-            if (t.label[0])
-            {
-                etext(y, t.label, 14, ty, GOLD, 1, a2);
-                ty += 12;
-            }
-            if (t.s2Scale == 2 && ewidth(t.s2[0], 2) < 292)
-            {
-                etext(y, t.s2[0], 14, ty, SILK, 2, a2);
-                ty += 20;
-            }
-            else
-            {
-                for (int k = 0; k < t.nS2 && k < 2; k++)
-                    etext(y, t.s2[k], 14, ty + k * 10, SILK, 1, a2);
-                ty += 10 * (t.nS2 < 2 ? t.nS2 : 2) + 2;
-            }
-            etext(y, t.tag1, 14, ty, soft, 1, a2);
-            ty += 12;
-            for (int k = 0; k < t.nAbout; k++)
-                etext(y, t.about[k], 14, ty + k * 10, soft, 1, a2);
-            const int barY = 112, btnY = 122;
-            if (t.bookPer >= 0 && y >= barY && y <= barY + 1)
-            {
-                const int x1 = 14 + 150 * t.bookPer / 1000;
-                for (int xx = 14; xx < 164; xx++)
-                    blendPx(xx, xx < x1 ? lightLine(xx, 14, 164) : mix(CABLE, BLACK, 60), a2);
-            }
-            if (t.bookPer >= 0 && t.bookPer < 1000)
-            {
-                char pc[8];
-                snprintf(pc, sizeof(pc), "%d %%", (t.bookPer + 5) / 10);
-                utext(y, pc, 170, barY - 3, HALO, 1, a2);
-            }
-            if (y >= btnY && y <= btnY + 14)
-            {
-                // A: read on at the chapter ("3. NODAĻA") or from the start; IZVĒLE: SATURS
-                static char b0u[40];
-                const Item *fi = focusItem();
-                const Book *bk = fi ? bookOf(*fi) : nullptr;
-                if (bk && bk->place.valid && bk->place.permille > 0 && bk->place.part >= 0 && bk->place.permille < 1000)
-                    snprintf(b0u, sizeof(b0u), r8lang::T(r8lang::RD_CHAPTER), bk->place.part + 1);
-                else
-                    snprintf(b0u, sizeof(b0u), "%s", r8lang::T(r8lang::RD_READ));
-                const char *b1 = r8lang::T(r8lang::RD_CONTENTS);
-                button(y, 14, btnY, b0u, true, true, 0, a2);
-                button(y, 14 + buttonWidth(b0u, true) + 6, btnY, b1, false, false, 0, a2);
-            }
-        }
-        else if (a2 > 0 && y >= 30 && y < 84)
-        {
-            // S2: title 2x on one line, tagline, players and modes
-            if (t.s2Scale == 2 && ewidth(t.s2[0], 2) < 292)
-                etext(y, t.s2[0], 14, 34, SILK, 2, a2);
-            else
-            {
-                for (int k = 0; k < t.nS2 && k < 2; k++)
-                    etext(y, t.s2[k], 14, 32 + k * 10, SILK, 1, a2);
-            }
-            etext(y, t.tag1, 14, 54, soft, 1, a2);
+            const int sy = NAME_Y + 5; // 1x beside a 2x name: on its lower half
             if (t.live)
             {
-                // TIEŠRAIDE in a gold box (stream.py S5_tv), then what is on
                 const char *lv = r8lang::T(r8lang::TV_LIVE);
                 const int bw = textWidth(lv) + 10;
-                if (y >= 65 && y <= 77)
-                    for (int xx = 14; xx < 14 + bw; xx++)
-                        blendPx(xx, GOLD, a2);
-                utext(y, lv, 19, 68, BLACK, 1, a2, false);
-                etext(y, t.info, 14 + bw + 8, 68, HALO, 1, a2);
-            }
-            else if (t.bookPer >= 0)
-            {
-                // how much is read: a light-line bar (stream.py S4_books), the place after it
-                if (y >= 70 && y <= 71)
-                {
-                    const int x1 = 14 + 110 * t.bookPer / 1000;
-                    for (int xx = 14; xx < 124; xx++)
-                        blendPx(xx, xx < x1 ? lightLine(xx, 14, 124) : mix(CABLE, BLACK, 60), a2);
-                }
-                etext(y, t.info, 132, 68, HALO, 1, a2);
+                if (y >= sy - 3 && y <= sy + 9)
+                    for (int xx = x; xx < x + bw; xx++)
+                        blendPx(xx, GOLD, 256);
+                utext(y, lv, x + 5, sy, BLACK, 1, 256, false);
+                x += bw + 8;
             }
             else if (t.padsMask >= 0)
             {
-                if (a2 >= 200)
-                    padIcons(y, 14, 68, t.padsMask);
-                etext(y, t.info, 40, 68, HALO, 1, a2);
+                padIcons(y, x, sy, t.padsMask);
+                x += 26;
             }
-            else
-                etext(y, t.info, 14, 68, HALO, 1, a2);
+            etext(y, t.side, x, sy, HALO);
+            etext(y, t.desc, 14, DESC_Y, soft);
         }
+        if (a1 > 0 && y >= HERO_BTN_Y && y <= HERO_BTN_Y + 14)
+        {
+            const bool hf = s_nav.level == LV_HERO;
+            const char *b0 = r8lang::T(r8lang::HM_PLAY), *b1 = r8lang::T(r8lang::HM_MORE);
+            int x = 14 + s_heroBump;
+            button(y, x, HERO_BTN_Y, b0, hf && s_nav.heroBtn == 0, true, 0, a1);
+            x += buttonWidth(b0, true) + 6;
+            button(y, x, HERO_BTN_Y, b1, hf && s_nav.heroBtn == 1, false, 0, a1);
+        }
+        if (a2 > 0 && tvFocus())
+            tickerRow(y, TICKER_Y, a2);
     }
 
     static void hints(int y)
@@ -3126,14 +2996,15 @@ namespace r8home
     static void homeRow(int y)
     {
         // the hero: the old picture fading out under the new
+        // as tall as the hero's text: 64 px in the rows (80 over a channel's ticker), 96 on
+        // the hero; the middle of the picture, where its subject is
         const int x0 = 64 + (36 * (256 - s_heroF) >> 8);
-        const int hh = 116 + (28 * s_heroF >> 8);
-        const int top = 14 * (256 - s_heroF) >> 8;
+        const int hh = 64 + (32 * s_heroF >> 8) + (s_nav.level == LV_ROWS ? heroExtra() : 0);
+        const int top = (HERO_H - hh) / 3;
         if (s_heroPrevA > 0)
             heroRow(y, s_heroPrev, x0, hh, top, s_heroPrevA, 0);
         heroRow(y, s_heroCur, x0, hh, top, s_heroCurA, 0);
-        const int f = focusRow();
-        topBar(y, s_nav.level == LV_ROWS && f >= 0 ? sectionOf(s_rows[f].kind) : 0, s_nav.level == LV_LANG);
+        topBar(y, s_nav.level == LV_LANG);
         if (!s_nRows)
         {
             if (y >= 150 && y < 170)
@@ -3284,7 +3155,7 @@ namespace r8home
         // with the focus in LĪDZĪGAS the page slides up under the top bar
         const int sh = s_pageShift8 >> 8;
         heroRow(y, s_heroCur, 64, HERO_H - sh, sh, s_heroCurA, 1);
-        topBar(y, 1, false);
+        topBar(y, false);
         if (y >= 26 && y < HINT_Y - 2)
             pageContent(y + sh);
         hints(y);
@@ -3339,10 +3210,14 @@ namespace r8home
                 x += w + 6;
             }
         }
-        // LĪDZĪGAS
+        // LĪDZĪGAS: the label says there is more below; the cards show once the page has slid
+        // up far enough for all of them to fit above the hint bar (nothing is drawn cut)
+        const bool simFits = 200 + CARD_H - (s_pageShift8 >> 8) <= HINT_Y - 2;
         if (s_nSimilar && y >= 186)
         {
             utext(y, r8lang::T(r8lang::HM_SIMILAR), ROW_X0, 188, SILK);
+            if (!simFits)
+                return;
             int x = ROW_X0 - (s_simScroll8 >> 8);
             for (int k = 0; k < s_nSimilar; k++, x += CARD_PITCH)
             {
@@ -3443,7 +3318,7 @@ namespace r8home
 
     static void padRow(int y)
     {
-        topBar(y, -1, false);
+        topBar(y, false);
         padPicRow(y);
         // the legend: the controls as on the pad, and what they do
         const int LX = 26, LY = 149, LP = 12;
@@ -3524,7 +3399,7 @@ namespace r8home
     }
     static void guideRow(int y)
     {
-        topBar(y, 3, false); // TV in the section map
+        topBar(y, false);
         if (y >= 34 && y < 50)
             utext(y, r8lang::T(r8lang::TV_GUIDE), 14, 36, GOLD, 2);
         const int top = 60, block = 40;
@@ -3576,20 +3451,10 @@ namespace r8home
             goScreen(SCR_HOME);
             return ACT_NONE;
         }
-        if (pushed & BTN_UP)
-        {
-            if (s_guideFocus > 0)
-                s_guideFocus--;
-            else
-                bump(s_vbump, 1);
-        }
+        if (pushed & BTN_UP) // the list wraps both ways
+            s_guideFocus = s_guideFocus > 0 ? s_guideFocus - 1 : (s_nTv > 0 ? s_nTv - 1 : 0);
         else if (pushed & BTN_DOWN)
-        {
-            if (s_guideFocus < s_nTv - 1)
-                s_guideFocus++;
-            else
-                bump(s_vbump, -1);
-        }
+            s_guideFocus = s_guideFocus < s_nTv - 1 ? s_guideFocus + 1 : 0;
         else if (pushed & (BTN_A | BTN_START))
         {
             const int gi = tvGame(s_guideFocus);
@@ -3770,7 +3635,7 @@ namespace r8home
             memset(&s_nav, 0, sizeof(s_nav));
             s_nav.valid = true;
             s_nav.level = firstBoot ? LV_ROWS : LV_HERO;
-            s_nav.rowKind = RK_NEW;
+            s_nav.rowKind = RK_CONTINUE;
         }
         s_screen = firstBoot ? SCR_LANG : SCR_HOME;
         s_langFocus = r8lang::current;

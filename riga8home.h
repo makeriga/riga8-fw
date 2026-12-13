@@ -1,6 +1,6 @@
 // RĪGA-8 home screen (UI v2 stages 2 and 3, docs/UI_V2.md; riga8-games docs/CONSOLE.md):
 // the first screen after the ident. A hero banner of the focused thing over rows of cards:
-// TURPINĀT, DIVIEM, JAUNUMI, one row per shelf, VISAS SPĒLES, LASĪTAVA (/books, the reader in
+// TURPINĀT (or SĀKUMS), DIVIEM, one row per shelf, VISAS SPĒLES, LASĪTAVA (/books, the reader in
 // riga8reader.cpp), TV (/tv), MŪZIKA and KONSOLE (settings, the SD card's folders), with the
 // game page (A / IZVĒLE on a card), the controller page (SĀC ŠEIT) and, at the first
 // power-on, the language choice. Layout and colours: docs/ui-v2/stream.py
