@@ -112,6 +112,14 @@ namespace r8lang
     X(HM_GAME, "SPĒLE", "GAME")                                                                            \
     X(HM_SIMILAR, "LĪDZĪGAS", "MORE LIKE THIS")                                                            \
     X(HM_PAD_BUTTON, "PULTS", "CONTROLLER")                                                                \
+    /* ---- the game page's buttons: the game's modes (metadata `modes`), then the controls */            \
+    X(PG_MODE_SOLO, "SPĒLĒT", "PLAY")                                                                      \
+    X(PG_MODE_SOLO2, "VIENAM", "ONE PLAYER")                                                               \
+    X(PG_MODE_COOP, "SPĒLĒT KOPĀ", "PLAY TOGETHER")                                                        \
+    X(PG_MODE_VERSUS, "SPĒLĒT DIVATĀ", "PLAY HEAD TO HEAD")                                                \
+    X(PG_MODE_TURNS, "PA KĀRTAI", "TAKE TURNS")                                                            \
+    X(PG_MODE_CPU, "VIENS PRET CPU", "ONE AGAINST THE CPU")                                                \
+    X(PG_HOW, "KĀ SPĒLĒT", "HOW TO PLAY")                                                                  \
     X(HM_STOP, "APTURĒT", "STOP")                                                                          \
     X(HM_SONG, "DZIESMA", "SONG")                                                                          \
     X(HM_PLAYING, "SKAN", "PLAYING")                                                                       \
@@ -147,6 +155,9 @@ namespace r8lang
     X(TV_LIVE, "TIEŠRAIDE", "LIVE")                                                                        \
     X(TV_WATCH, "SKATĪTIES", "WATCH")                                                                      \
     X(TV_ALL_DAY, "VISU DIENNAKTI", "DAY AND NIGHT")                                                       \
+    X(TV_CHANNELS, "KANĀLI", "CHANNELS")                                                                   \
+    X(TV_GUIDE, "PROGRAMMA", "WHAT'S ON")                                                                  \
+    X(TV_PILL_GUIDE, "IZVĒLE: PROGRAMMA", "SELECT: WHAT'S ON")                                             \
     /* ---- the controller page (SĀC ŠEIT) */                                                              \
     X(PG_TITLE, "PULTS", "THE CONTROLLER")                                                                 \
     X(PG_SUB, "VISU DARA AR ŠĪM POGĀM", "THESE BUTTONS DO EVERYTHING")                                     \
@@ -404,7 +415,17 @@ namespace r8lang
 // main.cpp from r8lang::current, r8lang::infoFlags and the pads.
 #define R8INFO_FLAG_IDENT_PLAYED 0x01 // the console played its power-on ident: skip your splash
 #define R8INFO_FLAG_TWO_PADS 0x02     // two pads are connected
+// Bits 4-6 of $5FFF (block version 2, $5FFD): the mode the player picked on the game page,
+// so the game can start in it and skip its own menu. 0: none (play as usual).
+#define R8INFO_MODE_SHIFT 4
+#define R8INFO_MODE_NONE 0
+#define R8INFO_MODE_SOLO 1
+#define R8INFO_MODE_COOP 2
+#define R8INFO_MODE_VERSUS 3
+#define R8INFO_MODE_TURNS 4
+#define R8INFO_MODE_CPU 5
 namespace r8lang
 {
     extern uint8_t infoFlags; // R8INFO_FLAG_IDENT_PLAYED, set by the ident (menu.cpp)
+    extern uint8_t requestedMode; // R8INFO_MODE_*: set by the game page, cleared by the home
 }

@@ -6,6 +6,7 @@ namespace r8lang
 {
     uint8_t current = LV;
     uint8_t infoFlags = 0;
+    uint8_t requestedMode = 0;
 
     static const char *const TABLE[COUNT][LANG_COUNT] = {
 #define R8LANG_ROW(id, lv, en) {lv, en},
