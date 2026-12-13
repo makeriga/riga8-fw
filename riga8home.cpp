@@ -58,6 +58,11 @@ namespace r8home
     static const int ROW_X0 = 14;
     static const int HERO_SLOTS = 6;
     static const int THUMB_SLOTS = 160;
+    // R1 boards carry 2 MB of PSRAM (APS1604M) instead of 8: the reader opens on top of the
+    // home, so there the caches are smaller (begin(): 4 heroes, 48 card pictures, about
+    // 680 KB less). Both stay at their full size with 4 MB or more.
+    static int s_heroSlots = HERO_SLOTS;
+    static int s_thumbSlots = THUMB_SLOTS;
     static const int STAGE_PX = 160 * 216;         // box art or a preview frame
     static const int SLICE_ROWS = 16;              // hero rows read per slice (8 KB)
     static const int CRC_SLICE = 8 * 1024;
@@ -78,7 +83,23 @@ namespace r8home
 
     static const char *META = "/metadata/nes";
     static const char *IDX_PATH = "/metadata/nes/crc.idx";
-    static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms", "/"};   // "/": a card with the games at its root (older release zips)
+    // The games folders, all listed: "/" is the card's root, where the release zip puts the games.
+    static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms", "/"};
+    static const int N_ROM_DIRS = (int)(sizeof(ROM_DIRS) / sizeof(ROM_DIRS[0]));
+    // A games folder as a path prefix: the root is "" (paths are "/<file>").
+    static const char *romDirOf(int ix) { return strcmp(ROM_DIRS[ix], "/") == 0 ? "" : ROM_DIRS[ix]; }
+    // Which games folder holds path (slash: its last '/'), -1: none.
+    static int romDirIndex(const char *path, const char *slash)
+    {
+        const size_t dl = (size_t)(slash - path);
+        for (int d = 0; d < N_ROM_DIRS; d++)
+        {
+            const char *r = romDirOf(d);
+            if (strlen(r) == dl && strncasecmp(path, r, dl) == 0)
+                return d;
+        }
+        return -1;
+    }
     static const char *MUSIC_DIR = "/music";
     static const char *BOOKS_DIR = "/books";
     static const char *TV_DIR = "/tv";
@@ -124,6 +145,7 @@ namespace r8home
         bool extra;        // not in the games folder (a recently played game from elsewhere, a TV channel)
         bool tv;           // a TV channel (/tv): only in the TV row
         bool fromIdx;
+        uint8_t dirIx;     // main games: which of ROM_DIRS it is in
         int16_t thumb;     // thumb slot, -1: none yet
         char title[52];    // UTF-8, as the card shows it
         char tag[2][72];   // tagline: [LV] tagline_lv, [EN] tagline (each falls back to the other)
@@ -138,6 +160,7 @@ namespace r8home
         IT_BROWSE,
         IT_MUSIC,
         IT_BOOK,
+        IT_CREDITS, // TITRI (KONSOLE row): the credits roll, with the backers' names
     };
     struct Item
     {
@@ -293,8 +316,7 @@ namespace r8home
     static uint16_t *s_stage = nullptr;
     static HeroJob s_job;
     static CrcJob s_crc;
-    static char s_romDir[24] = "";
-    static bool s_haveRomDir = false;   // s_romDir is "" both for none and for the card's root
+    static bool s_haveRomDir = false;   // some games folder has games
     static bool s_firstBoot = false;
     static bool s_placeTop = false;   // put the focus on the top row's first card at the next build
     static bool s_played = false;   // the recently played list has something
@@ -493,7 +515,7 @@ namespace r8home
         if (g.extra)
             snprintf(out, cap, "%s", poolStr(g.file));
         else
-            snprintf(out, cap, "%s/%s", s_romDir, poolStr(g.file));
+            snprintf(out, cap, "%s/%s", romDirOf(g.dirIx), poolStr(g.file));
     }
 
     // ------------------------------------------------------------------ files
@@ -615,12 +637,14 @@ namespace r8home
         return &g;
     }
 
-    // Find the games folder and list it (one pass; folders are small)
+    // List the games of every games folder (one pass each; folders are small). All of them:
+    // the release zip puts ours at the card's root, and a buyer's own /roms or /NES must not
+    // hide them (or the other way round).
     static void scanFolder()
     {
-        for (const char *dir : ROM_DIRS)
+        for (int d = 0; d < N_ROM_DIRS; d++)
         {
-            if (f_opendir(&s_sc->dir, dir) != FR_OK)
+            if (f_opendir(&s_sc->dir, ROM_DIRS[d]) != FR_OK)
                 continue;
             int found = 0;
             while (f_readdir(&s_sc->dir, &s_sc->fno) == FR_OK && s_sc->fno.fname[0])
@@ -630,6 +654,7 @@ namespace r8home
                 Game *g = addGame(s_sc->fno.fname, false);
                 if (!g)
                     break;
+                g->dirIx = (uint8_t)d;
                 g->size = (uint32_t)s_sc->fno.fsize;
                 g->stamp = ((uint32_t)s_sc->fno.fdate << 16) | s_sc->fno.ftime;
                 found++;
@@ -637,13 +662,13 @@ namespace r8home
             f_closedir(&s_sc->dir);
             if (found)
             {
-                snprintf(s_romDir, sizeof(s_romDir), "%s", strcmp(dir, "/") == 0 ? "" : dir);   // root: paths are "/<file>"
                 s_haveRomDir = true;
-                break;
+                printf("Home: %d games in %s\n", found, ROM_DIRS[d]);
             }
         }
         s_nMain = s_nGames;
-        printf("Home: %d games in %s\n", s_nGames, s_haveRomDir ? (s_romDir[0] ? s_romDir : "/") : "(none)");
+        if (!s_haveRomDir)
+            printf("Home: no games\n");
         // the TV channels: their own folder, their cards by CRC like the games'
         s_nTv = 0;
         if (f_opendir(&s_sc->dir, TV_DIR) == FR_OK)
@@ -682,7 +707,6 @@ namespace r8home
         if (buf && f_read(&s_sc->fil, buf, size, &got) == FR_OK)
         {
             buf[got] = 0;
-            const size_t dl = strlen(s_romDir);
             int found = 0;
             for (char *line = buf; *line;)
             {
@@ -696,11 +720,13 @@ namespace r8home
                 {
                     const char *path = line + n;
                     const char *slash = strrchr(path, '/');
-                    if (slash && (size_t)(slash - path) == dl && strncasecmp(path, s_romDir, dl) == 0)
+                    const int d = slash ? romDirIndex(path, slash) : -1;
+                    if (d >= 0)
                         for (int i = 0; i < s_nMain; i++)
                         {
                             Game &g = s_games[i];
-                            if (g.state == ST_NEW && g.size == sz && g.stamp == stamp && strcmp(poolStr(g.file), slash + 1) == 0)
+                            if (g.dirIx == d && g.state == ST_NEW && g.size == sz && g.stamp == stamp &&
+                                strcmp(poolStr(g.file), slash + 1) == 0)
                             {
                                 g.crc = (uint32_t)crc;
                                 g.state = ST_CRC;
@@ -743,7 +769,6 @@ namespace r8home
             return;
         }
         UINT bw;
-        const size_t dl = strlen(s_romDir);
         if (old)
             for (char *line = old; *line;)
             {
@@ -757,7 +782,7 @@ namespace r8home
                 {
                     const char *path = line + n;
                     const char *slash = strrchr(path, '/');
-                    bool here = slash && (size_t)(slash - path) == dl && strncasecmp(path, s_romDir, dl) == 0;
+                    bool here = slash && romDirIndex(path, slash) >= 0; // rewritten from s_games below
                     if (!here)
                     {
                         f_write(&s_sc->fil, line, strlen(line), &bw);
@@ -773,7 +798,7 @@ namespace r8home
                 continue;
             char line[FF_MAX_LFN + 64];
             int l = snprintf(line, sizeof(line), "%08lX %lu %08lX %s/%s\n", (unsigned long)g.crc, (unsigned long)g.size,
-                             (unsigned long)g.stamp, s_romDir, poolStr(g.file));
+                             (unsigned long)g.stamp, romDirOf(g.dirIx), poolStr(g.file));
             f_write(&s_sc->fil, line, l, &bw);
         }
         f_close(&s_sc->fil);
@@ -797,11 +822,11 @@ namespace r8home
             if (!slash || !romExt(e.path) || isTvPath(e.path))
                 continue;
             int found = -1;
-            const size_t dl = strlen(s_romDir);
-            if (s_haveRomDir && (size_t)(slash - e.path) == dl && strncasecmp(e.path, s_romDir, dl) == 0)
+            const int d = romDirIndex(e.path, slash);
+            if (d >= 0)
             {
                 for (int i = 0; i < s_nMain; i++)
-                    if (strcasecmp(poolStr(s_games[i].file), slash + 1) == 0)
+                    if (s_games[i].dirIx == d && strcasecmp(poolStr(s_games[i].file), slash + 1) == 0)
                         found = i;
             }
             else
@@ -1317,6 +1342,7 @@ namespace r8home
         beginRow(RK_CONSOLE);
         addItem(IT_SETTINGS, 0);
         addItem(IT_BROWSE, 0);
+        addItem(IT_CREDITS, 0);
         endRow();
         // SĀC ŠEIT in the top row: first until a game has been played, then last
         if (s_nRows && s_nItems < MAX_ITEMS)
@@ -1359,7 +1385,7 @@ namespace r8home
 
     static int thumbSlotOf(int32_t key)
     {
-        for (int k = 0; k < THUMB_SLOTS; k++)
+        for (int k = 0; k < s_thumbSlots; k++)
             if (s_thumbKey[k] == key)
                 return k;
         return -1;
@@ -1368,7 +1394,7 @@ namespace r8home
     static int freeThumbSlot()
     {
         int best = 0, oldest = 0x7FFFFFFF;
-        for (int k = 0; k < THUMB_SLOTS; k++)
+        for (int k = 0; k < s_thumbSlots; k++)
         {
             if (s_thumbKey[k] < 0)
                 return k;
@@ -1546,6 +1572,18 @@ namespace r8home
             cv.text("SD", x0 + 5 * s, y0 + 13 * s, CHOC, s);
             break;
         }
+        case IT_CREDITS:
+        {
+            // a credits roll: centred lines of names in silk, the heading lines in gold
+            const int s = big ? 3 : 1, cx = big ? 150 : w / 2, y0 = big ? 22 : 4;
+            static const uint8_t LEN[6] = {14, 22, 18, 10, 20, 16};
+            for (int k = 0; k < 6; k++)
+            {
+                const int hw = LEN[k] * s / 2, y = y0 + k * 4 * s;
+                cv.fill(cx - hw, y, cx + hw, y + s - 1, (k == 0 || k == 3) ? GOLD : SILK);
+            }
+            break;
+        }
         case IT_BOOK:
         {
             // a book bound in cloth, its title on it (stream.py book_cover): the colours by the
@@ -1616,7 +1654,7 @@ namespace r8home
     // ------------------------------------------------------------------ pictures: loading
     static int heroSlotOf(int32_t key)
     {
-        for (int k = 0; k < HERO_SLOTS; k++)
+        for (int k = 0; k < s_heroSlots; k++)
             if (s_hero[k].key == key)
                 return k;
         return -1;
@@ -1627,7 +1665,7 @@ namespace r8home
     static int freeHeroSlot()
     {
         int best = -1, oldest = 0x7FFFFFFF;
-        for (int k = 0; k < HERO_SLOTS; k++)
+        for (int k = 0; k < s_heroSlots; k++)
         {
             if (k == s_heroCur || k == s_heroPrev || (s_job.key >= 0 && k == s_job.slot) ||
                 (s_focusKey >= 0 && s_hero[k].key == s_focusKey))
@@ -2030,6 +2068,10 @@ namespace r8home
         case IT_BROWSE:
             title = r8lang::T(r8lang::CB_SD_CARD);
             tag = r8lang::T(r8lang::HM_SD_CARD_TAG);
+            break;
+        case IT_CREDITS:
+            title = r8lang::T(r8lang::CR_TITLE);
+            tag = r8lang::T(r8lang::CR_TAG);
             break;
         case IT_MUSIC:
             title = s_songs[it.ref].title;
@@ -3157,14 +3199,19 @@ namespace r8home
     static size_t memoryNeeded()
     {
         return sizeof(Scratch) + sizeof(Game) * MAX_GAMES + NAME_POOL + sizeof(Item) * MAX_ITEMS + sizeof(Song) * MAX_MUSIC +
-               sizeof(Book) * MAX_BOOKS + (size_t)THUMB_SLOTS * THUMB_W * THUMB_H * 2 + STAGE_PX * 2 + PAGE_LINES * (PAGE_COLS + 1) +
-               HERO_SLOTS * (size_t)(HERO_W * HERO_H + BIG_W * BIG_H) * 2;
+               sizeof(Book) * MAX_BOOKS + (size_t)s_thumbSlots * THUMB_W * THUMB_H * 2 + STAGE_PX * 2 + PAGE_LINES * (PAGE_COLS + 1) +
+               s_heroSlots * (size_t)(HERO_W * HERO_H + BIG_W * BIG_H) * 2;
     }
 
     bool begin(int padsMask, bool firstBoot)
     {
         if (s_active)
             return true;
+        {
+            const bool small = Frens::psramSize() < 4u * 1024 * 1024;
+            s_heroSlots = small ? 4 : HERO_SLOTS;
+            s_thumbSlots = small ? 48 : THUMB_SLOTS;
+        }
         // f_malloc panics when it runs out: without PSRAM check first and leave the plain list
         if (!Frens::isPsramEnabled() && Frens::GetAvailableMemory() < memoryNeeded() + 64 * 1024)
         {
@@ -3177,12 +3224,20 @@ namespace r8home
         s_items = (Item *)Frens::f_malloc(sizeof(Item) * MAX_ITEMS);
         s_songs = (Song *)Frens::f_malloc(sizeof(Song) * MAX_MUSIC);
         s_books = (Book *)Frens::f_malloc(sizeof(Book) * MAX_BOOKS);
-        s_thumbPx = (uint16_t *)Frens::f_malloc((size_t)THUMB_SLOTS * THUMB_W * THUMB_H * 2);
+        s_thumbPx = (uint16_t *)Frens::f_malloc((size_t)s_thumbSlots * THUMB_W * THUMB_H * 2);
         s_stage = (uint16_t *)Frens::f_malloc(STAGE_PX * 2);
         s_pageText = (uint8_t(*)[PAGE_COLS + 1])Frens::f_malloc(PAGE_LINES * (PAGE_COLS + 1));
         bool ok = s_sc && s_games && s_pool && s_items && s_songs && s_books && s_thumbPx && s_stage && s_pageText;
-        for (auto &h : s_hero)
+        for (int k = 0; k < HERO_SLOTS; k++)
         {
+            HeroSlot &h = s_hero[k];
+            if (k >= s_heroSlots)
+            {
+                h.px = h.big = nullptr;
+                h.key = -1;
+                h.ready = false;
+                continue;
+            }
             h.px = (uint16_t *)Frens::f_malloc(HERO_W * HERO_H * 2);
             h.big = (uint16_t *)Frens::f_malloc(BIG_W * BIG_H * 2);
             h.key = -1;
@@ -3199,9 +3254,8 @@ namespace r8home
         s_poolUsed = 0;
         s_nItems = s_nRows = s_nSongs = s_nRecent = 0;
         s_nBooks = s_bookHead = s_nTv = 0;
-        s_romDir[0] = 0;
         s_haveRomDir = false;
-        for (int k = 0; k < THUMB_SLOTS; k++)
+        for (int k = 0; k < s_thumbSlots; k++)
             s_thumbKey[k] = -1, s_thumbUse[k] = 0;
         s_job.key = -1;
         s_crc.game = -1;
@@ -3680,6 +3734,8 @@ namespace r8home
             return ACT_SETTINGS;
         case IT_BROWSE:
             return ACT_BROWSE;
+        case IT_CREDITS:
+            return ACT_CREDITS;
         case IT_MUSIC:
             snprintf(s_actionPath, sizeof(s_actionPath), "%s/%s", MUSIC_DIR, poolStr(s_songs[it.ref].file));
             return ACT_MUSIC;

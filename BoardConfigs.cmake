@@ -640,7 +640,9 @@ elseif ( HW_CONFIG EQUAL 16 )
     #   so stdio UART0 moves to the debug pads on GPIO 28 (TX) / 29 (RX).
     # SD card: SPI1, MISO 8, CS 9, SCK 10, MOSI 11.
     # Controller port A: DATA 2, LATCH 3, CLK 4. Port B: CLK 5, LATCH 6, DATA 7.
-    # LEDs: 12 x TZ-3528S2RGB (WS2812 protocol) on GPIO 20, non-inverting shifter.
+    # LEDs: R1 14 x TZ-3528S2RGB (WS2812 protocol) on GPIO 25; R0 boards 12 on GPIO 20.
+    #   riga8lights.cpp drives both chains, so one build runs on either board.
+    # Controllers: R1 has the pad cables soldered to J4/J5 (same pins); R0 has JST ports.
     # --------------------------------------------------------------------
     set(PICO_BOARD "riga8")
     set(DVICONFIG "dviConfig_AdafruitFruitJam" CACHE STRING "Select a default pin configuration from common_dvi_pin_configs.h")
@@ -684,10 +686,10 @@ elseif ( HW_CONFIG EQUAL 16 )
     # APS6404L at 3.3 V: keep the PSRAM clock at or below 109 MHz
     # (252 MHz -> /3 = 84 MHz, 378 MHz -> /4 = 94.5 MHz).
     set(PSRAM_MAX_FREQ_HZ 109000000 CACHE STRING "Highest PSRAM (QMI CS1) clock in Hz")
-    # NeoPixel chain: reuse the Fruit Jam VU meter, 12 TZ-3528S2RGB on GPIO 20 (MALA), no toggle button.
-    # Chain order: LED1-8 the light line left to right on the face, LED9-12 the sheet LEDs right to left.
+    # LEDs: the logical frame is 8 light-line + 6 backlight LEDs (R1). riga8lights.cpp sends
+    # it to the R1 chain (GPIO 25, 14 LEDs) and the R0 chain (GPIO 20, 12 LEDs) in their orders.
     set(ENABLE_VU_METER 1 CACHE BOOL "Enable VU meter (NeoPixel leds)")
-    set(VU_METER_LED_COUNT 12 CACHE STRING "Number of LEDs in the NeoPixel chain")
+    set(VU_METER_LED_COUNT 14 CACHE STRING "Number of LEDs in the NeoPixel chain")
     set(VU_METER_TOGGLE_PIN -1 CACHE STRING "GPIO of the VU meter toggle button, -1 = none")
     # RIGA-8 runs its own light show (pico_shared/riga8lights.cpp, synced to the splash), so the
     # upstream blocking boot comet is off.

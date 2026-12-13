@@ -1,19 +1,25 @@
-// RĪGA-8 lights: the 12 x TZ-3528S2RGB chain on the MALA main board.
+// RĪGA-8 lights: the light line and the backlight, on both board revisions.
 //
-// Chain order (Riga-8 repo, 01-main-board/schematic.md):
-//   0..7   the light line, left to right as seen on the face
-//   8..11  the sheet LEDs under the face art, right to left (face x 107, 81, 42, 26)
+// One build drives both chains (Riga-8 repo, 01-main-board/schematic.md):
+//   R1 (the product): 14 x TZ-3528S2RGB on GPIO 25, chained LED12, LED13, LED14 (the left
+//      cap's rim, rear to front), LED1..LED8 (the light line, left to right), LED9, LED10,
+//      LED11 (the right strip's rim, front to rear). GPIO 20 is not connected on R1.
+//   R0 (DVT boards): 12 LEDs on GPIO 20, LED1..LED8 the line, LED9..LED12 the sheet under
+//      the face art, right to left. GPIO 25 is a spare test pad on R0.
+// The lights are kept as one logical frame, 8 line LEDs and 6 backlight LEDs (R1's
+// positions), and each chain gets it in its own order.
 //
 // What they do:
-//   - Sheet: a steady warm glow that lights the bare-FR4 art (grid, scanlines, sun)
-//     whenever the console is on. It fades in with the sunrise on the splash.
+//   - Backlight: a steady glow (brand pack `glow`, #e6f1ff) through the bare-FR4 windows
+//     whenever the console is on. Never amber: the R1 face is black, and orange next to
+//     black is ruled out (brand pack rule 3).
 //   - Line: the VU meter in play (left to right, the brand's light-line gradient, with
 //     a falling peak dot), a dim static gradient in the menu, and on the boot screen it
 //     lights from the centre out with the chime notes.
 //
 // EMC and power (Riga-8 repo, 08-firmware/firmware.md, "EMC and power settings"):
 //   - a frame goes out only when it differs from the last one sent;
-//   - GPIO 20 stays at 4 mA, slow slew;
+//   - the data pins stay at 4 mA, slow slew;
 //   - the total LED current is capped from what the USB-C source advertises on CC1/CC2
 //     (GPIO 26/27, ADC0/1): Default USB 150 mA, 1.5 A source 600 mA, 3 A source 1 A.
 //
@@ -33,12 +39,27 @@
 
 #if ENABLE_VU_METER && defined(RIGA8_BOARD)
 
-#define LED_PIN PICO_DEFAULT_WS2812_PIN
-#define LED_COUNT VU_METER_LED_COUNT
 #define LINE_N 8
-#define SHEET_FIRST 8
-#define SHEET_N 4
-static_assert(LED_COUNT == LINE_N + SHEET_N, "RIGA-8: VU_METER_LED_COUNT must be 12 (8 line + 4 sheet)");
+#define SHEET_FIRST 8 // logical backlight: 8..10 the right strip front to rear, 11..13 the left cap rear to front
+#define SHEET_N 6
+#define LED_COUNT (LINE_N + SHEET_N) // the logical frame
+static_assert(VU_METER_LED_COUNT == LED_COUNT, "RIGA-8: VU_METER_LED_COUNT must be 14 (8 line + 6 backlight, R1)");
+
+// The two chains: pin, length, and the logical LED behind each chain position.
+#define LED_PIN_R1 25
+#define LED_PIN_R0 PICO_DEFAULT_WS2812_PIN // 20
+static const uint8_t R1_ORDER[14] = {11, 12, 13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+static const uint8_t R0_ORDER[12] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13}; // sheet x 107, 81 (right), 42, 26 (left)
+struct Chain
+{
+    uint pin;
+    const uint8_t *order;
+    int n;
+    uint sm;
+    bool ready;
+    uint32_t sent[14];
+};
+static Chain s_chains[2] = {{LED_PIN_R1, R1_ORDER, 14, 0, false, {}}, {LED_PIN_R0, R0_ORDER, 12, 0, false, {}}};
 
 #define SAMPLES_PER_FRAME (240 * 4) // same frame length as the upstream VU meter
 
@@ -54,10 +75,10 @@ struct Rgb
     uint8_t r, g, b;
 };
 
-// Sheet glow (perceptual 0..255, gamma is applied on output). The bare FR4 tints the
-// light amber on its own, so a warm white reads as amber through the windows.
-// Tune on the bench if the art shows hot spots near the sheet LEDs.
-static const Rgb SHEET_GLOW = {255, 168, 92};
+// Backlight glow (perceptual 0..255, gamma is applied on output): the brand pack's `glow`,
+// #e6f1ff, the colour the R1 art and renders show through the windows. The bare FR4 warms
+// it a little on its way through. Tune on the bench if the art shows hot spots.
+static const Rgb SHEET_GLOW = {230, 241, 255};
 
 // Light line, left to right: the brand's light-line gradient, #8cd9ff to #f2c2ff in 8 steps
 // (riga-8 05-design/brand-pack/riga8_brand.json light_line_1..8; the screens' r8card::LL).
@@ -67,12 +88,11 @@ static const Rgb LINE_COLOURS[LINE_N] = {
 static const Rgb PEAK_COLOUR = {255, 236, 210};
 
 static PIO pio;
-static uint sm;
 static uint offset;
 static bool s_ready = false;
 
-static Rgb s_frame[LED_COUNT];   // what we want to show, perceptual
-static uint32_t s_sent[LED_COUNT]; // GRB words last sent
+static Rgb s_frame[LED_COUNT];   // what we want to show, perceptual (logical order)
+static uint32_t s_sent[LED_COUNT]; // GRB words last sent (logical order)
 static bool s_sentValid = false;
 static uint32_t s_lastSendUs = 0;
 static uint32_t s_budgetmA = 150;
@@ -159,11 +179,18 @@ static void show()
     {
         tight_loop_contents();
     }
-    for (int i = 0; i < LED_COUNT; i++)
+    // Both chains at once, each in its own order: position k of both goes out together.
+    for (int k = 0; k < 14; k++)
     {
-        pio_sm_put_blocking(pio, sm, out[i] << 8u);
+        for (Chain &c : s_chains)
+        {
+            if (c.ready && k < c.n)
+            {
+                pio_sm_put_blocking(pio, c.sm, out[c.order[k]] << 8u);
+            }
+        }
     }
-    // The FIFO still holds up to 4 words (30 us each) when the last put returns.
+    // The FIFOs still hold up to 4 words (30 us each) when the last put returns.
     s_lastSendUs = time_us_32() + 4 * 30;
     memcpy(s_sent, out, sizeof(out));
     s_sentValid = true;
@@ -202,16 +229,31 @@ void initializeNeoPixelStrip()
 {
     s_budgetmA = readSourceBudgetmA();
 
-    // Keep the data line at the default 4 mA and slow slew (EMC review).
-    gpio_set_drive_strength(LED_PIN, GPIO_DRIVE_STRENGTH_4MA);
-    gpio_set_slew_rate(LED_PIN, GPIO_SLEW_RATE_SLOW);
-
-    if (!pio_claim_free_sm_and_add_program_for_gpio_range(&ws2812_program, &pio, &sm, &offset, LED_PIN, 1, true))
+    // One program, one state machine per chain. GPIO 20 and 25 sit in the same PIO GPIO
+    // window (16..47 or 0..31 both hold them).
+    if (!pio_claim_free_sm_and_add_program_for_gpio_range(&ws2812_program, &pio, &s_chains[0].sm, &offset, 20, 6, true))
     {
         printf("LEDs: no free PIO state machine for WS2812\n");
         return;
     }
-    ws2812_program_init(pio, sm, offset, LED_PIN, 800000, false);
+    s_chains[0].ready = true;
+    int second = pio_claim_unused_sm(pio, false);
+    if (second >= 0)
+    {
+        s_chains[1].sm = (uint)second;
+        s_chains[1].ready = true;
+    }
+    for (Chain &c : s_chains)
+    {
+        if (!c.ready)
+            continue;
+        ws2812_program_init(pio, c.sm, offset, c.pin, 800000, false);
+        // Keep the data lines at the default 4 mA and slow slew (EMC review).
+        gpio_set_drive_strength(c.pin, GPIO_DRIVE_STRENGTH_4MA);
+        gpio_set_slew_rate(c.pin, GPIO_SLEW_RATE_SLOW);
+    }
+    printf("LEDs: R1 chain on GPIO %d%s, R0 chain on GPIO %d%s\n", LED_PIN_R1, s_chains[0].ready ? "" : " (off)",
+           LED_PIN_R0, s_chains[1].ready ? "" : " (off)");
     s_ready = true;
     s_lastSendUs = time_us_32();
 

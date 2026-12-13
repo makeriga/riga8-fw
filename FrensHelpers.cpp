@@ -334,6 +334,11 @@ namespace Frens
         return psRamEnabled;
     }
 
+    size_t psramSize()
+    {
+        return psRamEnabled ? psramMemorySize : 0;
+    }
+
     bool isPsramDisabledBySetting()
     {
         // Not on HW_CONFIG 7 and 19 (upstream's 16): the settings menu cannot write

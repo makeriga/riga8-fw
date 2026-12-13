@@ -239,6 +239,8 @@ namespace Frens
     void SetFrameBufferProcessScanLineFunction(ProcessScanLineFunction processScanLineFunction);
 #endif
     bool isPsramEnabled();
+    // Detected PSRAM in bytes (0 without): 8 MB on R0 boards, 2 MB on R1 (APS1604M).
+    size_t psramSize();
     // True when the settings menu's "Disable PSRAM" is set (FLASHPARAM_OPT_DISABLE_PSRAM):
     // isPsramEnabled() is then false on a board with PSRAM too.
     bool isPsramDisabledBySetting();
