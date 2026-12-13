@@ -1281,7 +1281,8 @@ static void updateConsoleInfo()
 {
     int pads = riga8v2::padsMask();
     InfoNES_ConsoleInfo[6] = r8lang::current;
-    InfoNES_ConsoleInfo[7] = r8lang::infoFlags | (pads == 3 ? R8INFO_FLAG_TWO_PADS : 0);
+    InfoNES_ConsoleInfo[7] = r8lang::infoFlags | (pads == 3 ? R8INFO_FLAG_TWO_PADS : 0) |
+                             (uint8_t)((r8lang::requestedMode & 7) << R8INFO_MODE_SHIFT);
 }
 #endif
 
