@@ -69,7 +69,7 @@ namespace r8lang
     X(CB_MONTHS, "JANV. FEBR. MARTS APR. MAIJS JŪN. JŪL. AUG. SEPT. OKT. NOV. DEC.",                        \
       "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC")                                                    \
     X(CB_PUBLISHER, "IZDEVĒJS", "PUB.")                                                                      \
-    X(CB_DISK, "DISKA SPĒLE", "DISK SYSTEM GAME")                                                          \
+    X(CB_DISK, "DISKA SPĒLE", "DISK GAME")                                                                 \
     X(CB_MUSIC, "MŪZIKA", "MUSIC")                                                                         \
     X(CB_SD_CARD, "SD KARTE", "SD CARD")                                                                   \
     X(CB_NO_PREVIEW, "NAV ATTĒLA", "NO PREVIEW")                                                           \
@@ -120,6 +120,14 @@ namespace r8lang
     X(HM_START_HERE_TAG, "KĀ LIETOT PULTI", "HOW THE CONTROLLER WORKS")                                    \
     X(HM_SETTINGS_TAG, "VALODA, EKRĀNS, PULTS", "LANGUAGE, PICTURE, CONTROLLER")                           \
     X(HM_SD_CARD_TAG, "VISAS MAPES UN FAILI", "EVERY FOLDER AND FILE")                                     \
+    /* ---- TITRI: the credits (KONSOLE row, screensaver); backers' names from /titri.txt */           \
+    X(CR_TITLE, "TITRI", "CREDITS")                                                                        \
+    X(CR_TAG, "KAS TO VISU UZTAISĪJA", "WHO MADE ALL THIS")                                                \
+    X(CR_MAKERS, "KONSOLE UN SPĒLES", "CONSOLE AND GAMES")                                                 \
+    X(CR_BACKERS, "ATBALSTĪTĀJI", "BACKERS")                                                               \
+    X(CR_SOFTWARE, "UZBŪVĒTS UZ", "BUILT ON")                                                              \
+    X(CR_THANKS, "PALDIES!", "THANK YOU!")                                                                 \
+    X(CR_BACK, "JEBKURA POGA: ATPAKAĻ", "ANY BUTTON: BACK")                                                \
     X(HM_GOT_IT, "SAPRATU", "GOT IT")                                                                      \
     /* ---- LASĪTAVA (the book reader, riga8reader.cpp) and the TV row */                                  \
     X(RD_READ, "LASĪT", "READ")                                                                            \
@@ -158,6 +166,7 @@ namespace r8lang
     X(BR_NO_GAMES, "ŠEIT NAV SPĒĻU", "NO GAMES HERE")                                                      \
     X(BR_COPY_GAMES, "IEKOPĒ SPĒLES SD KARTĒ", "COPY GAMES TO THE SD CARD")                                \
     X(BR_SETTINGS, "IESTATĪJUMI", "SETTINGS")                                                              \
+    X(BR_INFO, "PAR SPĒLI", "INFO")                                                                        \
     /* ---- video mode probe ("Keep this picture?") */                                                     \
     X(VM_TITLE, "ATTĒLA REŽĪMS", "PICTURE MODE")                                                           \
     X(VM_QUESTION, "VAI REDZI ŠO ATTĒLU?", "CAN YOU SEE THIS?")                                            \
@@ -338,10 +347,10 @@ namespace r8lang
     X(PAL_D0, "PALETE, KO ŠĪ KONSOLE IZMANTOJA LĪDZ ŠIM.", "THE PALETTE THIS CONSOLE HAS ALWAYS USED.") \
     X(PAL_D1, "ORIĢINĀLĀS KONSOLES SIGNĀLS, UZŅEMTS TIEŠI. DAŽAS SPILGTAS KRĀSAS NOBĪDĀS.", "THE ORIGINAL CONSOLE'S COMPOSITE SIGNAL, CAPTURED DIRECTLY. SOME BRIGHT COLOURS SHIFT HUE.") \
     X(PAL_D2, "KRĀSAS NO 2016. GADA MINI KONSOLES DIGITĀLĀ ATTĒLA.", "COLOURS CAPTURED FROM THE 2016 MINI CONSOLE'S DIGITAL VIDEO.") \
-    X(PAL_D3, "KRĀSAS NO PLAYCHOICE-10 SPĒĻU AUTOMĀTU MIKROSHĒMĀM.", "COLOURS FROM THE PLAYCHOICE-10 ARCADE CHIPS.") \
-    X(PAL_D4, "KĀ ORIĢINĀLĀ KONSOLE IZSKATĀS SONY PVM MONITORĀ (D93).", "THE ORIGINAL CONSOLE ON A SONY PVM MONITOR AT D93.") \
+    X(PAL_D3, "KRĀSAS NO SPĒĻU AUTOMĀTU VIDEO MIKROSHĒMĀM.", "COLOURS FROM THE ARCADE MACHINES' VIDEO CHIPS.") \
+    X(PAL_D4, "KĀ ORIĢINĀLĀ KONSOLE IZSKATĀS STUDIJAS MONITORĀ (D93).", "THE ORIGINAL CONSOLE ON A STUDIO MONITOR AT D93.") \
     X(PAL_D5, "IZMĒRĪTS KONSOLES SIGNĀLS, PIELĀGOTS DIGITĀLIEM EKRĀNIEM. PLAŠS DIAPAZONS.", "MEASURED CONSOLE OUTPUT, TUNED FOR DIGITAL SCREENS. A WIDE DARK-TO-LIGHT RANGE.") \
-    X(PAL_D6, "KĀ DAŽI SONY TELEVIZORI ATŠIFRĒ NTSC KRĀSAS.", "HOW SOME SONY TV SETS DECODE NTSC COLOUR.") \
+    X(PAL_D6, "KĀ DAŽI TELEVIZORI ATŠIFRĒ NTSC KRĀSAS.", "HOW SOME TV SETS DECODE NTSC COLOUR.") \
     X(PAL_D7, "KRĀSAS KĀ PARASTĀ NTSC TELEVIZORĀ, PIESĀTINĀTĀKAS NEKĀ SMOOTH.", "COLOURS AS ON A HOME NTSC TV, MORE SATURATED THAN SMOOTH.") \
     X(PAL_D8, "MAIGĀKAS KRĀSAS LCD UN OLED EKRĀNIEM.", "SOFTER COLOURS FOR LCD AND OLED SCREENS.") \
     X(CT_TESTING, "PULTS %d: %s", "PAD %d: %s") \

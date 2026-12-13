@@ -15,15 +15,23 @@
 
 namespace r8ui
 {
-    const C3 CHROME[4] = {{255, 252, 240}, {140, 226, 255}, {255, 120, 214}, {255, 60, 140}};
-    const C3 SHADOW = {44, 8, 70};
-    const C3 CREAM = {250, 244, 255};
-    const C3 CYAN = {120, 228, 255};
-    const C3 AMBER = {255, 190, 104};
-    const C3 PINK = {255, 128, 220};
-    const C3 RED = {255, 96, 120};
-    const C3 GREEN = {130, 255, 170};
-    const C3 DIMTEXT = {176, 150, 210};
+    // The R1 screen colours (brand pack v2, riga8_brand.h R8_COL_*; owner 2026-12-06). The names
+    // are the R0 ones the older screens were written with; what each now holds is the brand
+    // pack's replacement for it (05-design/brand-pack/AGENTS.md, "Today's colours").
+    const C3 CHROME[4] = {{217, 173, 85}, {217, 173, 85}, {217, 173, 85}, {217, 173, 85}}; // ENIG gold, flat
+    const C3 SHADOW = {17, 17, 18};    // mask black: text needs no shadow on the black ground
+    const C3 CREAM = {239, 238, 232};  // silk white: body text
+    const C3 CYAN = {158, 199, 255};   // glow halo: folders, highlights
+    const C3 AMBER = {217, 173, 85};   // ENIG gold: accents (amber is orange: never on black)
+    const C3 PINK = {158, 199, 255};   // glow halo: accent text
+    const C3 RED = {239, 238, 232};    // silk white (R1 has no red; warnings sit on a chocolate panel)
+    const C3 GREEN = {140, 217, 255};  // light line 1: OK / success
+    const C3 DIMTEXT = {138, 141, 146}; // silicone grey: hints, secondary text
+    static const C3 GROUND = {17, 17, 18};      // mask black
+    static const C3 GLOW = {230, 241, 255};     // glow: lit windows, dividers
+    static const C3 CHOCOLATE = {74, 52, 40};   // warm panels
+    static const C3 LATTE = {205, 177, 155};    // a warm panel's edge
+    static const C3 LL1 = {140, 217, 255}, LL8 = {242, 194, 255}; // the light line's ends
 
     uint8_t R[W], G[W], B[W];
     int HZ = 140;
@@ -82,99 +90,48 @@ namespace r8ui
         }
     }
 
+    // The R1 face as a screen: mask black, with the speedline band across the lower part
+    // (brand pack "Speedline band": each 2 px row runs solid silk white to a break point
+    // about 42 % along, then ENIG gold dashes that shrink to the right, ends cut at 12°).
+    // The band sits just below the horizon HZ; `scroll` slides the dashes slowly, `gridA`
+    // dims the band. sunY is unused (R1 has no sun).
+    static inline uint32_t bandHash(uint32_t v)
+    {
+        v ^= v >> 16;
+        v *= 0x7feb352dU;
+        v ^= v >> 15;
+        v *= 0x846ca68bU;
+        return v ^ (v >> 16);
+    }
     void sceneRow(int y, int f, int sunY, int gridA, int scroll)
     {
-        if (y < HZ)
-        {
-            // Sky: deep indigo to a magenta haze at the horizon.
-            int t = y * 256 / HZ;
-            C3 c = mix({16, 8, 44}, {150, 36, 120}, (t * t) >> 8);
-            for (int x = 0; x < W; x++)
-            {
-                R[x] = c.r, G[x] = c.g, B[x] = c.b;
-            }
-            for (auto &s : stars)
-            {
-                if (s.y == y)
-                {
-                    int v = (s.phase + f * 2) & 255;
-                    int tri = v < 128 ? v : 255 - v;
-                    int b = 70 + tri;
-                    blendPx(s.x, {b, b, clamp255(b + 40)}, 256 - t); // fade into the haze
-                }
-            }
-            // Sun halo and disc, with the three slats of the routed sun window
-            const int HR = SUN_R + 18;
-            int dy = y - sunY;
-            if (dy > -HR && dy < HR)
-            {
-                int halfH = (int)sqrtf((float)(HR * HR - dy * dy));
-                int halfS = dy > -SUN_R && dy < SUN_R ? (int)sqrtf((float)(SUN_R * SUN_R - dy * dy)) : -1;
-                bool slat = (dy >= -28 && dy < -26) || (dy >= -16 && dy < -13) || (dy >= -5 && dy < -1);
-                int st = (y - (sunY - SUN_R)) * 256 / (SUN_R + 6);
-                if (st > 255)
-                    st = 255;
-                C3 sun = st < 128 ? mix({255, 226, 96}, {255, 140, 48}, st * 2) : mix({255, 140, 48}, {255, 56, 128}, (st - 128) * 2);
-                for (int x = SUN_X - halfH; x <= SUN_X + halfH; x++)
-                {
-                    if (x < 0 || x >= W)
-                        continue;
-                    int dx = x - SUN_X;
-                    if (!slat && dx >= -halfS && dx <= halfS)
-                    {
-                        R[x] = sun.r, G[x] = sun.g, B[x] = sun.b;
-                    }
-                    else
-                    {
-                        int d2 = dx * dx + dy * dy;
-                        int k = (HR * HR - d2) * 256 / (HR * HR - SUN_R * SUN_R);
-                        if (k > 256)
-                            k = 256;
-                        if (k > 0)
-                            blendPx(x, {255, 90, 140}, (k * k >> 8) * 3 / 8);
-                    }
-                }
-            }
-            return;
-        }
-        if (y < HZ + 2)
-        {
-            // Horizon bar: amber, like the bare-FR4 bar on the board
-            C3 c = y == HZ ? C3{255, 210, 130} : C3{255, 150, 64};
-            for (int x = 0; x < W; x++)
-                R[x] = c.r, G[x] = c.g, B[x] = c.b;
-            return;
-        }
-        // Floor
-        const int DEPTH = H - HZ;
-        int dy = y - HZ;
-        int t = dy * 256 / DEPTH;
-        C3 base = mix({70, 14, 84}, {22, 6, 40}, t);
+        (void)f, (void)sunY;
         for (int x = 0; x < W; x++)
-            R[x] = base.r, G[x] = base.g, B[x] = base.b;
-        int la = (t * gridA) >> 8; // lines fade into the haze
-        if (la <= 0)
+            R[x] = GROUND.r, G[x] = GROUND.g, B[x] = GROUND.b;
+        const int BAND_TOP = HZ + 6, ROWS = 9, PITCH = 5; // 2 px bars on a 5 px pitch
+        int ry = y - BAND_TOP;
+        if (ry < 0 || ry >= ROWS * PITCH || (ry % PITCH) >= 2 || gridA <= 0)
             return;
-        const C3 line = {255, 64, 200};
-        // Horizontal lines: one where a world grid line falls between this row and the next.
-        const int D = 2400, S = 10;
-        auto cell = [&](int d) { return ((D << 8) / d + scroll) / (S << 8); };
-        int c0 = cell(dy);
-        if (c0 != cell(dy + 1) || (dy > 55 && c0 != cell(dy + 2)))
+        const int row = ry / PITCH;
+        const int a = gridA > 256 ? 256 : gridA;
+        // each row's break point, jittered round 42 % of the width
+        const int brk = W * 42 / 100 + (int)(bandHash(row * 7919u + 17u) % 41) - 20;
+        const int lean = (ry % PITCH) == 0 ? 1 : 0; // the 12° cut: the upper pixel row is one further right
+        for (int x = 0; x < brk + lean && x < W; x++)
+            blendPx(x, CREAM, a);
+        // dashes: length and fill shrink toward the right edge
+        int x = brk + 4;
+        int k = 0;
+        const int drift = (scroll >> 8) % 24;
+        while (x < W)
         {
-            for (int x = 0; x < W; x++)
-                blendPx(x, line, la);
-            return;
-        }
-        // Vertical lines converge on the vanishing point under the sun.
-        const int GAP = 44;
-        for (int k = -8; k <= 8; k++)
-        {
-            int x = SUN_X + k * GAP * dy / (DEPTH - 1);
-            if (x >= 0 && x < W)
-                blendPx(x, line, la);
-            if (dy > 60 && x + 1 >= 0 && x + 1 < W)
-                blendPx(x + 1, line, la);
+            const int left = W - x;
+            int len = 2 + left * 16 / W;           // 18 px near the break, 2 px at the edge
+            int gap = 3 + (W - left) * 6 / W;
+            int x0 = x - drift + lean, x1 = x0 + len;
+            for (int xx = x0 < 0 ? 0 : x0; xx < x1 && xx < W; xx++)
+                blendPx(xx, AMBER, a);
+            x += len + gap + (int)(bandHash(row * 31u + k++) & 1);
         }
     }
 
@@ -185,7 +142,8 @@ namespace r8ui
         bool edge = y == y0 || y == y1 - 1;
         for (int x = x0 < 0 ? 0 : x0; x < x1 && x < W; x++)
         {
-            C3 glass = edge ? C3{255, 96, 210} : C3{R[x] * 3 / 8 + 12, G[x] * 3 / 8 + 4, B[x] * 3 / 8 + 26};
+            // a chocolate panel (brand pack "warm panels") with a latte edge
+            C3 glass = edge ? LATTE : C3{R[x] * 3 / 8 + CHOCOLATE.r * 5 / 8, G[x] * 3 / 8 + CHOCOLATE.g * 5 / 8, B[x] * 3 / 8 + CHOCOLATE.b * 5 / 8};
             blendPx(x, glass, edge ? a / 2 : a);
         }
     }
@@ -699,7 +657,8 @@ namespace r8ui
             menuStars = true;
         }
         HZ = 150;
-        sceneRow(y, frame, HZ - 2, 256, frame * 20);
+        // the speedline band only under the cover strip (its floor); text screens are mask black
+        sceneRow(y, frame, HZ - 2, menuLayout == LAYOUT_COVERS ? 256 : 0, frame * 20);
         if (menuLayout == LAYOUT_COVERS)
         {
             // the covers stand on the floor grid; the sky is dimmed more for the text panels
@@ -716,9 +675,7 @@ namespace r8ui
         }
         else
         {
-            // any other screen: one dark glass over everything, no edges for its text to sit on
-            scaleRow(150);
-            glassRow(y, 200, 0, W, -1, H + 1);
+            // any other screen: the plain black ground (brand pack: mask black)
         }
     }
 
@@ -746,18 +703,18 @@ namespace r8ui
             return;
         if (y == y0 + h - 1)
         {
-            // the line under the band: amber in the middle, fading out to the sides
+            // the line under the band: ENIG gold in the middle, fading out to the sides
             for (int x = 0; x < W; x++)
             {
                 int d = x < W / 2 ? W / 2 - x : x - W / 2;
                 int a = 230 - d * 230 / (W / 2);
                 if (a > 0)
-                    blendPx(x, {255, 170, 90}, a);
+                    blendPx(x, AMBER, a);
             }
             return;
         }
         for (int x = 0; x < W; x++)
-            blendPx(x, mix({120, 30, 120}, {60, 30, 150}, x * 256 / W), 150);
+            blendPx(x, CHOCOLATE, 220); // the header band: a flat chocolate panel
         if (tall)
         {
             // 2x at the font's own 6 px pitch (12 px), with a drop shadow
@@ -860,7 +817,7 @@ namespace r8ui
             if (tile && y >= rowTop)
                 for (int px = x - 3; px < x + width + 3; px++)
                     if (px >= 0 && px < W)
-                        blendPx(px, {120, 70, 200}, 120);
+                        blendPx(px, CYAN, 70); // a lit cell: glow halo, faint
             for (int c = a; c <= b; c++, x += 6)
             {
                 char ch = cells[c].ch;
@@ -902,10 +859,10 @@ namespace r8ui
                 continue;
             bool side = x == x0 + cut || x == x1 - cut - 1;
             if (edge || side)
-                blendPx(x, {255, 96, 210}, 200);
+                blendPx(x, LATTE, 200);
             else
             {
-                C3 glass = {R[x] / 4 + 10, G[x] / 4 + 4, B[x] / 4 + 24};
+                C3 glass = {R[x] / 4 + CHOCOLATE.r * 3 / 4, G[x] / 4 + CHOCOLATE.g * 3 / 4, B[x] / 4 + CHOCOLATE.b * 3 / 4};
                 blendPx(x, glass, 235);
             }
         }
@@ -913,17 +870,16 @@ namespace r8ui
 
     void selectionRow(int y, int y0, int x0, int x1)
     {
-        // a 9 px bar around the 8 px text row: magenta into violet, lit edges, amber notch
+        // a 9 px bar around the 8 px text row: the light line's gradient (its text in mask
+        // black, menu.cpp), a gold notch
         if (y < y0 - 1 || y > y0 + 7)
             return;
         bool edge = y == y0 - 1 || y == y0 + 7;
         int span = x1 - x0;
         for (int x = x0 < 0 ? 0 : x0; x < x1 && x < W; x++)
         {
-            C3 c = mix({236, 48, 170}, {110, 56, 250}, (x - x0) * 256 / span);
-            if (edge)
-                c = mix(c, {255, 255, 255}, 90);
-            blendPx(x, c, edge ? 200 : 225);
+            C3 c = mix(LL1, LL8, (x - x0) * 256 / span);
+            blendPx(x, c, edge ? 140 : 240);
         }
         for (int x = x0; x < x0 + 3 && x < W; x++)
             if (x >= 0)

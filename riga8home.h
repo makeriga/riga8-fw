@@ -71,6 +71,7 @@ namespace r8home
         ACT_BROWSE,       // the SD card's folders: the old cover browser
         ACT_LANGUAGE,     // the language was switched (r8lang::current): save it
         ACT_MUSIC,        // start or stop the song at actionPath() (wavplayer)
+        ACT_CREDITS,      // TITRI: the credits roll (riga8splash::credits)
     };
     // pushed: buttons pressed this frame (with the menu's auto-repeat on the D-pad); held: down now
     Action input(uint32_t pushed, uint32_t held);

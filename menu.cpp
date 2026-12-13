@@ -691,7 +691,7 @@ void RomSelect_DrawLine(int line, int selectedRow, int pixelsToSkip = 0)
                 g.ch = px < x0 ? ' ' : (char)cell.charvalue;
                 g.tile = !sel && px >= x0 && cell.bgcolor != s_marginColor;
                 if (g.ch != ' ')
-                    g.fg = sel ? r8ui::C3{255, 255, 255} : r8ui::themeColour(NesMenuPalette[cell.fgcolor]);
+                    g.fg = sel ? r8ui::C3{17, 17, 18} : r8ui::themeColour(NesMenuPalette[cell.fgcolor]); // on the light-line bar: mask black
             }
             r8ui::gridRow(line, (row + s_rowOffset) * FONT_CHAR_HEIGHT, cells, SCREEN_COLS, s_colOffset * FONT_CHAR_WIDTH);
         }
@@ -1165,24 +1165,38 @@ void displayRoms(Frens::RomLister &romlister, int startIndex)
         }
         if (romlister.Count() == 0)
         {
-            putText(SCREEN_COLS / 2 - 6, STARTROW + 2, "NO GAMES HERE", CAMBER, settings.bgcolor);
-            putText(SCREEN_COLS / 2 - 15, STARTROW + 4, "COPY .NES FILES TO THE SD CARD", settings.fgcolor, settings.bgcolor);
+            const char *l1 = R8T(BR_NO_GAMES, "NO GAMES HERE");
+            const char *l2 = R8T(BR_COPY_GAMES, "COPY GAMES TO THE SD CARD");
+            putText((SCREEN_COLS - (int)strlen(l1)) / 2, STARTROW + 2, l1, CAMBER, settings.bgcolor);
+            putText((SCREEN_COLS - (int)strlen(l2)) / 2, STARTROW + 4, l2, settings.fgcolor, settings.bgcolor);
         }
-        // footer: "A PLAY   B BACK   SELECT SETTINGS", button names in amber
+        // footer: "A PLAY  B BACK  SELECT SETTINGS" in the language in use, button names as accents
         char b1[2], b2[2];
         getButtonLabels(b1, b2);
         const int hy = ENDROW + 2;
-        const int hx = (SCREEN_COLS - 31) / 2;
-        putText(hx, hy, b1, CAMBER, settings.bgcolor);
-        putText(hx + 2, hy, "PLAY", settings.fgcolor, settings.bgcolor);
-        putText(hx + 8, hy, b2, CAMBER, settings.bgcolor);
-        putText(hx + 10, hy, "BACK", settings.fgcolor, settings.bgcolor);
-        putText(hx + 16, hy, "SELECT", CAMBER, settings.bgcolor);
-        putText(hx + 23, hy, "SETTINGS", settings.fgcolor, settings.bgcolor);
+        {
+            const char *keys[3] = {b1, b2, R8T(PG_SELECT_KEY, "SELECT")};
+            const char *words[3] = {R8T(CB_PLAY, "PLAY"), R8T(HINT_BACK, "BACK"), R8T(BR_SETTINGS, "SETTINGS")};
+            int w = 0;
+            for (int k = 0; k < 3; k++)
+                w += (int)strlen(keys[k]) + 1 + (int)strlen(words[k]) + (k < 2 ? 2 : 0);
+            int x = (SCREEN_COLS - w) / 2;
+            if (x < 0)
+                x = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                putText(x, hy, keys[k], CAMBER, settings.bgcolor);
+                x += (int)strlen(keys[k]) + 1;
+                putText(x, hy, words[k], settings.fgcolor, settings.bgcolor);
+                x += (int)strlen(words[k]) + 2;
+            }
+        }
         if (isArtWorkEnabled())
         {
-            putText(SCREEN_COLS / 2 - 5, hy + 1, "START", CAMBER, settings.bgcolor);
-            putText(SCREEN_COLS / 2 + 1, hy + 1, "INFO", settings.fgcolor, settings.bgcolor);
+            const char *k = R8T(PG_START_KEY, "START"), *wd = R8T(BR_INFO, "INFO");
+            int x = (SCREEN_COLS - ((int)strlen(k) + 1 + (int)strlen(wd))) / 2;
+            putText(x, hy + 1, k, CAMBER, settings.bgcolor);
+            putText(x + (int)strlen(k) + 1, hy + 1, wd, settings.fgcolor, settings.bgcolor);
         }
         // bottom row, quiet: the folder on the left, the build on the right
         const char *dir = settings.currentDir;
@@ -2777,20 +2791,153 @@ namespace riga8splash
     static const int GLINT_LEN = 30;
     static const int CREDIT_LEN = 150;          // screensaver: frames per credit
 
+    // The credits: the screensaver's panel and TITRI (riga8home's KONSOLE row). The open-source
+    // work the console stands on is named by project, with no company names on screen
+    // (brand pack rule: no other companies' marks); the authors are in the repositories.
     struct Credit
     {
-        const char *role, *name;
+        const char *role, *name; // role: UTF-8; nullptr role = the "MAKE RIGA" line
     };
     static const Credit CREDITS[] = {
-        {"EMULATOR", "@jay_kumogata"},
-        {"PICO PORT", "@shuichi_takano"},
-        {"VIDEO DRIVER", "fliperama86"},
-        {"MENU & SD CARD", "@frenskefrens"},
-        {"CONTROLLERS", "@PaintYourDragon @adafruit"},
-        {"BASED ON", "PicoPlus-devel/pico-infonesPlus"},
-        {"MAKE RIGA 2026", "github.com/makeriga/RIGA-8  GPL-3.0"},
+        {"EMULATOR", "INFONES"},
+        {"PICO PORT", "PICO-INFONESPLUS"},
+        {"VIDEO DRIVER", "PICO HSTX"},
+        {"MAKE RIGA 2026", "GITHUB.COM/MAKERIGA  GPL-3.0"},
     };
     static const int N_CREDITS = sizeof(CREDITS) / sizeof(CREDITS[0]);
+
+    // The backers' names for TITRI: /titri.txt on the card, UTF-8, one name per line ('#'
+    // starts a comment). The first numbered kits carry their buyers' names (riga8.lv).
+    static const char *BACKERS_PATH = "/titri.txt";
+    static const int MAX_BACKERS = 300, BACKER_LEN = 40;
+    static char (*s_backers)[BACKER_LEN] = nullptr;
+    static int s_nBackers = 0;
+    static void loadBackers()
+    {
+        s_nBackers = 0;
+        if (!s_backers)
+            s_backers = (char(*)[BACKER_LEN])Frens::f_malloc(MAX_BACKERS * BACKER_LEN);
+        FIL *fil = (FIL *)Frens::f_malloc(sizeof(FIL)); // not on the menu's 3 KB stack
+        if (!s_backers || !fil)
+        {
+            Frens::f_free(fil);
+            return;
+        }
+        if (f_open(fil, BACKERS_PATH, FA_READ) == FR_OK)
+        {
+            char line[128];
+            while (s_nBackers < MAX_BACKERS && f_gets(line, sizeof(line), fil))
+            {
+                char *p = line;
+                if ((uint8_t)p[0] == 0xEF && (uint8_t)p[1] == 0xBB && (uint8_t)p[2] == 0xBF)
+                    p += 3; // UTF-8 byte order mark
+                size_t n = strlen(p);
+                while (n && (p[n - 1] == '\n' || p[n - 1] == '\r' || p[n - 1] == ' '))
+                    p[--n] = 0;
+                while (*p == ' ')
+                    p++;
+                if (!*p || *p == '#')
+                    continue;
+                snprintf(s_backers[s_nBackers++], BACKER_LEN, "%s", p);
+            }
+            f_close(fil);
+        }
+        Frens::f_free(fil);
+        printf("Credits: %d backers in %s\n", s_nBackers, BACKERS_PATH);
+    }
+
+    // Centred UTF-8 text at 1x (r8ui text6Row: Latvian letters with their accents)
+    static void textC(int y, const char *utf8, int cx, int ty, C3 c, int alpha)
+    {
+        static uint8_t e[64];
+        int n = encodeText(utf8, e, sizeof(e) - 1);
+        e[n] = 0;
+        text6Row(y, e, cx - text6Width(n) / 2, ty, c, alpha);
+    }
+
+    // TITRI: the credits roll. Mask black, the speedline band at the bottom, everything
+    // scrolling up; any button leaves.
+    void credits()
+    {
+        loadBackers();
+        enum Kind : uint8_t { K_GAP, K_LOGO, K_HEAD, K_LINE, K_DIM };
+        struct Line
+        {
+            Kind kind;
+            const char *text;
+        };
+        static Line lines[MAX_BACKERS + 32];
+        int n = 0;
+        auto add = [&](Kind k, const char *t) { if (n < (int)(sizeof(lines) / sizeof(lines[0]))) lines[n++] = {k, t}; };
+        add(K_LOGO, "");
+        add(K_DIM, "MODEL R8-01");
+        add(K_GAP, "");
+        add(K_HEAD, r8lang::T(r8lang::CR_MAKERS));
+        add(K_LINE, "MAKE RIGA 2026");
+        add(K_GAP, "");
+        if (s_nBackers)
+        {
+            add(K_HEAD, r8lang::T(r8lang::CR_BACKERS));
+            for (int i = 0; i < s_nBackers; i++)
+                add(K_LINE, s_backers[i]);
+            add(K_GAP, "");
+        }
+        add(K_HEAD, r8lang::T(r8lang::CR_SOFTWARE));
+        for (int i = 0; i < N_CREDITS - 1; i++)
+            add(K_LINE, CREDITS[i].name);
+        add(K_DIM, "GPL-3.0  GITHUB.COM/MAKERIGA");
+        add(K_GAP, "");
+        add(K_HEAD, r8lang::T(r8lang::CR_THANKS));
+        // heights
+        auto lineH = [&](Kind k) { return k == K_LOGO ? 76 : (k == K_HEAD ? 18 : (k == K_GAP ? 14 : 12)); };
+        int total = 0;
+        for (int i = 0; i < n; i++)
+            total += lineH(lines[i].kind);
+        const int wmW = logoWidth(LOGO_BOOT);
+        DWORD PAD1_Latch;
+        waitForNoButtonPress();
+        int f = 0;
+        HZ = 196; // the band sits under the text, at the bottom
+        while (true)
+        {
+            Menu_LoadFrame();
+            RomSelect_PadState(&PAD1_Latch);
+            if (PAD1_Latch > 0 && f > 20)
+                break;
+            const int off = (f / 2) % (total + H); // 30 px/s, then round again
+            for (int y = 0; y < H; y++)
+            {
+                sceneRow(y, f, 0, 256, f * 24);
+                int ty = H - off;
+                for (int i = 0; i < n && ty < H + 4; i++)
+                {
+                    const Line &L = lines[i];
+                    const int h = lineH(L.kind);
+                    if (y >= ty - 4 && y < ty + h + 4)
+                    {
+                        if (L.kind == K_LOGO)
+                        {
+                            logoRow(y, LOGO_BOOT, (W - wmW) / 2, ty, 256, NO_GLINT);
+                            subRow(y, (W - subWidth()) / 2, ty + subTopBelow(0), {230, 241, 255}, 256);
+                        }
+                        else if (L.kind == K_HEAD)
+                            textC(y, L.text, W / 2, ty + 4, AMBER, 256);
+                        else if (L.kind == K_LINE)
+                            textC(y, L.text, W / 2, ty, CREAM, 256);
+                        else if (L.kind == K_DIM)
+                            textC(y, L.text, W / 2, ty, DIMTEXT, 256);
+                    }
+                    ty += h;
+                }
+                if (y >= H - 12)
+                    textC(y, r8lang::T(r8lang::CR_BACK), W / 2, H - 10, DIMTEXT, 200);
+                outputRow(hstx_getlineFromFramebuffer(y), f < 16 ? f * 16 : 256);
+            }
+            f++;
+        }
+        HZ = 140;
+        waitForNoButtonPress();
+    }
 
     static void boot()
     {
@@ -2822,7 +2969,9 @@ namespace riga8splash
         int bx = rand() % (W - BW + 1);
         int by = 4 + rand() % (H - BH - 8 + 1);
         int dx = (rand() & 1) ? 1 : -1, dy = (rand() & 1) ? 1 : -1;
-        int ci = rand() % N_CREDITS;
+        loadBackers();
+        const int nCred = N_CREDITS + (s_nBackers > 0 ? s_nBackers : 0);
+        int ci = rand() % nCred;
         int f = 0, scroll = 0;
         while (true)
         {
@@ -2855,27 +3004,25 @@ namespace riga8splash
             }
             int u = f % CREDIT_LEN;
             if (u == 0 && f > 0)
-                ci = (ci + 1) % N_CREDITS;
+                ci = (ci + 1) % nCred;
             int cA = u < 16 ? u * 16 : (u > CREDIT_LEN - 16 ? (CREDIT_LEN - u) * 16 : 256);
             int g = f % 600; // a glint every 10 s
             const int wmX = bx + (BW - wmW) / 2;
             int glint = g < GLINT_LEN ? wmX - 30 + g * (wmW + 60) / GLINT_LEN : NO_GLINT;
             const int subX = bx + (BW - subWidth()) / 2;
             const int py0 = by + panelOff, py1 = by + BH;
-            const Credit &cr = CREDITS[ci];
-            const int roleX = bx + (BW - textWidth(cr.role, 1, 0)) / 2;
-            const int nameX = bx + (BW - textWidth(cr.name, 1, 0)) / 2;
+            // the credits, then the backers' names (TITRI) with "PALDIES!" over them
+            const Credit cr = ci < N_CREDITS ? CREDITS[ci] : Credit{r8lang::T(r8lang::CR_THANKS), s_backers[ci - N_CREDITS]};
             int inA = ease(f, 0, 40);
 
             for (int y = 0; y < H; y++)
             {
                 sceneRow(y, f, sunY, 256, scroll);
                 logoRow(y, LOGO_BOOT, wmX, by, 256, glint);
-                subRow(y, subX + 1, by + subOff + 1, SHADOW, 256);
-                subRow(y, subX, by + subOff, CYAN, 256);
+                subRow(y, subX, by + subOff, {230, 241, 255}, 256); // IZKLAIDES SISTĒMA in glow, no shadow
                 glassRow(y, 224, bx, bx + BW, py0, py1);
-                textRow(y, cr.role, roleX, py0 + 7, 1, 0, AMBER, cA);
-                textRow(y, cr.name, nameX, py0 + 19, 1, 0, CREAM, cA);
+                textC(y, cr.role, bx + BW / 2, py0 + 7, AMBER, cA);
+                textC(y, cr.name, bx + BW / 2, py0 + 19, CREAM, cA);
                 outputRow(hstx_getlineFromFramebuffer(y), inA);
             }
             f++;
@@ -7608,6 +7755,10 @@ namespace riga8v2
                 break;
             case r8home::ACT_MUSIC:
                 toggleSong(r8home::actionPath());
+                break;
+            case r8home::ACT_CREDITS:
+                riga8splash::credits();
+                armed = false;
                 break;
             case r8home::ACT_SETTINGS:
             {

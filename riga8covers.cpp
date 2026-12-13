@@ -62,7 +62,7 @@ namespace r8covers
     static const int DCOLS = 26;                                // its width in glyphs
     static const int DFOOT = 226;
 
-    static const C3 GLOW = {255, 70, 200};
+    static const C3 GLOW = {158, 199, 255}; // glow halo (brand pack)
     static const char *META_DIR = "/metadata/nes";
     static const char *IDX_PATH = "/metadata/nes/crc.idx";
 
@@ -1497,7 +1497,7 @@ namespace r8covers
         for (int x = 0; x < PW; x++)
         {
             int v = noise() & 31;
-            r8ui::R[PX + x] = (uint8_t)(18 + v), r8ui::G[PX + x] = (uint8_t)(10 + v / 2), r8ui::B[PX + x] = (uint8_t)(36 + v);
+            r8ui::R[PX + x] = (uint8_t)(17 + v), r8ui::G[PX + x] = (uint8_t)(17 + v), r8ui::B[PX + x] = (uint8_t)(18 + v); // grey snow on mask black
         }
         bool known = !isFile(s_sel) || s_ent[s_sel].state >= CRC_PROBED;
         if (known && !hasMeta(s_sel, HAS_ART) && !hasMeta(s_sel, HAS_R8M))
@@ -1562,8 +1562,9 @@ namespace r8covers
     {
         auto *e = entryAt(i);
         const bool dir = e && e->IsDirectory;
-        const C3 c0 = dir ? C3{30, 70, 120} : C3{60, 20, 110};
-        const C3 c1 = dir ? C3{70, 170, 200} : C3{200, 60, 160};
+        // brand pack colours: games on chocolate, folders on mask black with a glow-halo edge
+        const C3 c0 = dir ? C3{17, 17, 18} : C3{74, 52, 40};
+        const C3 c1 = dir ? C3{40, 52, 72} : C3{120, 92, 72};
         char ini[3] = {0, 0, 0};
         if (e && !dir)
         {
@@ -1600,7 +1601,7 @@ namespace r8covers
                 bool tab = sr >= 18 && sr < 23 && u >= 16 && u < 30;
                 bool body = sr >= 22 && sr < 44 && u >= 16 && u < 48;
                 if (tab || body)
-                    c = (sr == 22 && u >= 30) || sr == 43 || u == 16 || u == 47 ? C3{200, 120, 40} : r8ui::AMBER;
+                    c = (sr == 22 && u >= 30) || sr == 43 || u == 16 || u == 47 ? C3{160, 128, 62} : r8ui::AMBER;
             }
             else if (sr >= iniY && sr < iniY + 14 && u >= iniX)
             {
@@ -1670,7 +1671,7 @@ namespace r8covers
                             if (x0 + xx >= 0 && x0 + xx < r8ui::W)
                             {
                                 int dd = abs(xx - sweep);
-                                r8ui::blendPx(x0 + xx, dd < 10 ? C3{70, 40, 110} : C3{30, 12, 60}, alpha);
+                                r8ui::blendPx(x0 + xx, dd < 10 ? C3{60, 56, 52} : C3{28, 26, 26}, alpha);
                             }
                     }
                 }
@@ -1774,7 +1775,7 @@ namespace r8covers
                 continue;
             bool on = fill == 2 || (fill == 1 && b < 4);
             if (x0 + b >= 0 && x0 + b < r8ui::W)
-                r8ui::blendPx(x0 + b, on ? r8ui::AMBER : C3{90, 70, 120}, 240);
+                r8ui::blendPx(x0 + b, on ? r8ui::AMBER : C3{80, 82, 86}, 240);
         }
     }
 
@@ -1904,7 +1905,7 @@ namespace r8covers
                 if (bar < 6)
                     bar = 6;
                 int by = wy0 + (span - bar) * off / maxOff;
-                r8ui::blendPx(306, (y >= by && y < by + bar) ? r8ui::CYAN : C3{60, 40, 90}, 200 * fa >> 8);
+                r8ui::blendPx(306, (y >= by && y < by + bar) ? r8ui::CYAN : C3{60, 62, 66}, 200 * fa >> 8);
             }
         }
         hintRow(y, s_dhint, DFOOT);
