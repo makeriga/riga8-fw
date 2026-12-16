@@ -2891,7 +2891,8 @@ namespace r8home
         const HeroText &t = s_ht;
         const int a1 = s_heroF, a2 = 256 - s_heroF;
         const C3 soft = mix(SILK, BLACK, 51);
-        if (y >= NAME_Y - 2 && y < DESC_Y + 10)
+        // from 4 px above the name: a 2x name's accents (Ā, Ē, Ī, Ū, Š...) sit up there
+        if (y >= NAME_Y - 4 && y < DESC_Y + 12)
         {
             int x = 14;
             if (t.nameScale == 2)
