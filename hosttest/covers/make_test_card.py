@@ -21,6 +21,11 @@ reader skips), plus a short test book of our own, "proba", with a cover.555 (raw
 header) and a plate between paragraphs that does not exist.
 --tv: two TV channels in /tv (random bytes like the games) with metadata (shelf: tv): "rtv"
 with a hero picture, "kino" with none (generated).
+
+riga8-games' own TV channels (tv/NAME/, shelf: tv) always go to /tv, as `make dist` puts them.
+
+--clean: a card as shipped, for screen captures: every game complete (none stripped), no
+zz-homebrew.nes, no test book "proba", no made-up channels (only riga8-games' own).
 """
 import argparse
 import glob
@@ -47,7 +52,12 @@ def main():
     ap.add_argument("--books", action="store_true")
     ap.add_argument("--tv", action="store_true")
     ap.add_argument("--games", nargs="*")
+    ap.add_argument("--clean", action="store_true")
     a = ap.parse_args()
+    if a.clean:
+        NO_HERO.clear()
+        NO_PREVIEW.clear()
+        NO_ART.clear()
     sys.path.insert(0, os.path.join(os.path.abspath(a.repo), "tools"))
     import metadata as md  # noqa: E402  (riga8-games/tools/metadata.py)
 
@@ -59,11 +69,14 @@ def main():
     for i, gdir in enumerate(md.game_dirs(a.games)):
         slug = os.path.basename(gdir)
         body = bytes(rnd.getrandbits(8) for _ in range(24576 + i * 977))
-        rom = os.path.join(roms, slug + ".nes")
+        is_tv = os.path.basename(os.path.dirname(os.path.abspath(gdir))) == "tv"
+        folder = os.path.join(a.card, "tv") if is_tv else roms
+        os.makedirs(folder, exist_ok=True)
+        rom = os.path.join(folder, slug + ".nes")
         open(rom, "wb").write(b"NES\x1a" + bytes(12) + body)
         crc = "%08X" % (zlib.crc32(body) & 0xFFFFFFFF)
         c = crc[0]
-        if len(recent) < a.recent:
+        if len(recent) < a.recent and not is_tv:
             recent.append("NES|%s|%X|/roms/NES/%s.nes" % (crc, len(body) + 16, slug))
         meta, desc, _ = md.parse_meta(os.path.join(gdir, "metadata.txt"))
         p = {k: os.path.join(out_root, sub, c, crc + ext) for k, sub, ext in
@@ -88,7 +101,7 @@ def main():
                 md.write_r8m(p["r8m"], md.named_title(shots) or title or frames[0], frames,
                              round(md.SLIDE_HOLD * 60), True)
         print(slug, crc)
-    if not a.games:
+    if not a.games and not a.clean:
         body = bytes(rnd.getrandbits(8) for _ in range(16384))
         open(os.path.join(roms, "zz-homebrew.nes"), "wb").write(b"NES\x1a" + bytes(12) + body)
     if recent:
@@ -107,8 +120,8 @@ def main():
 
 
     if a.books:
-        make_books(a.repo, a.card)
-    if a.tv:
+        make_books(a.repo, a.card, not a.clean)
+    if a.tv and not a.clean:
         make_tv(a.card, md, rnd)
 
 
@@ -145,7 +158,7 @@ Naktī vējš pagriezās uz ziemeļiem. Logi drebēja, un jūra rūca aiz kāpā
 """
 
 
-def make_books(repo, card):
+def make_books(repo, card, proba=True):
     """/books: riga8-games' books (their drawn plates as .555) and the test book "proba"."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import book555  # noqa: E402
@@ -161,6 +174,8 @@ def make_books(repo, card):
             open(os.path.join(dst, "plates", name + ".555"), "wb").write(book555.to_555(Image.open(png)))
             first_plate = first_plate or png
         print("book", slug)
+    if not proba:
+        return
     dst = os.path.join(card, "books", "proba")
     os.makedirs(os.path.join(dst, "plates"), exist_ok=True)
     with open(os.path.join(dst, "book.txt"), "w", encoding="utf-8", newline="\n") as f:
