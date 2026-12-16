@@ -3,7 +3,7 @@
 320 x 240 PNG, the console's own resolution, Latvian. Drawn by the firmware's own UI code
 (`pico_shared/riga8home.cpp`, `riga8reader.cpp`, `riga8cards.cpp`) running on Linux in the
 host harnesses (`hosttest/covers/home_host`, `cards_host`), the same code that runs on the
-console. Firmware at riga8-fw `2e147be` (pico_shared `12be755`); the card from riga8-games
+console. Firmware at riga8-fw `c140fa8` (pico_shared `ed6534f`); the card from riga8-games
 `ce50a13`:
 
     hosttest/covers/make_test_card.py ../riga8-games CARD --recent 3 --music --books --tv --clean

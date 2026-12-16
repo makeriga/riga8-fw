@@ -4,7 +4,7 @@
 with `./bld.sh -c 16` (Pico SDK 2.3.1, arm-none-eabi-gcc 13.2). Hold BOOTSEL (or the
 SELECT+START+UP+A combo for 2 s in a game) and copy it to the RP2350 drive.
 
-Built from commit `6c29420` (pico_shared `12be755`). Rebuild and replace it when the
+Built from commit `c140fa8` (pico_shared `ed6534f`). Rebuild and replace it when the
 firmware changes:
 
 ```sh
