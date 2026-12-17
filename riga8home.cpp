@@ -151,6 +151,7 @@ namespace r8home
         int8_t shelf;
         bool extra;        // not in the games folder (a recently played game from elsewhere, a TV channel)
         bool tv;           // a TV channel (/tv): only in the TV row
+        bool tool;         // `shelf: tools` (an app, not a game: SKAŅU DARBNĪCA): only in RĪKI
         bool fromIdx;
         uint8_t dirIx;     // main games: which of ROM_DIRS it is in
         int8_t tvIx;       // a TV channel: its s_tvText entry, -1 none
@@ -183,6 +184,7 @@ namespace r8home
         RK_ALL = RK_SHELF0 + N_SHELVES,
         RK_BOOKS, // LASĪTAVA (/books)
         RK_TV,    // TV channels (/tv)
+        RK_TOOLS, // RĪKI: apps, `shelf: tools`
         RK_MUSIC,
         RK_CONSOLE,
         RK_COUNT
@@ -1158,9 +1160,12 @@ namespace r8home
                 copyText(tt.prog[r8lang::EN], sizeof(tt.prog[0]), tt.prog[r8lang::LV]);
         }
         if (tagText(t, "shelf", v, vc))
+        {
             for (int k = 0; k < N_SHELVES; k++)
                 if (!strcmp(v, SHELF_KEYS[k]))
                     g.shelf = (int8_t)k;
+            g.tool = !strcmp(v, "tools");
+        }
         if (tagText(t, "releasedate", v, vc) && strlen(v) >= 4)
         {
             uint32_t d = 0;
@@ -1217,12 +1222,16 @@ namespace r8home
         return g.pmax >= 2;
     }
 
-    static int s_order[MAX_GAMES]; // main games A-Z
+    static int s_order[MAX_GAMES]; // main games A-Z (not the tools: they have their own row)
+    static int s_nOrder = 0;
+    static int s_rowTmp[MAX_GAMES]; // a row sorted by name (TV, RĪKI); static: the menu's stack is small
     static void sortGames()
     {
         int n = 0;
         for (int i = 0; i < s_nMain; i++)
-            s_order[n++] = i;
+            if (!s_games[i].tool)
+                s_order[n++] = i;
+        s_nOrder = n;
         // insertion sort: a few hundred at most, and mostly sorted already
         for (int i = 1; i < n; i++)
         {
@@ -1302,7 +1311,7 @@ namespace r8home
         // no row of the newest games: the card's games do not change, so it was never news.
         // The newest is still the featured game until something has been played.
         int newest[12], nNew = 0;
-        for (int k = 0; k < s_nMain; k++)
+        for (int k = 0; k < s_nOrder; k++)
         {
             int i = s_order[k];
             if (s_games[i].state == ST_FAILED)
@@ -1323,11 +1332,11 @@ namespace r8home
         }
         if (nNew > 10)
             nNew = 10;
-        s_featured = s_nRecent ? s_recent[0] : (nNew ? newest[0] : (s_nMain ? s_order[0] : -1));
+        s_featured = s_nRecent ? s_recent[0] : (nNew ? newest[0] : (s_nOrder ? s_order[0] : -1));
         const bool two = (s_pads & 3) == 3;
         auto twoRow = [&]() {
             beginRow(RK_TWO);
-            for (int k = 0; k < s_nMain; k++)
+            for (int k = 0; k < s_nOrder; k++)
                 if (forTwo(s_games[s_order[k]]))
                     addItem(IT_GAME, s_order[k]);
             endRow();
@@ -1361,13 +1370,13 @@ namespace r8home
         for (int sh = 0; sh < N_SHELVES; sh++)
         {
             beginRow(RK_SHELF0 + sh);
-            for (int k = 0; k < s_nMain; k++)
+            for (int k = 0; k < s_nOrder; k++)
                 if (s_games[s_order[k]].shelf == sh)
                     addItem(IT_GAME, s_order[k]);
             endRow();
         }
         beginRow(RK_ALL);
-        for (int k = 0; k < s_nMain; k++)
+        for (int k = 0; k < s_nOrder; k++)
             addItem(IT_GAME, s_order[k]);
         endRow();
         beginRow(RK_BOOKS);
@@ -1376,7 +1385,7 @@ namespace r8home
         endRow();
         {
             // the TV channels, A-Z
-            static int tv[MAX_GAMES]; // static: the menu runs on a 3 KB stack
+            int *tv = s_rowTmp;
             int n = 0;
             for (int i = s_nMain; i < s_nGames; i++)
                 if (s_games[i].tv && s_games[i].state != ST_FAILED)
@@ -1392,6 +1401,26 @@ namespace r8home
             beginRow(RK_TV);
             for (int k = 0; k < n; k++)
                 addItem(IT_GAME, tv[k]);
+            endRow();
+        }
+        {
+            // RĪKI: the apps (`shelf: tools`), A-Z, kept out of every game row
+            int *tl = s_rowTmp;
+            int n = 0;
+            for (int i = 0; i < s_nMain; i++)
+                if (s_games[i].tool && s_games[i].state != ST_FAILED)
+                {
+                    int j = n++;
+                    while (j > 0 && strcmp(s_games[tl[j - 1]].sortKey, s_games[i].sortKey) > 0)
+                    {
+                        tl[j] = tl[j - 1];
+                        j--;
+                    }
+                    tl[j] = i;
+                }
+            beginRow(RK_TOOLS);
+            for (int k = 0; k < n; k++)
+                addItem(IT_GAME, tl[k]);
             endRow();
         }
         beginRow(RK_MUSIC);
@@ -2208,7 +2237,9 @@ namespace r8home
             char dummy[8];
             prettyName(leaf ? leaf + 1 : poolStr(g.file), dummy, sizeof(dummy), num);
             char pl[40];
-            if (num[0])
+            if (g.tool)
+                snprintf(pl, sizeof(pl), "%s", r8lang::T(r8lang::HM_SH_TOOLS)); // an app, not "SPĒLE NR."
+            else if (num[0])
                 snprintf(pl, sizeof(pl), r8lang::T(r8lang::HM_GAME_NO), num);
             else
                 snprintf(pl, sizeof(pl), "%s", g.shelf >= 0 ? r8lang::T(SHELF_LABELS[g.shelf]) : r8lang::T(r8lang::HM_GAME));
@@ -2724,7 +2755,8 @@ namespace r8home
         case RK_MUSIC: return T(HM_SEC_MUSIC);
         case RK_CONSOLE: return T(HM_ROW_CONSOLE);
         case RK_BOOKS: return T(HM_SEC_READING);
-        case RK_TV: return T(TV_CHANNELS); // the section map at the top still says TV
+        case RK_TV: return T(TV_CHANNELS);
+        case RK_TOOLS: return T(HM_SH_TOOLS);
         default: return T(SHELF_LABELS[kind - RK_SHELF0]);
         }
     }
@@ -3069,17 +3101,17 @@ namespace r8home
     static void findSimilar()
     {
         s_nSimilar = 0;
-        if (s_pageGame < 0)
-            return;
+        if (s_pageGame < 0 || s_games[s_pageGame].tool)
+            return; // an app has no "similar games"
         const int sh = s_games[s_pageGame].shelf;
-        for (int k = 0; k < s_nMain && s_nSimilar < 8; k++)
+        for (int k = 0; k < s_nOrder && s_nSimilar < 8; k++)
         {
             int i = s_order[k];
             if (i != s_pageGame && sh >= 0 && s_games[i].shelf == sh)
                 s_similar[s_nSimilar++] = i;
         }
         // fill with games of the same players count
-        for (int k = 0; k < s_nMain && s_nSimilar < 5; k++)
+        for (int k = 0; k < s_nOrder && s_nSimilar < 5; k++)
         {
             int i = s_order[k];
             bool dup = i == s_pageGame;

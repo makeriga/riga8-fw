@@ -94,6 +94,7 @@ namespace r8lang
     X(HM_SH_STORY, "STĀSTI", "STORIES")                                                                    \
     X(HM_SH_PARTY, "BALLĪTE", "PARTY")                                                                     \
     X(HM_SH_MUSIC_QUIZ, "DZIESMAS UN VIKTORĪNAS", "SONGS AND QUIZZES")                                     \
+    X(HM_SH_TOOLS, "RĪKI", "TOOLS")                                                                        \
     X(HM_MD_COOP, "KOPĀ", "TOGETHER")                                                                      \
     X(HM_MD_VERSUS, "PRET", "VERSUS")                                                                      \
     X(HM_MD_TURNS, "PA KĀRTAI", "TAKING TURNS")                                                            \
