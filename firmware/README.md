@@ -4,7 +4,7 @@
 with `./bld.sh -c 16` (Pico SDK 2.3.1, arm-none-eabi-gcc 13.2). Hold BOOTSEL (or the
 SELECT+START+UP+A combo for 2 s in a game) and copy it to the RP2350 drive.
 
-Built from commit `c140fa8` (pico_shared `ed6534f`). Rebuild and replace it when the
+Built from commit `0518992` (pico_shared `b2a89fb`). Rebuild and replace it when the
 firmware changes:
 
 ```sh
@@ -21,7 +21,7 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
   the jingle over the TV); any button skips it.
 - The home: a two-line hero (name with its details beside it, one line of description) and
   rows (TURPINĀT, DIVIEM, the shelves, VISAS SPĒLES, LASĪTAVA, TV, MŪZIKA when the card has
-  WAVs, KONSOLE); the focused row's label is a gold tab; nothing is drawn cut off. LV | EN in
+  WAVs, RĪKI for apps such as SKAŅU DARBNĪCA, KONSOLE); the focused row's label is a gold tab; nothing is drawn cut off. LV | EN in
   the top bar, SĀC ŠEIT with the controller.
 - Every vertical menu wraps both ways: in PAUZE, UP from TURPINĀT reaches UZ SĀKUMU.
 - The reader fills every text page (a picture follows the page it falls on) and counts pages
