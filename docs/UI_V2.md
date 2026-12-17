@@ -50,7 +50,9 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - **Rows** (each remembers its position): TURPINĀT (SĀC ŠEIT, the recent list, 10, and the
   book being read; called SĀKUMS until something has been played), DIVIEM (first with two
   pads, once a game has been played), one per `shelf` in CONSOLE.md order, VISAS SPĒLES (A-Z,
-  every ROM, with or without metadata), LASĪTAVA, TV, MŪZIKA (WAVs in `/music`, A plays /
+  every ROM, with or without metadata, but not the apps), LASĪTAVA, TV, RĪKI (the apps:
+  `shelf: tools`, A-Z, e.g. SKAŅU DARBNĪCA; kept out of DIVIEM, the shelves, VISAS SPĒLES and
+  LĪDZĪGAS, their page says RĪKI instead of SPĒLE NR.), MŪZIKA (WAVs in `/music`, A plays /
   stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old cover browser over all
   folders, where B at the card's root comes back home; TITRI). A row with nothing in it is not
   shown, so MŪZIKA is there only when the card has WAVs (the shipped card has none). There is

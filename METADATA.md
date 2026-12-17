@@ -54,7 +54,7 @@ theirs. `&amp; &lt; &gt; &quot; &apos;` and `&#NNN;` are decoded.
 | `desc` | the scrolling description | standard. Plain text; a blank line inside the tag (two newlines) starts a new paragraph, single newlines are spaces. Write 300-1200 characters: the card scrolls it, the details page shows all of it. |
 | `tagline_lv`, `desc_lv` | the same in Latvian | RĪGA-8; shown when the console is set to LV, else the English ones |
 | `modes` | the DIVIEM row, the info line, the game page's buttons | RĪGA-8; any of `solo coop versus turns cpu`. The button picked is passed to the game ($5FFF bits 4-6, riga8-games docs/CONSOLE.md) |
-| `shelf` | the home screen's row | RĪGA-8; one of riga8-games docs/METADATA.md's shelves, `tv` for a TV channel |
+| `shelf` | the home screen's row | RĪGA-8; one of riga8-games docs/METADATA.md's shelves, `tv` for a TV channel, `tools` for an app (the RĪKI row, never among the games) |
 | `ticker`, `ticker_lv` | a TV channel's ticker band in the hero | RĪGA-8; short headlines, `|` between them |
 | `programme`, `programme_lv` | a TV channel in PROGRAMMA | RĪGA-8; what it shows, `|` between the items |
 
