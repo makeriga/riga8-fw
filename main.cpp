@@ -327,7 +327,11 @@ static bool batteryRam(const BYTE *&p, size_t &n)
 static uint32_t nvramSavedHash = 0;  // what the card holds
 static uint32_t nvramSeenHash = 0;   // at the last check
 static int nvramStillChecks = 0;     // checks in a row it did not change
-static uint32_t nvramLastSaveUs = 0;
+// 64-bit like Frens::time_us(): as a uint32_t it wrapped after 71.6 minutes, and from then on
+// "now - last save" was always over 5 minutes, so a game whose battery RAM keeps changing (every
+// engine game: its variables live there) was saved to the card every 30 frames, two SD writes a
+// second, until a reset (riga8-games #33: stutter after 75-80 minutes, in every game).
+static uint64_t nvramLastSaveUs = 0;
 
 // After the game's save file was loaded: what is on the card now.
 static void nvramBaseline()

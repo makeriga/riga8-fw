@@ -22,9 +22,9 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   the hero instead of the still.
 - Rows of 66 x 42 cards (the hero scaled down: 256 x 144 is exactly 4x 64 x 36), the focused
   one with a 2 px light-line ring, others dimmed to ~78 %; the next card peeks at the right
-  edge. Rows: TURPINĀT (recent games with progress, and books being read), DIVIEM (`modes`
-  has coop / versus / turns; first when both ports have a pad), one row per `shelf`
-  (labels in docs/CONSOLE.md), LASĪTAVA, TV, MŪZIKA (only with WAVs on the card).
+  edge. Rows: TURPINĀT (recent games with progress, and books being read), VISAS SPĒLES,
+  DIVIEM (`modes` has coop / versus / turns), one row per `shelf` (labels in
+  docs/CONSOLE.md), LASĪTAVA, TV, RĪKI, MŪZIKA (only with WAVs on the card).
 - Hint bar: the controller's round A / B caps and white IZVĒLE / SĀKT pills with this
   screen's actions, the two pad icons on the left (lit when connected).
 - First boot: language choice, then a SĀC ŠEIT card first in the top row (the controller
@@ -48,9 +48,11 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   speedlines, the game's initials). Never an empty hole. Cross-fades when the focus moves.
   The preview does not play in the hero yet.
 - **Rows** (each remembers its position): TURPINĀT (SĀC ŠEIT, the recent list, 10, and the
-  book being read; called SĀKUMS until something has been played), DIVIEM (first with two
-  pads, once a game has been played), one per `shelf` in CONSOLE.md order, VISAS SPĒLES (A-Z,
-  every ROM, with or without metadata, but not the apps), LASĪTAVA, TV, RĪKI (the apps:
+  book being read; called SĀKUMS until something has been played), VISAS SPĒLES (A-Z,
+  every ROM, with or without metadata, but not the apps), DIVIEM (the games for two: a filter
+  of VISAS SPĒLES, so after it, with one pad or two; riga8-games #23, where with two pads it
+  came first and testers took it for the whole list), one per `shelf` in CONSOLE.md order,
+  LASĪTAVA, TV, RĪKI (the apps:
   `shelf: tools`, A-Z, e.g. SKAŅU DARBNĪCA; kept out of DIVIEM, the shelves, VISAS SPĒLES and
   LĪDZĪGAS, their page says RĪKI instead of SPĒLE NR.), MŪZIKA (WAVs in `/music`, A plays /
   stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old cover browser over all
@@ -82,6 +84,22 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
     under the focused card any more: the hero and the hint bar say both.
   - The game page's LĪDZĪGAS shows its label; its cards appear once the page has slid up and
     they fit.
+- **Second playtest (2026-12-19, riga8-games #17 #18 #22 #23 #33).**
+  - Players next to the name: "1-2" when a game for two can also be played alone (`modes`
+    has solo or cpu, or no modes are given), "2" when it needs two. When the 2x name leaves
+    no room for the mode and the year, this short form still shows.
+  - Under the hero's two lines the picture is kept to 64 / 256 of its brightness as far as
+    each line's ink reaches, then over a soft 20 px edge (`textReach`, `TEXT_SCRIM`), so light
+    lettering in a picture never reads through the title; elsewhere the picture is as before.
+  - A still reader page is not drawn again: `r8read::still()` hashes what the page shows (part,
+    page, slide, hints, the contents' focus, plates fading in, the page count) and the home
+    loop leaves the framebuffer as it is while nothing changed. The CPU no longer runs a
+    drawing burst every frame while you read (the R0 whine on text pages followed the text
+    lines' drawing cost). `R8_STILLCHECK=1 hosttest/covers/home_host ...` draws every frame
+    anyway and reports any still frame that differs.
+  - The battery-RAM autosave's last-save time is 64-bit. As 32 bits it wrapped after 71.6
+    minutes, after which every changed check was "overdue": engine games (their variables
+    live in battery RAM) were written to the card twice a second until a reset.
 - **Game page** (S3): title, pads and info, the description in the current language (22
   columns, scrolls by itself after 4 s, UP / DOWN scroll), the game's modes as buttons
   (mockup 4: SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ, PA KĀRTAI, VIENS PRET CPU, VIENAM, from `modes`;
@@ -215,7 +233,9 @@ sounds come from one small table.
   - the gold wordmark (logo asset) lands at 1.3 s;
   - IZKLAIDES SISTĒMA under it;
   - speedlines;
-  - the eight light-line colours sweep, with `ledsIdentFrame` on the front LEDs in step.
+  - the eight light-line colours sweep, with `ledsIdentFrame` on the front LEDs in step, at
+    most 140 / 256 of full (perceptual; riga8-games #17: full drive glared up close). The
+    boot splash's strikes are tamed the same way above the line's resting level.
 - *Timing.* It replaces the boot splash, after the black sync hold, and is skipped with any
   button (a short fade). When the video mode probe runs (first boot, or IZVĒLE held at
   power-on), the probe comes first: it runs before the menu starts.

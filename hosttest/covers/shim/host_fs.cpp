@@ -160,6 +160,7 @@ namespace Frens
         s_now -= p[0];
         free(p);
     }
+    size_t hostMemNow() { return s_now; } // home_host prints it with each shot (leak checks)
     bool isPsramEnabled() { return true; }
     size_t psramSize()
     {

@@ -103,6 +103,7 @@ static void addRecent(const char *path)
     f_close(&f);
 }
 
+namespace Frens { size_t hostMemNow(); }
 static void shot(const char *outdir, int frame)
 {
     static uint16_t line[320];
@@ -129,7 +130,7 @@ static void shot(const char *outdir, int frame)
         for (int y = 0; y < 240; y++)
             r8home::row(y);
     auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count() / 20;
-    printf("shot %s  [%s]  draw %ld us\n", path, r8home::debugState(), (long)us);
+    printf("shot %s  [%s]  draw %ld us  mem %zu\n", path, r8home::debugState(), (long)us, Frens::hostMemNow());
 }
 
 int main(int argc, char **argv)
@@ -209,6 +210,29 @@ int main(int argc, char **argv)
         if (held)
             lastInput = frame;
         r8home::tick(frame, pads);
+        if (getenv("R8_STILLCHECK"))
+        {
+            // the firmware skips drawing when frameStill(): check the frame really is the same
+            static std::vector<uint16_t> prev, cur;
+            static int stills = 0, frames = 0, wrong = 0;
+            const bool st = r8home::frameStill();
+            cur.assign(320 * 240, 0);
+            for (int y = 0; y < 240; y++)
+            {
+                r8home::row(y);
+                r8ui::outputRow(&cur[y * 320], 256, 0);
+            }
+            frames++;
+            if (st)
+            {
+                stills++;
+                if (cur != prev)
+                    printf("frame %d: STILL BUT CHANGED (%d)\n", frame, ++wrong);
+            }
+            prev = cur;
+            if (frame == last)
+                printf("stillcheck: %d of %d frames still, %d wrong\n", stills, frames, wrong);
+        }
         switch (r8home::input(pushed, held))
         {
         case r8home::ACT_PLAY:
