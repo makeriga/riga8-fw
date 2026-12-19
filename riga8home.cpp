@@ -309,6 +309,7 @@ namespace r8home
         int nameScale;
         uint8_t side[50];
         uint8_t desc[50];
+        int nameEnd, descEnd;  // where the two lines' ink ends (x): the picture is darkened that far
     };
 
     // ------------------------------------------------------------------ state
@@ -1341,10 +1342,9 @@ namespace r8home
                     addItem(IT_GAME, s_order[k]);
             endRow();
         };
-        // with two pads in, DIVIEM comes first (after SĀC ŠEIT's row on a new card)
-        const bool twoFirst = two && !startHereFirst;
-        if (twoFirst)
-            twoRow();
+        // DIVIEM is a filter of VISAS SPĒLES, so it comes after it, with one pad or two
+        // (riga8-games #23: with two pads first, testers took it for the whole list)
+        (void)two;
         // the book being read goes into TURPINĀT too, after the last game played
         sortBooks();
         const int readingBook = s_nBooks && reading(s_books[s_bookOrder[0]]) ? s_bookOrder[0] : -1;
@@ -1365,8 +1365,11 @@ namespace r8home
                 addItem(IT_START_HERE, 0);
             endRow();
         }
-        if (!twoFirst)
-            twoRow();
+        beginRow(RK_ALL);
+        for (int k = 0; k < s_nOrder; k++)
+            addItem(IT_GAME, s_order[k]);
+        endRow();
+        twoRow();
         for (int sh = 0; sh < N_SHELVES; sh++)
         {
             beginRow(RK_SHELF0 + sh);
@@ -1375,10 +1378,6 @@ namespace r8home
                     addItem(IT_GAME, s_order[k]);
             endRow();
         }
-        beginRow(RK_ALL);
-        for (int k = 0; k < s_nOrder; k++)
-            addItem(IT_GAME, s_order[k]);
-        endRow();
         beginRow(RK_BOOKS);
         for (int k = 0; k < s_nBooks; k++)
             addItem(IT_BOOK, s_bookOrder[k]);
@@ -2116,7 +2115,31 @@ namespace r8home
     }
     static const int HERO_TEXT_W = 292; // x 14 to 306
 
-    static void layoutHeroLines(const char *title, const char *side, const char *desc, bool bookSide)
+    static void heroReach()
+    {
+        // where each of the hero's lines ends, as heroText draws them
+        HeroText &t = s_ht;
+        // (the same steps as heroText; the ink of a lead or side ends where it ends)
+        int x = 14 + ewidth(t.name, t.nameScale), end = x;
+        x += 10;
+        if (t.live)
+        {
+            const int bw = textWidth(r8lang::T(r8lang::TV_LIVE)) + 10;
+            end = x + bw;
+            x += bw + 8;
+        }
+        else if (t.padsMask >= 0)
+        {
+            end = x + 24;
+            x += 26;
+        }
+        if (t.side[0])
+            end = x + ewidth(t.side);
+        t.nameEnd = end;
+        t.descEnd = t.desc[0] ? 14 + ewidth(t.desc) : 0;
+    }
+
+    static void layoutHeroLines(const char *title, const char *side, const char *desc, bool bookSide, const char *sideShort)
     {
         HeroText &t = s_ht;
         enc(title, t.name, sizeof(t.name));
@@ -2153,6 +2176,13 @@ namespace r8home
             else if (bookSide && t.side[0])
                 memcpy(t.desc, t.side, sizeof(t.desc));
             t.side[0] = 0;
+            // the short form (how many play) when it still fits
+            if (!bookSide && sideShort && sideShort[0])
+            {
+                enc(sideShort, t.side, sizeof(t.side));
+                if (name2 + 10 + lead + ewidth(t.side) > HERO_TEXT_W)
+                    t.side[0] = 0;
+            }
             return;
         }
         // 3. the name 1x, keeping at least half the line; the side text is cut to the rest
@@ -2186,8 +2216,8 @@ namespace r8home
         const char *title = "", *tag = "";
         static char buf[96];
         buf[0] = 0;
-        static char sideBuf[96];
-        sideBuf[0] = 0;
+        static char sideBuf[96], sideShort[16];
+        sideBuf[0] = sideShort[0] = 0;
         const char *descSrc = nullptr; // the description line, when it is not the tagline
         switch (it.kind)
         {
@@ -2227,8 +2257,17 @@ namespace r8home
                 const char *mw = g.pmax > 1 ? modeWord(g.modes & ~MD_CPU) : nullptr;
                 if (!mw && (g.modes & MD_CPU))
                     mw = modeWord(MD_CPU);
+                // how many play: "1-2" when it can also be played alone, "2" when it needs two
+                // (riga8-games #23); one-player games have the one lit pad and no number
+                if (g.pmax > 1)
+                {
+                    const bool alone = !g.modes || (g.modes & (MD_SOLO | MD_CPU));
+                    n += alone ? snprintf(sideBuf + n, sizeof(sideBuf) - n, "1-%d", g.pmax)
+                               : snprintf(sideBuf + n, sizeof(sideBuf) - n, "%d", g.pmax);
+                    snprintf(sideShort, sizeof(sideShort), "%s", sideBuf);
+                }
                 if (mw)
-                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s", mw);
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s%s", n ? "   " : "", mw);
                 if (g.date)
                     n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s%lu", n ? "   " : "", (unsigned long)(g.date / 10000));
             }
@@ -2329,7 +2368,8 @@ namespace r8home
             for (int i = 0; i < t.nTitle; i++)
                 memcpy(t.title[i], tmp + i * 27, 27);
         }
-        layoutHeroLines(title, sideBuf, descSrc ? descSrc : tag, it.kind == IT_BOOK);
+        layoutHeroLines(title, sideBuf, descSrc ? descSrc : tag, it.kind == IT_BOOK, sideShort);
+        heroReach();
     }
 
     // ------------------------------------------------------------------ drawing: text
@@ -2537,6 +2577,24 @@ namespace r8home
         }
     }
 
+    // The hero's text lines (heroText) and how far the picture under them is darkened
+    static const int NAME_Y = 31, DESC_Y = 51, HERO_BTN_Y = 64, TICKER_Y = 63;
+    // Under the hero's two lines the picture is kept to this share of its brightness, as far as
+    // the line's ink reaches and then over a soft 20 px edge, so light lettering in a picture
+    // (SKAŅU DARBNĪCA's) never reads through the title (riga8-games #18). Elsewhere the
+    // picture is as before.
+    static const int TEXT_SCRIM = 64; // of 256
+    static int textReach(int y)
+    {
+        const HeroText &t = s_ht;
+        int reach = -1;
+        if (y >= NAME_Y - 6 && y < NAME_Y + 21)
+            reach = t.nameEnd;
+        if (y >= DESC_Y - 3 && y < DESC_Y + 11 && t.descEnd > reach)
+            reach = t.descEnd;
+        return reach;
+    }
+
     // Hero picture row: slot's picture at x0, h rows tall from source row srcTop, alpha a
     static void heroRow(int y, int slot, int x0, int h, int srcTop, int a, int table)
     {
@@ -2555,6 +2613,8 @@ namespace r8home
             rowA = rowA * a >> 8;
         if (rowA <= 0)
             return;
+        // the home's text lines: darken the picture under them (the page has its own layout)
+        const int reach = table == 0 && s_nRows ? textReach(y) : -1;
         const Band &band = s_bands[table][sy / 5];
         const bool onBar = (sy % 5) < 3;
         const int brk = band.brk;
@@ -2575,6 +2635,11 @@ namespace r8home
             else
                 continue;
             int aa = (da * s_scrim[X] >> 8) * rowA >> 8;
+            if (reach >= 0 && X < reach + 20)
+            {
+                const int k = X <= reach ? TEXT_SCRIM : TEXT_SCRIM + (256 - TEXT_SCRIM) * (X - reach) / 20;
+                aa = aa * k >> 8;
+            }
             const uint16_t v = src[x];
             const int r = ((v >> 10) & 31) << 3, g = ((v >> 5) & 31) << 3, b = (v & 31) << 3;
             // over the ground (black): the picture's colour scaled towards mask black
@@ -2915,7 +2980,6 @@ namespace r8home
 
     // The hero's text: two lines, the same with the focus on the hero (S1) and in the rows (S2).
     // S1 adds the two buttons under them; a TV channel in focus adds its ticker band.
-    static const int NAME_Y = 31, DESC_Y = 51, HERO_BTN_Y = 64, TICKER_Y = 63;
     static void heroText(int y)
     {
         if (!s_nRows)
@@ -3751,6 +3815,11 @@ namespace r8home
     }
 
     int ledProgress() { return s_active && s_screen == SCR_READER && r8read::active() ? r8read::ledProgress() : -1; }
+    // The reader's frame would be the same as the last one: no need to draw it (riga8-games #22)
+    bool frameStill()
+    {
+        return s_active && s_screen == SCR_READER && r8read::active() && !s_fadeDir && s_fade >= 256 && r8read::still();
+    }
 
     static void goScreen(Screen s)
     {
@@ -3771,7 +3840,7 @@ namespace r8home
             const bool wasTwo = (s_pads & 3) == 3;
             s_pads = padsMask;
             if (((padsMask & 3) == 3) != wasTwo && s_catalogDone)
-                buildRows(); // DIVIEM moves to the top when the second pad arrives
+                buildRows(); // the rows keep their order; DIVIEM's page buttons follow the pads
         }
         // rows: build when the catalog is complete, and while it fills (not under the user's
         // thumb: only when the texts known have grown and the focus has rested)

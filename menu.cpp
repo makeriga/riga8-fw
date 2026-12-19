@@ -7718,12 +7718,14 @@ namespace riga8v2
             const int frame = Menu_LoadFrame();
             const uint32_t t0 = time_us_32();
             r8home::tick(frame, padsMask());
-            // the frame right after the vertical sync, top down, ahead of the beam
-            for (int y = 0; y < r8ui::H; y++)
-            {
-                r8home::row(y);
-                r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
-            }
+            // the frame right after the vertical sync, top down, ahead of the beam; a still
+            // reader page is left as it is in the framebuffer (no CPU bursts while reading)
+            if (!r8home::frameStill())
+                for (int y = 0; y < r8ui::H; y++)
+                {
+                    r8home::row(y);
+                    r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+                }
             DWORD pad = 0;
             RomSelect_PadState(&pad);
             const DWORD held = s_menuHeld;

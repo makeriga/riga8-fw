@@ -86,6 +86,9 @@ namespace r8home
     bool tvIdle(int frames);
     // While a book is read: how far, 0..2048 for the light line's eight LEDs; -1 otherwise
     int ledProgress();
+    // True when the screen would not change this frame (a still reader page): skip drawing it.
+    // Call once a frame, after tick().
+    bool frameStill();
 
     // For the host harness: the screen in use and a short description of the focus
     const char *debugState();

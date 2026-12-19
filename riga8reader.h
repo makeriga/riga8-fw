@@ -49,6 +49,8 @@ namespace r8read
     // False when there is nothing to do now.
     bool work();
     void row(int y);
+    // True when the next frame would look exactly like the last (call once a frame, before row())
+    bool still();
 
     enum Result
     {

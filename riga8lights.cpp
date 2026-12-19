@@ -299,6 +299,11 @@ void ledsBootWait(int frame, int frames)
     show();
 }
 
+// The power-on light shows (the ident and the boot splash) peak at this perceptual level, not
+// full: at full drive the strikes were glaring from a sofa's distance (riga8-games #17, on R0).
+// The timeline and the colours are unchanged, only scaled. Judge it on R1 with the case on.
+static const int BOOT_LINE_PEAK = 140; // of 256 (gamma 2.2: about 27 % of full power)
+
 // Boot timeline (RIGA8_BOOT_* in vumeter.h, shared with the screen and chime in menu.cpp):
 //   - each of the three climbing chime notes lights one more pair of the line, from the
 //     centre out, with a white strike that settles to the pair's own colour;
@@ -329,6 +334,11 @@ void ledsSplashFrame(int frame)
             strike = u < 4;
             level = u < 30 ? 256 - (256 - 96) * u / 30 : 96;
         }
+        // only the flash above the resting level is tamed, so the line still settles exactly
+        // on the menu's gradient (64) when the chord has rung out
+        const int rest = frame >= RIGA8_BOOT_CHORD ? 64 : 96;
+        if (level > rest)
+            level = rest + (level - rest) * BOOT_LINE_PEAK / 256;
         s_frame[i] = scaled(strike ? PEAK_COLOUR : LINE_COLOURS[i], level);
     }
     show();
@@ -339,7 +349,8 @@ void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
     setSheet(80 + (((sheet256 * sheet256) >> 8) * (256 - 80) >> 8)); // up from the wait's glow
     for (int i = 0; i < LINE_N; i++)
     {
-        s_frame[i] = {rgb[i][0], rgb[i][1], rgb[i][2]};
+        s_frame[i] = {(uint8_t)(rgb[i][0] * BOOT_LINE_PEAK >> 8), (uint8_t)(rgb[i][1] * BOOT_LINE_PEAK >> 8),
+                      (uint8_t)(rgb[i][2] * BOOT_LINE_PEAK >> 8)};
     }
     show();
 }

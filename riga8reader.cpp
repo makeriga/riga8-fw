@@ -1511,6 +1511,53 @@ namespace r8read
             textCentred(y, r8lang::T(r8lang::RD_OPENING), W / 2, 130, DIM);
     }
 
+    // A plate's look for still(): not loaded, fading in (by frame), or shown
+    static uint32_t plateLook(int plate)
+    {
+        if (plate < 0)
+            return 0;
+        const int k = slotOf(plate);
+        if (k < 0 || s_slot[k].rows < PLATE_H)
+            return 1;
+        const int age = s_now - s_slot[k].readyAt;
+        return age < 8 ? 2 + age : 10;
+    }
+
+    // True when this frame would look exactly like the last one: the caller may then leave the
+    // framebuffer as it is (riga8-games #22: drawing a text page every frame made the CPU's
+    // current ripple at the text lines' rate, an audible whine on R0; a still page now costs
+    // nothing). Called once a frame, before the rows.
+    bool still()
+    {
+        static uint32_t last = 0;
+        uint32_t h = 2166136261u;
+        auto mixIn = [&h](uint32_t v) { h = (h ^ v) * 16777619u; };
+        mixIn(s_phase);
+        mixIn(s_screen);
+        mixIn((uint32_t)s_part);
+        mixIn((uint32_t)s_page);
+        mixIn((uint32_t)s_slide);
+        mixIn((uint32_t)s_bump);
+        mixIn(s_now < s_hintsUntil);
+        mixIn((uint32_t)s_cFocus);
+        mixIn((uint32_t)s_cTop8);
+        mixIn((uint32_t)s_pFocus);
+        mixIn(r8lang::current);
+        mixIn(s_phase != PH_READY ? (uint32_t)(s_now - s_openedAt > 20) : 0);
+        mixIn(plateLook(s_lay.kind == PK_PLATE ? s_lay.plate : -1));
+        mixIn(plateLook(s_old.kind == PK_PLATE ? s_old.plate : -1));
+        if (s_screen == RS_CONTENTS && s_cFocus < s_nParts)
+            mixIn(plateLook(s_parts[s_cFocus].opener));
+        // the foot's page count changes as the background layout finishes
+        uint32_t total = 0;
+        for (int pi = 0; pi < s_nParts; pi++)
+            total = total * 31 + (s_parts[pi].first < 0 ? 0xFFFFu : s_parts[pi].nPages);
+        mixIn(total);
+        const bool same = h == last;
+        last = h;
+        return same;
+    }
+
     void row(int y)
     {
         if (s_phase == PH_IDLE)
