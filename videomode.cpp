@@ -12,6 +12,7 @@
 #include "gamepad.h"
 #include "nespad.h"
 #include "tusb.h"
+#include "vumeter.h"
 #if RIGA8_BRANDING && HSTX
 #include "riga8ui.h"
 #include "riga8cards.h"
@@ -24,7 +25,13 @@ namespace videomode
     // scratch[4..7] belong to the SDK and the bootloader handshake (FrensHelpers.cpp).
     static constexpr int PROBE_SCRATCH = 0;
     static constexpr uint32_t PROBE_MAGIC = 0x56D00000u; // "VD" + mode in the low byte
-    static constexpr uint32_t PROBE_MAGIC_MASK = 0xFFFFFF00u;
+    static constexpr uint32_t PROBE_MAGIC_MASK = 0xFFFFF000u; // bits 8-11: modes tried so far
+    // After this many modes without an answer (two rounds) the console starts in the build's
+    // mode without saving it, so a console with no pad (or nobody at it) does not loop
+    // forever; the next power-on asks again.
+    static constexpr int PROBE_GIVE_UP = 2 * VIDEO_MODE_COUNT;
+    static constexpr uint32_t PROBE_FALLBACK = 0x56DF0000u; // "start unsaved in the build's mode"
+    static int s_tries = 0;
     // How long each mode is shown before the next one is tried.
     static constexpr int PROBE_SECONDS = 12;
 
@@ -49,17 +56,29 @@ namespace videomode
 #endif
         int mode;
         uint32_t scratch = watchdog_hw->scratch[PROBE_SCRATCH];
+        if (scratch == PROBE_FALLBACK)
+        {
+            // The probe gave up: this time the build's mode, unsaved, no probe.
+            watchdog_hw->scratch[PROBE_SCRATCH] = 0;
+            s_probing = false;
+            video_output_select_mode(HDMI_VIDEO_MODE);
+            return video_output_get_mode_id();
+        }
         if ((scratch & PROBE_MAGIC_MASK) == PROBE_MAGIC && (int)(scratch & 0xFF) < VIDEO_MODE_COUNT)
         {
             // Rebooted by the probe into the next mode to try.
             mode = (int)(scratch & 0xFF);
+            s_tries = (int)((scratch >> 8) & 0xF);
             s_probing = true;
         }
         else
         {
             watchdog_hw->scratch[PROBE_SCRATCH] = 0;
             mode = savedMode();
-            s_probing = mode < 0;
+            // No mode saved (first power-on): the build's mode, 640x480p60, the one every HDMI
+            // display must accept, and no question asked, so a new console shows its picture
+            // (and its lights) at once. The probe runs only when IZVĒLE is held at power-on.
+            s_probing = false;
             if (mode < 0)
                 mode = HDMI_VIDEO_MODE;
         }
@@ -255,6 +274,15 @@ namespace videomode
                 drawScreen(left);
                 shown = left;
             }
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+            // the lights say it is alive, with or without a picture: the backlight breathes and
+            // the light line runs down the seconds left for this mode
+            {
+                const int64_t usLeft = absolute_time_diff_us(get_absolute_time(), end);
+                ledsProbeFrame((int)(usLeft * 256 / ((int64_t)PROBE_SECONDS * 1000000)),
+                               (int)(to_ms_since_boot(get_absolute_time()) / 16));
+            }
+#endif
             uint32_t buttons = readButtons();
             if (!released)
             {
@@ -279,8 +307,14 @@ namespace videomode
             sleep_ms(16);
         }
         int next = (mode + 1) % VIDEO_MODE_COUNT;
+        if (s_tries + 1 >= PROBE_GIVE_UP)
+        {
+            printf("Video mode probe: no answer in %d modes, starting in %s unsaved\n", s_tries + 1,
+                   video_output_mode_name(HDMI_VIDEO_MODE));
+            writeScratchAndReboot(PROBE_FALLBACK);
+        }
         printf("Video mode probe: no answer, trying %s\n", video_output_mode_name(next));
-        writeScratchAndReboot(PROBE_MAGIC | (uint32_t)next);
+        writeScratchAndReboot(PROBE_MAGIC | ((uint32_t)(s_tries + 1) << 8) | (uint32_t)next);
     }
 #else
     int selectForBoot() { return 0; }

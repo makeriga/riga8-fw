@@ -358,6 +358,19 @@ void ledsSplashFrame(int frame)
     show();
 }
 
+// The probe: the backlight breathes (so a console with no picture yet is plainly on) and the
+// light line shows the seconds left for this mode, right to left, at a calm level.
+void ledsProbeFrame(int left256, int frame)
+{
+    const int ph = frame % 128;
+    const int tri = ph < 64 ? ph : 127 - ph; // 0..63..0, about 2 s a breath
+    setSheet(60 + tri * 3);
+    const int lit = left256 <= 0 ? 0 : (left256 * LINE_N + 255) / 256;
+    for (int i = 0; i < LINE_N; i++)
+        s_frame[i] = scaled(LINE_COLOURS[i], i < lit ? 150 : 16);
+    show();
+}
+
 void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
 {
     setSheet(80 + (((sheet256 * sheet256) >> 8) * (256 - 80) >> 8)); // up from the wait's glow
