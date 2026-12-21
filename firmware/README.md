@@ -15,8 +15,11 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
 
 ## What it has (UI v2, docs/UI_V2.md)
 
-- First boot: the "Keep this picture?" video mode probe (640x480p60, 720x480p60,
-  720x576p50; hold IZVĒLE / SELECT at power-on to run it again), then the language page.
+- Picture: 640x480p60 from the first power-on (every HDMI display must accept it), no
+  question asked. Hold IZVĒLE / SELECT at power-on for the "Keep this picture?" probe
+  (640x480p60, 720x480p60, 720x576p50): any button keeps a mode; while it runs the backlight
+  breathes and the light line counts down the mode's 12 s; after two rounds with no answer it
+  starts in 640x480 unsaved. Then the language page.
 - Power-on: the *Rīga dimd!* ident (gold wordmark, light-line sweep with the front LEDs,
   the jingle over the TV); any button skips it.
 - The home: a two-line hero (name with its details beside it, one line of description) and
@@ -57,7 +60,8 @@ A card without the new metadata still works: the home draws its own banners.
 
 ## Check first on the console
 
-1. The probe picture, the ident with sound and the LED sweep, the language page, the home.
+1. The picture at once (640x480), the ident with sound and the LED sweep, the language page,
+   the home; IZVĒLE held at power-on: the probe, with the LEDs breathing.
    On R1: all 14 LEDs (8 in the line, 3 under each rim) and the backlight's colour.
 2. Moving around the home: watch the lower third of the screen for tearing when the hero
    changes (a short blend can drop to ~50 fps; anything worse is a bug).

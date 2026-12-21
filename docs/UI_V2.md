@@ -196,8 +196,13 @@ Defaults (`SETTINGS_VERSION` 116):
 - On RĪGA-8: 8:7 with LCD scanlines, DVI+A, the FPS overlay and external audio off.
 - Consoles with 115 settings get those fields and the language (LV) reset once. Everything
   else is kept.
-- The video mode picked by the first-boot probe is in FlashParams, not the settings, and is
-  not touched.
+- The video mode picked by the probe is in FlashParams, not the settings, and is not touched.
+- **First power-on, after the first R1 board (2026-12-21):** no probe unless IZVĒLE is held;
+  640x480p60 (HDMI's mandatory mode, 60 Hz for the games: 576p50 drops one frame in six)
+  until a mode is saved. On a board with no pad or no picture the probe looked dead: now it
+  drives the LEDs (`ledsProbeFrame`: the backlight breathes, the line counts down the mode's
+  12 s) and gives up after two rounds without an answer (scratch bits 8-11 count the modes
+  tried), starting in 640x480 unsaved.
 
 ## 4. Language
 
