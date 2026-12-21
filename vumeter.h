@@ -36,6 +36,9 @@ void initializeNeoPixelStrip();
 void turnOffAllLeds();
 bool isVUMeterToggleButtonPressed();
 #if defined(RIGA8_BOARD)
+// The brightness of every LED, everywhere (IESTATĪJUMI > GAISMAS; settings.ledLevel):
+// 0 the default (medium), 1 off, 2 low, 3 medium, 4 bright. Applied when a frame is sent.
+void ledsSetLevel(int level);
 // RIGA-8 lights (riga8lights.cpp): 8 light-line LEDs, then 4 sheet LEDs under the art.
 void ledsAllDark();             // everything off (start of the splash)
 void ledsBootWait(int frame, int frames); // black screen while the display syncs: sheet breathes up

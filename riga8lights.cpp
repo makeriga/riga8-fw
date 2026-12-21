@@ -140,6 +140,18 @@ static void setLineOff()
     }
 }
 
+// The user's brightness (ledsSetLevel), as a share of the drive after gamma: off, low, medium,
+// bright. Medium is the default: full drive was glaring in a room (riga8-games #45).
+static const uint16_t LEVEL_SCALE[5] = {96, 0, 32, 96, 256};
+static uint16_t s_levelScale = 96;
+static void show();
+void ledsSetLevel(int level)
+{
+    s_levelScale = LEVEL_SCALE[level >= 0 && level <= 4 ? level : 0];
+    s_sentValid = false; // send the next frame even if it did not change
+    show();
+}
+
 // Sends s_frame if it changed, gamma-corrected and scaled to the current budget.
 static void show()
 {
@@ -157,10 +169,12 @@ static void show()
         sum += lin[i][0] + lin[i][1] + lin[i][2];
     }
     uint32_t mA = sum * RIGA8_LED_MA_PER_CHANNEL / 255;
-    uint32_t scale = 256;
+    // the user's level first, then the supply's budget on what is left
+    mA = mA * s_levelScale / 256;
+    uint32_t scale = s_levelScale;
     if (mA > s_budgetmA)
     {
-        scale = s_budgetmA * 256 / mA;
+        scale = s_levelScale * s_budgetmA / mA;
     }
     uint32_t out[LED_COUNT];
     for (int i = 0; i < LED_COUNT; i++)

@@ -101,10 +101,11 @@ namespace r8card
     {
         SET_LANGUAGE,
         SET_CRT,
+        SET_LIGHTS, // the LEDs' brightness, off to bright (settings.ledLevel)
         SET_PADTEST,
         SET_ITEMS
     };
-    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask);
+    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel = 0);
 
     // ---------------------------------------------------------------- the ident
     // Power-on ident, 7.5 s on the "Rīga dimd!" sound: the speedlines run in, the eight

@@ -297,7 +297,7 @@ namespace r8home
         int lang;
         uint8_t title[2][28];
         int nTitle, titleScale;
-        uint8_t info[40];      // S2 / page: modes, shelf, year (halo)
+        uint8_t info[46];      // page: players, mode, year, shelf (halo); 44 glyphs fit after the pads
         int padsMask;          // pad icons before info: how many play
         uint8_t pageLabel[24]; // page: SPĒLE NR. 08
         int bookPer;           // a book: how much is read (permille; -1: not a book or not started)
@@ -755,6 +755,22 @@ namespace r8home
                     const char *path = line + n;
                     const char *slash = strrchr(path, '/');
                     const int d = slash ? romDirIndex(path, slash) : -1;
+                    // a TV channel: kept with its full path, so its card is known at once, not
+                    // after its CRC is read again (riga8-games #46: "VELA" until then)
+                    if (d < 0 && isTvPath(path))
+                        for (int i = s_nMain; i < s_nGames; i++)
+                        {
+                            Game &g = s_games[i];
+                            if (g.tv && g.state == ST_NEW && g.size == sz && g.stamp == stamp &&
+                                strcmp(poolStr(g.file), path) == 0)
+                            {
+                                g.crc = (uint32_t)crc;
+                                g.state = ST_CRC;
+                                g.fromIdx = true;
+                                found++;
+                                break;
+                            }
+                        }
                     if (d >= 0)
                         for (int i = 0; i < s_nMain; i++)
                         {
@@ -816,7 +832,7 @@ namespace r8home
                 {
                     const char *path = line + n;
                     const char *slash = strrchr(path, '/');
-                    bool here = slash && romDirIndex(path, slash) >= 0; // rewritten from s_games below
+                    bool here = (slash && romDirIndex(path, slash) >= 0) || isTvPath(path); // rewritten below
                     if (!here)
                     {
                         f_write(&s_sc->fil, line, strlen(line), &bw);
@@ -833,6 +849,17 @@ namespace r8home
             char line[FF_MAX_LFN + 64];
             int l = snprintf(line, sizeof(line), "%08lX %lu %08lX %s/%s\n", (unsigned long)g.crc, (unsigned long)g.size,
                              (unsigned long)g.stamp, romDirOf(g.dirIx), poolStr(g.file));
+            f_write(&s_sc->fil, line, l, &bw);
+        }
+        for (int i = s_nMain; i < s_nGames; i++)
+        {
+            // the TV channels, by their full path (/tv/...)
+            const Game &g = s_games[i];
+            if (!g.tv || (g.state != ST_CRC && g.state != ST_META))
+                continue;
+            char line[FF_MAX_LFN + 64];
+            int l = snprintf(line, sizeof(line), "%08lX %lu %08lX %s\n", (unsigned long)g.crc, (unsigned long)g.size,
+                             (unsigned long)g.stamp, poolStr(g.file));
             f_write(&s_sc->fil, line, l, &bw);
         }
         f_close(&s_sc->fil);
@@ -1072,7 +1099,7 @@ namespace r8home
             g.crc = s_crc.crc;
             g.state = ST_CRC;
             s_crc.game = -1;
-            if (!g.extra)
+            if (!g.extra || g.tv)
                 s_idxDirty = true;
         }
         return true;
@@ -2139,7 +2166,8 @@ namespace r8home
         t.descEnd = t.desc[0] ? 14 + ewidth(t.desc) : 0;
     }
 
-    static void layoutHeroLines(const char *title, const char *side, const char *desc, bool bookSide, const char *sideShort)
+    static void layoutHeroLines(const char *title, const char *side, const char *desc, bool bookSide, const char *sideMid,
+                                const char *sideShort)
     {
         HeroText &t = s_ht;
         enc(title, t.name, sizeof(t.name));
@@ -2176,12 +2204,18 @@ namespace r8home
             else if (bookSide && t.side[0])
                 memcpy(t.desc, t.side, sizeof(t.desc));
             t.side[0] = 0;
-            // the short form (how many play) when it still fits
-            if (!bookSide && sideShort && sideShort[0])
+            // the shorter forms (players and mode, then players) when one still fits
+            if (!bookSide)
             {
-                enc(sideShort, t.side, sizeof(t.side));
-                if (name2 + 10 + lead + ewidth(t.side) > HERO_TEXT_W)
-                    t.side[0] = 0;
+                const char *alts[2] = {sideMid, sideShort};
+                for (const char *alt : alts)
+                    if (alt && alt[0])
+                    {
+                        enc(alt, t.side, sizeof(t.side));
+                        if (name2 + 10 + lead + ewidth(t.side) <= HERO_TEXT_W)
+                            break;
+                        t.side[0] = 0;
+                    }
             }
             return;
         }
@@ -2216,8 +2250,8 @@ namespace r8home
         const char *title = "", *tag = "";
         static char buf[96];
         buf[0] = 0;
-        static char sideBuf[96], sideShort[16];
-        sideBuf[0] = sideShort[0] = 0;
+        static char sideBuf[96], sideMid[64], sideShort[32];
+        sideBuf[0] = sideMid[0] = sideShort[0] = 0;
         const char *descSrc = nullptr; // the description line, when it is not the tagline
         switch (it.kind)
         {
@@ -2242,12 +2276,26 @@ namespace r8home
                 const char *mw = g.pmax > 1 ? modeWord(g.modes & ~MD_CPU) : nullptr;
                 if (!mw && (g.modes & MD_CPU))
                     mw = modeWord(MD_CPU);
+                // the game page's line under the title, in words as beside the hero's name
+                // (riga8-games #48): players, the mode, the year; the shelf when there is room
+                if (g.pmax > 1)
+                {
+                    const bool alone = !g.modes || (g.modes & (MD_SOLO | MD_CPU));
+                    char cnt[8];
+                    snprintf(cnt, sizeof(cnt), alone ? "1-%d" : "%d", g.pmax);
+                    n += snprintf(buf + n, sizeof(buf) - n, r8lang::T(r8lang::CB_N_PLAYERS), cnt);
+                }
                 if (mw)
-                    n += snprintf(buf + n, sizeof(buf) - n, "%s", mw);
-                if (g.shelf >= 0)
-                    n += snprintf(buf + n, sizeof(buf) - n, "%s%s", n ? "   " : "", r8lang::T(SHELF_LABELS[g.shelf]));
+                    n += snprintf(buf + n, sizeof(buf) - n, "%s%s", n ? "   " : "", mw);
                 if (g.date)
-                    n += snprintf(buf + n, sizeof(buf) - n, "%s%lu", n ? "   " : "", (unsigned long)(g.date / 10000));
+                {
+                    n += snprintf(buf + n, sizeof(buf) - n, "%s", n ? "   " : "");
+                    char yr[8];
+                    snprintf(yr, sizeof(yr), "%lu", (unsigned long)(g.date / 10000));
+                    n += snprintf(buf + n, sizeof(buf) - n, r8lang::T(r8lang::HM_YEAR), yr);
+                }
+                if (g.shelf >= 0 && n + 3 + (int)strlen(r8lang::T(SHELF_LABELS[g.shelf])) <= 42)
+                    n += snprintf(buf + n, sizeof(buf) - n, "%s%s", n ? "   " : "", r8lang::T(SHELF_LABELS[g.shelf]));
                 enc(buf, t.info, sizeof(t.info));
             }
             if (full && g.state == ST_META)
@@ -2259,17 +2307,27 @@ namespace r8home
                     mw = modeWord(MD_CPU);
                 // how many play: "1-2" when it can also be played alone, "2" when it needs two
                 // (riga8-games #23); one-player games have the one lit pad and no number
+                // In words (riga8-games #48: "PRET 2026" read as nothing): "1-2 SPĒLĒTĀJI",
+                // the mode, "2026. G."; what does not fit beside the name goes, the year first,
+                // then the mode (sideMid, sideShort).
                 if (g.pmax > 1)
                 {
                     const bool alone = !g.modes || (g.modes & (MD_SOLO | MD_CPU));
-                    n += alone ? snprintf(sideBuf + n, sizeof(sideBuf) - n, "1-%d", g.pmax)
-                               : snprintf(sideBuf + n, sizeof(sideBuf) - n, "%d", g.pmax);
+                    char cnt[8];
+                    snprintf(cnt, sizeof(cnt), alone ? "1-%d" : "%d", g.pmax);
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, r8lang::T(r8lang::CB_N_PLAYERS), cnt);
                     snprintf(sideShort, sizeof(sideShort), "%s", sideBuf);
                 }
                 if (mw)
                     n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s%s", n ? "   " : "", mw);
+                snprintf(sideMid, sizeof(sideMid), "%s", sideBuf);
                 if (g.date)
-                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s%lu", n ? "   " : "", (unsigned long)(g.date / 10000));
+                {
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, "%s", n ? "   " : "");
+                    char yr[8];
+                    snprintf(yr, sizeof(yr), "%lu", (unsigned long)(g.date / 10000));
+                    n += snprintf(sideBuf + n, sizeof(sideBuf) - n, r8lang::T(r8lang::HM_YEAR), yr);
+                }
             }
             char num[4];
             const char *leaf = strrchr(poolStr(g.file), '/');
@@ -2368,7 +2426,7 @@ namespace r8home
             for (int i = 0; i < t.nTitle; i++)
                 memcpy(t.title[i], tmp + i * 27, 27);
         }
-        layoutHeroLines(title, sideBuf, descSrc ? descSrc : tag, it.kind == IT_BOOK, sideShort);
+        layoutHeroLines(title, sideBuf, descSrc ? descSrc : tag, it.kind == IT_BOOK, sideMid, sideShort);
         heroReach();
     }
 

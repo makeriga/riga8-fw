@@ -48,6 +48,11 @@ namespace r8lang
     X(SET_ON, "IESLĒGTS", "ON")                                                                            \
     X(SET_OFF, "IZSLĒGTS", "OFF")                                                                          \
     X(SET_PADTEST, "PULTS PĀRBAUDE", "CONTROLLER TEST")                                                    \
+    X(SET_LIGHTS, "GAISMAS", "LIGHTS")                                                                     \
+    X(SET_LIGHTS_OFF, "IZSLĒGTAS", "OFF")                                                                  \
+    X(SET_LIGHTS_LOW, "VĀJAS", "LOW")                                                                      \
+    X(SET_LIGHTS_MID, "VIDĒJAS", "MEDIUM")                                                                 \
+    X(SET_LIGHTS_HIGH, "SPILGTAS", "BRIGHT")                                                               \
     X(SERVICE_TITLE, "SERVISS", "SERVICE")                                                                 \
     /* ---- cover browser */                                                                                \
     X(CB_PLAY, "SPĒLĒT", "PLAY")                                                                           \
@@ -96,7 +101,8 @@ namespace r8lang
     X(HM_SH_MUSIC_QUIZ, "DZIESMAS UN VIKTORĪNAS", "SONGS AND QUIZZES")                                     \
     X(HM_SH_TOOLS, "RĪKI", "TOOLS")                                                                        \
     X(HM_MD_COOP, "KOPĀ", "TOGETHER")                                                                      \
-    X(HM_MD_VERSUS, "PRET", "VERSUS")                                                                      \
+    X(HM_MD_VERSUS, "SACENSĪBA", "VERSUS")                                                                 \
+    X(HM_YEAR, "%s. G.", "(%s)")                                                                           \
     X(HM_MD_TURNS, "PA KĀRTAI", "TAKING TURNS")                                                            \
     X(HM_MD_CPU, "PRET DATORU", "VS COMPUTER")                                                             \
     X(HM_PLAY, "SPĒLĒT", "PLAY")                                                                           \

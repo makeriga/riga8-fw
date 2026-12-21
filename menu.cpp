@@ -2467,11 +2467,11 @@ namespace riga8v2
         Row rows[SET_ITEMS];
         int focus = SET_LANGUAGE;
         int hold = 0;
-        settingsCard(m, rows, focus, crtOn(), padsMask());
+        settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel);
         releaseAll(m);
         while (true)
         {
-            settingsCard(m, rows, focus, crtOn(), padsMask());
+            settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel);
             m.holdProgress = hold > 60 ? (hold - 60) * 256 / (SERVICE_HOLD - 60) : 0;
             DWORD pad = cardFrame(m);
             // SERVISS: IZVĒLE and B held together, on purpose, for 3 s
@@ -2506,6 +2506,17 @@ namespace riga8v2
                     setLanguage(r8lang::other(r8lang::current));
                 else if (focus == SET_CRT)
                     toggleCrt();
+                else if (focus == r8card::SET_LIGHTS)
+                {
+                    // off, low, medium, bright: A and RIGHT brighter (bright wraps to off), LEFT dimmer
+                    int lv = settings.ledLevel >= 1 && settings.ledLevel <= 4 ? settings.ledLevel : 3;
+                    lv = (pad & LEFT) ? (lv > 1 ? lv - 1 : 4) : (lv < 4 ? lv + 1 : 1);
+                    settings.ledLevel = (uint8_t)lv;
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+                    ledsSetLevel(lv);
+#endif
+                    FrensSettings::savesettings();
+                }
                 else if (focus == SET_PADTEST && (pad & A))
                 {
                     gridBegin();
@@ -2513,7 +2524,7 @@ namespace riga8v2
                     gridEnd();
                     if (inGame)
                         gridBegin(); // PAUZE frees it
-                    settingsCard(m, rows, focus, crtOn(), padsMask());
+                    settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel);
                     releaseAll(m);
                 }
             }

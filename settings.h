@@ -24,6 +24,10 @@ struct settings
     char currentDir[FF_MAX_LFN];
     int8_t fruitjamVolumeLevel; // Volume level for Fruit Jam internal speaker in db
     uint8_t scanlineType;
+    // RĪGA-8 LED brightness (riga8lights.cpp ledsSetLevel): 0 = the default (medium), 1 off,
+    // 2 low, 3 medium, 4 bright. It takes the padding byte before `flags`, so the file keeps its
+    // size and layout; older files hold 0 there (the default).
+    uint8_t ledLevel;
     // 32-bit bitfield container: keeps the bits packed into a single storage
     // unit so adding new flags doesn't change layout per-bit. 16 bits used,
     // 16 spare. Bumping SETTINGS_VERSION above invalidates older saved files
@@ -58,6 +62,8 @@ struct settings
     } flags; // 32 bits used: the container is full, a new flag needs a new field and a SETTINGS_VERSION bump
 
 };
+// ledLevel sits in what was padding: the saved file must keep its size (a different size is a reset)
+static_assert(sizeof(struct settings) == 280, "struct settings changed size: bump SETTINGS_VERSION");
 namespace FrensSettings
 {
    

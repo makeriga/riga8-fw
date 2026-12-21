@@ -2350,6 +2350,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         srand(get_rand_32());                                              // Seed the random number generator with a random value
 #if ENABLE_VU_METER
         initializeNeoPixelStrip();
+#if defined(RIGA8_BOARD)
+        ledsSetLevel(settings.ledLevel);
+#endif
 #endif
         return ok;
     }

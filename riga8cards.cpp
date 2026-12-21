@@ -392,12 +392,14 @@ namespace r8card
         m.nHints = 2;
     }
 
-    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask)
+    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel)
     {
         using namespace r8lang;
         clearMenu(m);
         rows[SET_LANGUAGE] = {T(r8lang::SET_LANGUAGE), nullptr, true, false};
         rows[SET_CRT] = {T(r8lang::SET_CRT), T(crtOn ? SET_ON : SET_OFF), false, false};
+        static const Id LEVELS[5] = {SET_LIGHTS_MID, SET_LIGHTS_OFF, SET_LIGHTS_LOW, SET_LIGHTS_MID, SET_LIGHTS_HIGH};
+        rows[r8card::SET_LIGHTS] = {T(r8lang::SET_LIGHTS), T(LEVELS[ledLevel >= 0 && ledLevel <= 4 ? ledLevel : 0]), false, false};
         rows[SET_PADTEST] = {T(r8lang::SET_PADTEST), nullptr, false, false};
         m.x0 = 50, m.x1 = 270;
         m.title = T(PAUSE_SETTINGS_T);
