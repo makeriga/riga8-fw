@@ -97,6 +97,16 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
     drawing burst every frame while you read (the R0 whine on text pages followed the text
     lines' drawing cost). `R8_STILLCHECK=1 hosttest/covers/home_host ...` draws every frame
     anyway and reports any still frame that differs.
+  - Third playtest (riga8-games #45 #46 #48): IESTATĪJUMI has GAISMAS (IZSLĒGTAS / VĀJAS /
+    VIDĒJAS / SPILGTAS; A and RIGHT brighter, LEFT dimmer), saved in `settings.ledLevel` (the
+    padding byte before `flags`: the file keeps its size) and applied to every LED frame
+    (`ledsSetLevel`, riga8lights.cpp show()): home, games, TV, the ident, back in the menu.
+    VIDĒJAS (about 37 % of the drive) is the default; full drive was glaring. The TV channels'
+    CRCs go into `crc.idx` like the games' (by their /tv/ path), so their names and cards are
+    there from the start instead of after their ROMs are read again (until then the file name
+    showed: "VELA"). Beside the hero's name and on the game page the details are in words:
+    "1-2 SPĒLĒTĀJI", the mode (versus is now SACENSĪBA), "2026. G." / "(2026)"; beside the
+    name the year goes first when there is no room, then the mode.
   - The battery-RAM autosave's last-save time is 64-bit. As 32 bits it wrapped after 71.6
     minutes, after which every changed check was "overdue": engine games (their variables
     live in battery RAM) were written to the card twice a second until a reset.
