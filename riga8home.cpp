@@ -60,6 +60,18 @@ namespace r8home
     static const int BOOK_TW = 38, BOOK_TH = 60;
     static const int BOOK_W = BOOK_TW + 2, BOOK_H = BOOK_TH + 6, BOOK_PITCH = BOOK_W + 6;
     static const int BOOK_ROW_EXTRA = BOOK_H - CARD_H;
+    // A game's card in the game rows is its box art, as the SD card browser shows it: the
+    // 160 x 216 cover (its last row left out) box-filtered 5:1 into 32 x 43, in a thumb slot
+    // under its own key. Two rows of them still fit under the hero.
+    static const int GAME_TW = 32, GAME_TH = 43, BOX_SRC_W = 160, BOX_SRC_H = 215;
+    static const int BOX_W = GAME_TW + 2, BOX_H = GAME_TH + 4, BOX_PITCH = BOX_W + 6;
+    static const int BOX_ROW_EXTRA = BOX_H - CARD_H;
+    enum CardStyle
+    {
+        CS_WIDE, // 66 x 42, the hero scaled down: TV channels, music, KONSOLE
+        CS_BOOK, // 40 x 66, LASĪTAVA's covers
+        CS_BOX,  // 34 x 47, the box art: every game row
+    };
     static const int ROW_X0 = 14;
     static const int HERO_SLOTS = 6;
     static const int THUMB_SLOTS = 160;
@@ -82,7 +94,7 @@ namespace r8home
     // stream.py positions
     // The hero is two lines (name, description) at y 31..59; S1 adds its buttons at 64..78.
     // A row is drawn only when all of it fits above the hint bar: nothing is ever cut.
-    static const int S1_ROW_Y = 88;   // the first row's label with the focus on the hero
+    static const int S1_ROW_Y = 86;   // the first row's label with the focus on the hero
     static const int S2_ROW_Y = 64;   // the focused row's label
     static const int ROW_PITCH = 66;  // label + card + gap
     static const int ROW_EXTRA = 8;   // under the focused row: its focused card is taller
@@ -156,6 +168,8 @@ namespace r8home
         uint8_t dirIx;     // main games: which of ROM_DIRS it is in
         int8_t tvIx;       // a TV channel: its s_tvText entry, -1 none
         int16_t thumb;     // thumb slot, -1: none yet
+        uint8_t boxRow;    // box art rows read into its card (BOX_SRC_H: complete)
+        bool boxNone;      // no box art (or not 160 x 216): the card shows its hero, cropped
         char title[52];    // UTF-8, as the card shows it
         char tag[2][72];   // tagline: [LV] tagline_lv, [EN] tagline (each falls back to the other)
         char sortKey[24];  // the title folded to ASCII capitals
@@ -194,6 +208,25 @@ namespace r8home
         uint8_t kind;
         uint16_t first, count;
     };
+    static int rowStyle(int kind)
+    {
+        if (kind == RK_BOOKS)
+            return CS_BOOK;
+        if (kind == RK_TV || kind == RK_MUSIC || kind == RK_CONSOLE)
+            return CS_WIDE;
+        return CS_BOX;
+    }
+    static int stylePitch(int st) { return st == CS_BOOK ? BOOK_PITCH : (st == CS_BOX ? BOX_PITCH : CARD_PITCH); }
+    // A card's size: g is how much it is focused (0..256)
+    static void cardSize(int st, int g, int &w, int &h)
+    {
+        if (st == CS_BOOK)
+            w = BOOK_W + (10 * g >> 8), h = BOOK_H + (10 * g >> 8);
+        else if (st == CS_BOX)
+            w = BOX_W + (8 * g >> 8), h = BOX_H + (11 * g >> 8);
+        else
+            w = CARD_W + (14 * g >> 8), h = CARD_H + (8 * g >> 8);
+    }
 
     // Persistent across begin / end (a game was played): where the focus was.
     struct Nav
@@ -2009,6 +2042,54 @@ namespace r8home
     }
 
     // Make sure item it has its hero (and so its card picture). True when work was done.
+    // A game's box art into its card (CS_BOX), 15 rows (3 of the card's) a slice. True when a
+    // file was read (or found missing). Without box art the card shows the hero, cropped.
+    static bool wantBox(const Item &it)
+    {
+        const int gi = gameOf(it);
+        if (gi < 0)
+            return false;
+        Game &g = s_games[gi];
+        if (!known(gi))
+            return identify(gi);
+        if (g.boxNone || g.state != ST_META)
+            return false;
+        const int32_t key = itemKey(it) + 2; // boxKey
+        int t = thumbSlotOf(key);
+        if (t < 0)
+        {
+            t = freeThumbSlot();
+            s_thumbKey[t] = key;
+            g.boxRow = 0; // a new slot: read it again
+        }
+        s_thumbUse[t] = s_now;
+        if (g.boxRow >= BOX_SRC_H)
+            return false;
+        metaPath(g.crc, "images/160", ".555");
+        if (g.boxRow == 0)
+        {
+            uint16_t wh[2];
+            if (!readAt(s_sc->path, 0, wh, 4) || wh[0] != BOX_SRC_W || wh[1] < BOX_SRC_H)
+            {
+                g.boxNone = true;
+                s_thumbKey[t] = -1;
+                return true;
+            }
+        }
+        // 15 rows (4.8 KB, the scratch's io buffer), the last slice 5: 215 = 14 x 15 + 5
+        const int rows = BOX_SRC_H - g.boxRow < 15 ? BOX_SRC_H - g.boxRow : 15;
+        uint16_t *src = (uint16_t *)s_sc->io;
+        if (!readAt(s_sc->path, 4 + (uint32_t)g.boxRow * BOX_SRC_W * 2, src, rows * BOX_SRC_W * 2))
+        {
+            g.boxNone = true;
+            s_thumbKey[t] = -1;
+            return true;
+        }
+        boxDown(src, BOX_SRC_W, rows, thumbPx(t) + (g.boxRow / 5) * GAME_TW, GAME_TW, rows / 5);
+        g.boxRow = (uint8_t)(g.boxRow + rows);
+        return true;
+    }
+
     static bool wantHero(const Item &it, bool thumbOnly)
     {
         int32_t key = itemKey(it);
@@ -2733,17 +2814,33 @@ namespace r8home
     }
 
     // ------------------------------------------------------------------ drawing: cards
-    static void cardPicture(int y, const Item &it, int x, int y0, int w, int h, int bright, bool portrait = false)
+    static int32_t boxKey(const Item &it) { return itemKey(it) + 2; }
+    static int32_t portraitKey(const Item &it);
+    static void cardPicture(int y, const Item &it, int x, int y0, int w, int h, int bright, int style = CS_WIDE)
     {
         // the card ground, then the picture inside (1 px at the sides, the rest at top and foot)
-        const int pw = w - 2, ph = (h - 6) * 36 / 36;
+        const bool portrait = style == CS_BOOK;
+        const int pw = w - 2, ph = style == CS_BOX ? h - 4 : h - 6;
         const int px0 = x + 1, py0 = y0 + (h - ph) / 2;
         C3 ground = mix(CABLE, BLACK, 96);
         int r = y - py0;
-        const int32_t key = portrait ? portraitKey(it) : itemKey(it);
+        int32_t key = portrait ? portraitKey(it) : itemKey(it);
         const uint16_t *src = nullptr;
         int sw = 0, sh = 0;
-        if (r >= 0 && r < ph && portrait)
+        if (r >= 0 && r < ph && style == CS_BOX)
+        {
+            // the box art when it is all read; else a book's cover, or the card picture, cropped
+            int t = -1;
+            if (it.kind == IT_GAME && s_games[it.ref].boxRow >= BOX_SRC_H && (t = thumbSlotOf(boxKey(it))) >= 0)
+                src = thumbPx(t), sw = GAME_TW, sh = GAME_TH, key = boxKey(it);
+            else if (it.kind == IT_BOOK && (t = thumbSlotOf(portraitKey(it))) >= 0)
+                src = thumbPx(t), sw = BOOK_TW, sh = BOOK_TH;
+            else if ((t = thumbSlotOf(itemKey(it))) >= 0)
+                src = thumbPx(t), sw = THUMB_W, sh = THUMB_H;
+            if (t >= 0)
+                s_thumbUse[t] = s_now;
+        }
+        else if (r >= 0 && r < ph && portrait)
         {
             int t = thumbSlotOf(key);
             if (t >= 0)
@@ -2767,6 +2864,20 @@ namespace r8home
                 }
             }
         }
+        // a box card fills its frame from the middle of a picture of another shape
+        // (a game: cropped to fill; anything else, SĀC ŠEIT, whole, in a band across the middle)
+        int cx0 = 0, cy0 = 0, cw = sw, ch = sh, fitTop = 0, fitH = ph;
+        if (src && style == CS_BOX)
+        {
+            if (it.kind != IT_GAME && it.kind != IT_BOOK && sw * ph > sh * pw)
+                fitH = sh * pw / sw, fitTop = (ph - fitH) / 2;
+            else if (sw * ph > sh * pw)
+                cw = sh * pw / ph, cx0 = (sw - cw) / 2;
+            else
+                ch = sw * ph / pw, cy0 = (sh - ch) / 2;
+        }
+        if (src && (r < fitTop || r >= fitTop + fitH))
+            src = nullptr, fitH = -1; // the ground above and below a fitted picture
         // a TV channel looks live: scanlines and a band of light rolling down
         const bool tv = it.kind == IT_GAME && s_games[it.ref].tv;
         int tvRoll = 0;
@@ -2783,7 +2894,7 @@ namespace r8home
             readX = px0 + pw * (bk->place.part < 0 ? 1000 : clampi(bk->place.permille, 0, 1000)) / 1000;
         // only the columns on the screen, and the picture's source row found once per row
         const int xa = x < 0 ? 0 : x, xb = x + w < W ? x + w : W;
-        const uint16_t *srow = src && r >= 0 && r < ph ? src + (r * sh / ph) * sw : nullptr;
+        const uint16_t *srow = src && r >= 0 && r < ph ? src + (cy0 + (r - fitTop) * ch / fitH) * sw : nullptr;
         for (int xx = xa; xx < xb; xx++)
         {
             C3 c = ground;
@@ -2791,7 +2902,7 @@ namespace r8home
             {
                 if (src)
                 {
-                    int sx = (xx - px0) * sw / pw;
+                    int sx = cx0 + (xx - px0) * cw / pw;
                     c = c555(srow[sx]);
                     if (tv)
                     {
@@ -2803,6 +2914,8 @@ namespace r8home
                     if (readX >= 0)
                         c = xx < readX ? lightLine(xx, px0, px0 + pw) : mix(c, BLACK, 160);
                 }
+                else if (fitH < 0)
+                    c = mix(CABLE, BLACK, 60);
                 else
                 {
                     // still being read: a dark tile with a faint sweep
@@ -2844,7 +2957,11 @@ namespace r8home
     }
     static int heroExtra() { return tvFocus() ? TV_HERO_EXTRA : 0; }
     // a row's height: LASĪTAVA's portrait covers are taller
-    static int rowPitch(int r) { return ROW_PITCH + (s_rows[r].kind == RK_BOOKS ? BOOK_ROW_EXTRA : 0); }
+    static int rowPitch(int r)
+    {
+        const int st = rowStyle(s_rows[r].kind);
+        return ROW_PITCH + (st == CS_BOOK ? BOOK_ROW_EXTRA : (st == CS_BOX ? BOX_ROW_EXTRA : 0));
+    }
     static int rowLabelTarget(int r)
     {
         const int f = focusRow();
@@ -2892,11 +3009,15 @@ namespace r8home
             const RowDef &rd = s_rows[r];
             RowView &v = s_view[rd.kind];
             const int ly = (v.y8 >> 8) + s_vbump;
-            const bool books = rd.kind == RK_BOOKS; // portrait covers
-            const int extra = books ? BOOK_ROW_EXTRA : 0;
-            if (ly > H || ly + 90 + extra < 0)
+            const int st = rowStyle(rd.kind);
+            const bool books = st == CS_BOOK; // portrait covers
+            int fw0, fh0, uw0, uh0;
+            cardSize(st, 256, fw0, fh0);
+            cardSize(st, 0, uw0, uh0);
+            (void)books, (void)fw0, (void)uw0;
+            if (ly > H || ly + 12 + fh0 + 6 < 0)
                 continue;
-            if (y < ly - 3 || y > ly + 12 + FCARD_H + extra + 4)
+            if (y < ly - 3 || y > ly + 12 + fh0 + 6)
                 continue;
             // rows above the focused one slide away under the hero
             int a = 256;
@@ -2905,7 +3026,7 @@ namespace r8home
                 a = clampi(256 - (clip - ly) * 10, 0, 256);
             // a row that does not fit above the hint bar is not drawn: it fades as it nears it
             // (the arrows in the hint bar say there is more below)
-            const int bottom = ly + 12 + (r == f ? FCARD_H : CARD_H + 4) + extra + (r == f && books ? 10 : 0);
+            const int bottom = ly + 12 + (r == f ? fh0 : uh0 + 4);
             if (bottom > HINT_Y - 2)
                 a = a * clampi(256 - (bottom - (HINT_Y - 2)) * 32, 0, 256) >> 8;
             if (a <= 0)
@@ -2930,7 +3051,7 @@ namespace r8home
                     utext(y, lab, ROW_X0, ly, mix(SILK, BLACK, 60), 1, a);
             }
             const int cy = ly + 12; // cards' top (unfocused cards are centred on cy + 25)
-            if (y < cy - 4 || y > cy + FCARD_H + extra + 30)
+            if (y < cy - 4 || y > cy + fh0 + 6)
                 continue;
             const int scroll = v.scroll8 >> 8;
             const int fw = v.focusW;
@@ -2944,15 +3065,15 @@ namespace r8home
                 if (d < 0)
                     d = -d;
                 int g = d >= 256 ? 0 : (256 - d) * fw >> 8;
-                const int w = books ? BOOK_W + (10 * g >> 8) : CARD_W + (14 * g >> 8);
-                const int h = books ? BOOK_H + (10 * g >> 8) : CARD_H + (8 * g >> 8);
+                int w, h;
+                cardSize(st, g, w, h);
                 const int y0 = cy + 4 - (4 * g >> 8);
                 if (x > W)
                     break;
                 if (x + w >= 0 && y >= y0 && y < y0 + h)
                 {
                     int bright = 200 + (56 * g >> 8);
-                    cardPicture(y, s_items[rd.first + k], x, y0, w, h, bright * a >> 8, books);
+                    cardPicture(y, s_items[rd.first + k], x, y0, w, h, bright * a >> 8, st);
                 }
                 if (k == p && r == f)
                     focX = x, focW = w, focY = y0, focH = h;
@@ -3367,23 +3488,23 @@ namespace r8home
         }
         // LĪDZĪGAS: the label says there is more below; the cards show once the page has slid
         // up far enough for all of them to fit above the hint bar (nothing is drawn cut)
-        const bool simFits = 200 + CARD_H - (s_pageShift8 >> 8) <= HINT_Y - 2;
+        const bool simFits = 200 + BOX_H - (s_pageShift8 >> 8) <= HINT_Y - 2;
         if (s_nSimilar && y >= 186)
         {
             utext(y, r8lang::T(r8lang::HM_SIMILAR), ROW_X0, 188, SILK);
             if (!simFits)
                 return;
             int x = ROW_X0 - (s_simScroll8 >> 8);
-            for (int k = 0; k < s_nSimilar; k++, x += CARD_PITCH)
+            for (int k = 0; k < s_nSimilar; k++, x += BOX_PITCH)
             {
                 const bool f = s_pageFocus == s_nPageBtn + k;
-                if (y >= 200 && y < 200 + CARD_H && x < W)
+                if (y >= 200 && y < 200 + BOX_H && x < W)
                 {
                     Item it = {IT_GAME, (uint16_t)s_similar[k]};
-                    cardPicture(y, it, x + (f ? s_heroBump : 0), 200, CARD_W, CARD_H, f ? 256 : 200);
+                    cardPicture(y, it, x + (f ? s_heroBump : 0), 200, BOX_W, BOX_H, f ? 256 : 200, CS_BOX);
                 }
                 if (f)
-                    ring(y, x + s_heroBump, 200, x + s_heroBump + CARD_W - 1, 200 + CARD_H - 1);
+                    ring(y, x + s_heroBump, 200, x + s_heroBump + BOX_W - 1, 200 + BOX_H - 1);
             }
         }
     }
@@ -3940,7 +4061,7 @@ namespace r8home
             const RowDef &rd = s_rows[r];
             RowView &v = s_view[rd.kind];
             v.y8 = easeTo(v.y8, rowLabelTarget(r) * 256, 4, 256);
-            v.scroll8 = easeTo(v.scroll8, (rowFirstVisible(r) * (rd.kind == RK_BOOKS ? BOOK_PITCH : CARD_PITCH)) << 8, 4, 256);
+            v.scroll8 = easeTo(v.scroll8, (rowFirstVisible(r) * stylePitch(rowStyle(rd.kind))) << 8, 4, 256);
             v.fpos8 = easeTo(v.fpos8, clampi(s_nav.pos[rd.kind], 0, rd.count - 1) << 8, 3, 16);
             v.focusW = easeTo(v.focusW, r == f ? 256 : 0, 3, 16);
             if (v.bump)
@@ -4008,7 +4129,7 @@ namespace r8home
             s_pageOff8 = easeTo(s_pageOff8, s_pageTarget << 8, 4, 64);
             const int nb = s_nPageBtn;
             int simFirst = s_pageFocus >= nb ? (s_pageFocus - nb > 0 ? s_pageFocus - nb - 1 : 0) : 0;
-            s_simScroll8 = easeTo(s_simScroll8, (simFirst * CARD_PITCH) << 8, 4, 256);
+            s_simScroll8 = easeTo(s_simScroll8, (simFirst * BOX_PITCH) << 8, 4, 256);
             s_pageShift8 = easeTo(s_pageShift8, (s_pageFocus >= nb ? 40 : 0) << 8, 4, 256);
         }
         if (s_screen == SCR_READER && r8read::active())
@@ -4118,14 +4239,22 @@ namespace r8home
                     if (r < 0 || r >= s_nRows)
                         continue;
                     const RowDef &rd = s_rows[r];
+                    const int st = rowStyle(rd.kind);
                     const int first = rowFirstVisible(r);
-                    for (int k = first; k < rd.count && k < first + 6; k++)
+                    for (int k = first; k < rd.count && k < first + (st == CS_BOX ? 9 : 6); k++)
                     {
                         const Item &it = s_items[rd.first + k];
-                        if (rd.kind == RK_BOOKS && it.kind == IT_BOOK)
+                        if ((rd.kind == RK_BOOKS || st == CS_BOX) && it.kind == IT_BOOK)
                         {
                             makePortrait(it); // drawn, nothing to read
                             continue;
+                        }
+                        if (st == CS_BOX && it.kind == IT_GAME && !s_games[it.ref].tv)
+                        {
+                            if (wantBox(it))
+                                return true;
+                            if (!s_games[it.ref].boxNone)
+                                continue; // the box art is the card: no hero needed
                         }
                         if (it.kind != IT_GAME)
                         {
@@ -4144,7 +4273,9 @@ namespace r8home
             for (int k = 0; k < s_nSimilar; k++)
             {
                 Item it = {IT_GAME, (uint16_t)s_similar[k]};
-                if (wantHero(it, true))
+                if (wantBox(it))
+                    return true;
+                if (s_games[it.ref].boxNone && wantHero(it, true))
                     return true;
             }
         // 4. the catalog: CRCs and texts
@@ -4165,10 +4296,20 @@ namespace r8home
         for (int r = 0; r < s_nRows; r++)
         {
             const RowDef &rd = s_rows[r];
+            const bool box = rowStyle(rd.kind) == CS_BOX;
             for (int k = 0; k < rd.count && k < 8; k++)
             {
                 const Item &it = s_items[rd.first + k];
-                if (it.kind == IT_GAME && wantHero(it, true))
+                if (it.kind != IT_GAME)
+                    continue;
+                if (box && !s_games[it.ref].tv)
+                {
+                    if (wantBox(it))
+                        return true;
+                    if (!s_games[it.ref].boxNone)
+                        continue;
+                }
+                if (wantHero(it, true))
                     return true;
             }
         }
