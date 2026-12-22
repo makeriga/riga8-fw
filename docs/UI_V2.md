@@ -107,6 +107,13 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
     showed: "VELA"). Beside the hero's name and on the game page the details are in words:
     "1-2 SPĒLĒTĀJI", the mode (versus is now SACENSĪBA), "2026. G." / "(2026)"; beside the
     name the year goes first when there is no room, then the mode.
+  - Box art on the game cards (2026-12-22): every game row (TURPINĀT, VISAS SPĒLES, DIVIEM, the
+    shelves, RĪKI) and LĪDZĪGAS show each game's box art, as the SD card browser does: the
+    160 x 216 `images/160` cover (its last row left out) box-filtered 5:1 into 32 x 43, read 15
+    rows a slice into a thumb slot under its own key (`wantBox`, `CS_BOX` cards, 34 x 47, a
+    40 px pitch). A game without box art shows its card picture cropped to the box's shape; SĀC
+    ŠEIT and the other non-games fit whole. TV channels, MŪZIKA and KONSOLE keep the wide
+    cards, LASĪTAVA its covers. Two rows still fit under the hero.
   - The battery-RAM autosave's last-save time is 64-bit. As 32 bits it wrapped after 71.6
     minutes, after which every changed check was "overdue": engine games (their variables
     live in battery RAM) were written to the card twice a second until a reset.
