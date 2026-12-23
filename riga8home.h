@@ -49,6 +49,7 @@ namespace r8home
     // Allocate (PSRAM) and start reading the card. firstBoot: the language choice comes first
     // and SĀC ŠEIT leads the top row. False: no home (no games found, or no memory): the caller
     // shows the old browser, which reaches every file on the card.
+    bool lastBeginNoMemory(); // the last begin() failed for want of memory
     bool begin(int padsMask, bool firstBoot);
     // Free everything (a game is starting). The place in the rows is kept for the next begin.
     void end();

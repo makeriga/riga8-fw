@@ -90,7 +90,7 @@ namespace r8home
     static const int MAX_ROWS = 20;
     static const int MAX_MUSIC = 48;
     static const int MAX_BOOKS = 48;
-    static const int BOOK_HEAD = 1024;             // bytes of book.txt read for its card
+    static const int BOOK_HEAD = TXT_MAX;             // bytes of book.txt read for its card
 
     // stream.py positions
     // The hero is two lines (name, description) at y 31..59; S1 adds its buttons at 64..78.
@@ -3912,6 +3912,10 @@ namespace r8home
                s_heroSlots * (size_t)(HERO_W * HERO_H + BIG_W * BIG_H) * 2;
     }
 
+    // the last begin() failed for want of memory (not for want of games): menu.cpp restarts
+    static bool s_noMemory = false;
+    bool lastBeginNoMemory() { return s_noMemory; }
+
     bool begin(int padsMask, bool firstBoot)
     {
         if (s_active)
@@ -3926,6 +3930,7 @@ namespace r8home
         if (!Frens::isPsramEnabled() && Frens::GetAvailableMemory() < memoryNeeded() + 64 * 1024)
         {
             printf("Home: %u bytes free, %u needed: the browser instead\n", Frens::GetAvailableMemory(), (unsigned)memoryNeeded());
+            s_noMemory = true;
             return false;
         }
         s_sc = (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
@@ -3955,6 +3960,7 @@ namespace r8home
             h.ready = false;
             ok = ok && h.px && h.big;
         }
+        s_noMemory = !ok;
         if (!ok)
         {
             freeAll();

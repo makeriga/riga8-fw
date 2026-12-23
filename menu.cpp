@@ -1749,7 +1749,11 @@ static const char *ctUsbStatus(int idx)
     {
         return R8T(CT_NONE, "not connected");
     }
+#if RIGA8_BRANDING && HSTX
+    return R8T(CT_NES, "connected"); // no product names (other companies' marks) on screen
+#else
     return gp.GamePadName ? gp.GamePadName : R8T(CT_NES, "connected");
+#endif
 }
 
 struct CtButton
@@ -4517,6 +4521,7 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
     //Frens::waitForVSync();
     printf("Exiting save state menu.\n");
     Frens::f_free(screenBuffer);
+    screenBuffer = nullptr; // PAUZE's grid allocates one only when there is none
     return saveStateLoadedOK;
 }
 
@@ -7752,7 +7757,7 @@ namespace riga8v2
         const bool firstBoot = !welcomeDone();
         if (!r8home::begin(padsMask(), firstBoot))
         {
-            if (s_playedSinceBoot)
+            if (s_playedSinceBoot && r8home::lastBeginNoMemory())
             {
                 // Not enough memory in one piece after a game (2 MB boards): a clean restart
                 // gives it all back, and the console comes up in the home again. Never twice
@@ -7774,6 +7779,7 @@ namespace riga8v2
         bool armed = false; // the press that brought us here must not act
         DWORD prevHeld = 0;
         int lastInput = Menu_LoadFrame();
+        bool redraw = false; // draw the next frame even if the reader page is still
         int result = 0;
         while (true)
         {
@@ -7782,12 +7788,18 @@ namespace riga8v2
             r8home::tick(frame, padsMask());
             // the frame right after the vertical sync, top down, ahead of the beam; a still
             // reader page is left as it is in the framebuffer (no CPU bursts while reading)
-            if (!r8home::frameStill())
+            // (after a full-screen detour - screensaver, TITRI, settings - a still page is drawn
+            // once again: the framebuffer holds the detour's last frame)
+            const bool still = r8home::frameStill();
+            if (redraw || !still)
+            {
                 for (int y = 0; y < r8ui::H; y++)
                 {
                     r8home::row(y);
                     r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
                 }
+                redraw = false;
+            }
             DWORD pad = 0;
             RomSelect_PadState(&pad);
             const DWORD held = s_menuHeld;
@@ -7826,10 +7838,12 @@ namespace riga8v2
             case r8home::ACT_CREDITS:
                 riga8splash::credits();
                 armed = false;
+                redraw = true;
                 break;
             case r8home::ACT_SETTINGS:
             {
                 const int rval = settingsMenu(false);
+                redraw = true;
                 r8lang::current = (uint8_t)settings.flags.language;
                 if (rval == 1)
                     r8home::invalidate();
@@ -7890,6 +7904,7 @@ namespace riga8v2
                 {
                     screenSaver();
                     armed = false;
+                    redraw = true;
                 }
                 lastInput = frame;
             }
@@ -8606,6 +8621,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                          // Wait until user has released all buttons
     waitForNoButtonPress();
     Frens::f_free(screenBuffer);
+    screenBuffer = nullptr; // PAUZE's grid allocates one only when there is none
     Frens::f_free(recentLaunchPath);
     recentLaunchPath = nullptr;
     // Frens::f_free(buffer);
