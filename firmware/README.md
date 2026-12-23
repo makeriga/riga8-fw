@@ -33,8 +33,9 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
   IESTATĪJUMI has only language, the old-TV look, the lights' brightness, the game music (on,
   quieter, off) and the controller test; the technical settings are on SERVISS (hold
   IZVĒLE + B for 3 s on IESTATĪJUMI).
-- Defaults: 8:7 with scanlines (LCD type) and DVI+A (sound over the cable); consoles with
-  older settings get these once.
+- Defaults: 8:7 with the CRT look (scanlines and a soft phosphor glow, no LCD grille) and
+  DVI+A (sound over the cable); consoles with older settings get these once, and those with
+  the LCD type get CRT.
 - LASĪTAVA: books from `/books/<slug>/` with a reading font, plates, the place saved.
 - TV: channels from `/tv/*.nes`; after 3 idle minutes on the home a channel starts.
 - Games read the console's language, flags, the game music setting and the mode picked on
@@ -69,7 +70,8 @@ A card without the new metadata still works: the home draws its own banners.
 3. Start a game from a card, PAUZE, UZ SĀKUMU: back on the same card. Save, load,
    SĀKT NO JAUNA. A battery-save game's high score survives switching off in the game
    (its .SAV is written a moment after the score is), and SĀKT NO JAUNA.
-4. DVI+A on your TVs; the LCD scanlines in 8:7.
+4. DVI+A on your TVs; the CRT look in 8:7 (KINESKOPA EFEKTS) in all three video modes:
+   even scanlines, no bands at 720x576, not too dark.
 5. Both pad ports with NES (and SNES) pads; DIVIEM goes first with two pads.
 6. A book in LASĪTAVA: page turns, the place kept after a power cycle.
 7. The UART log (GPIO28): 378 MHz, the video clock, no "HSTX resync" messages.

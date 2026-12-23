@@ -206,8 +206,8 @@ scanlines meanwhile and comes back on leaving).
 IESTATĪJUMI (`riga8v2::settingsMenu`, `r8card::settingsCard`) has five rows, the same in a
 game and from the game list (IZVĒLE):
 - VALODA (LV / EN; saved at once).
-- KINESKOPA EFEKTS (on: 8:7 with the LCD scanline type, the strongest CRT look; off: 8:7
-  without scanlines).
+- KINESKOPA EFEKTS (on: 8:7 with the CRT look, below; off: 8:7 without scanlines). Turning
+  it on also sets the CRT scanline type, whatever SERVISS had.
 - GAISMAS (IZSLĒGTAS / VĀJAS / VIDĒJAS / SPILGTAS: the LEDs' brightness; A and RIGHT
   brighter, LEFT dimmer; `settings.ledLevel`).
 - MŪZIKA SPĒLĒS (IESLĒGTA / KLUSĀK / IZSLĒGTA, EN GAME MUSIC: ON / QUIETER / OFF; A and RIGHT
@@ -223,10 +223,12 @@ which hold 0 there, read as the defaults (medium lights, music on).
 **SERVISS** is the old full settings list. Hold **IZVĒLE + B for 3 s** on IESTATĪJUMI to
 open it: a bar under the card fills after the first second. Its labels, values, descriptions
 and hints are in the language table. On RĪGA-8 the scanline type can be changed there in 8:7
-too.
+too: VIENKĀRŠAS (simple) or KINESKOPS (CRT).
 
 Defaults (`SETTINGS_VERSION` 116):
-- On RĪGA-8: 8:7 with LCD scanlines, DVI+A, the FPS overlay and external audio off.
+- On RĪGA-8: 8:7 with the CRT look, DVI+A, the FPS overlay and external audio off.
+- A RĪGA-8 settings file with the LCD scanline type gets CRT when it is loaded (saved once).
+  Only the value changes; the file keeps its size and layout.
 - Consoles with 115 settings get those fields and the language (LV) reset once. Everything
   else is kept.
 - The video mode picked by the probe is in FlashParams, not the settings, and is not touched.
@@ -236,6 +238,31 @@ Defaults (`SETTINGS_VERSION` 116):
   drives the LEDs (`ledsProbeFrame`: the backlight breathes, the line counts down the mode's
   12 s) and gives up after two rounds without an answer (scratch bits 8-11 count the modes
   tried), starting in 640x480 unsaved.
+
+### The screen look (as built)
+
+The owner's playtest: the old effect looked like LCD pixels (scanlines plus every other
+column darker, a grille). It is replaced by a picture tube's look, the CRT scanline type
+(`pico_shared/drivers/pico_hdmi/hstx_crt.h`, drawn line by line on core 1 in `hstx.c`):
+- Each NES row is two output lines, as before. The first is the row with a soft glow: where a
+  pixel's neighbour differs, the output pixel next to it takes a quarter of the neighbour, so
+  edges step instead of cutting. A flat colour stays exact.
+- The second is the scanline: the first line dimmed per colour channel, to half for dark
+  colours and less for bright ones (31 of 31 gives 22), as a tube's beam grows wider when it
+  is bright. Bright things glow; dark gaps show between the lines.
+- No tables, divides or floats: two pixels per 32-bit word. Per line at 378 MHz (a line is
+  ~12000 cycles, its 640 picture pixels ~9600): the first line ~3700 cycles, the second
+  ~3100 (it dims the line buffer the first was drawn into); 1:1 ~5300 for the first line.
+  The simple scanlines took ~1500, the LCD grille ~1800. Counted from the built code;
+  `HSTX_DEBUG=1` prints the longest line of each second (`cb_max`) to measure it.
+- The same in all three video modes: 720x576p50 also shows the 480 lines 1:1 (with 48 black
+  lines above and below), so its scanlines are as even as in 640x480 and 720x480. The TV
+  scales 576 lines by 1.875 and 480 by 2.25; a preview of both through a bilinear scaler
+  shows the same evenness.
+- Built only for RĪGA-8 (`HSTX_CRT`, from `RIGA8_BRANDING`). Other boards keep Simple and
+  LCD, and do not offer CRT.
+- `hosttest/crt_preview.sh <screenshot.png>` draws a 256x240 screenshot through the real
+  `hstx.c` in each mode, old and new look, as PNGs (also as a 1080p TV would scale them).
 
 ## 4. Language
 

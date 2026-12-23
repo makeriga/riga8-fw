@@ -28,6 +28,7 @@ unlocks MMC5, VRC7 CHR-RAM, the Famicom Disk System (FDS), and the
 | `shim/settings.h` | minimal `settings` struct used by `FDS_AutoInsertEnabled` and the sprite limit |
 | `console_info_rom.py` | writes a test ROM that shows the RĪGA-8 console info, see [Console info](#console-info-5ff8-5fff) |
 | `ppm2png.py` | PPM → PNG converter, Python stdlib only (no PIL/ImageMagick needed) |
+| `crt_preview.sh`, `crt_preview.cpp`, `crt_shim/`, `png2ppm.py` | Screen-look preview, separate from the harness: `hosttest/crt_preview.sh <256x240 screenshot.png> [outdir]` builds the HDMI driver's `hstx.c` as it is and draws the screenshot with the old LCD grille and the CRT look in 640x480, 720x480 and 720x576 (PNGs, also scaled as a 1080p TV would), after checking the CRT lines pixel by pixel against their description |
 
 ## Build
 

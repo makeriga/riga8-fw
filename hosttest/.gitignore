@@ -8,3 +8,4 @@ out*/
 
 # Compiled harness binary
 nes_host
+crt_preview
