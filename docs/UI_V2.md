@@ -22,9 +22,10 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   the hero instead of the still.
 - Rows of 66 x 42 cards (the hero scaled down: 256 x 144 is exactly 4x 64 x 36), the focused
   one with a 2 px light-line ring, others dimmed to ~78 %; the next card peeks at the right
-  edge. Rows: TURPINĀT (recent games with progress, and books being read), VISAS SPĒLES,
-  DIVIEM (`modes` has coop / versus / turns), one row per `shelf` (labels in
-  docs/CONSOLE.md), LASĪTAVA, TV, RĪKI, MŪZIKA (only with WAVs on the card).
+  edge. Rows: TURPINĀT (recent games with progress, and books being read), IETEICAM (the
+  featured games), VISAS SPĒLES, DIVIEM (`modes` has coop / versus / turns), a row for each of
+  the biggest `shelf`s (labels in docs/CONSOLE.md), LASĪTAVA, TV, RĪKI, MŪZIKA (only with WAVs
+  on the card).
 - Hint bar: the controller's round A / B caps and white IZVĒLE / SĀKT pills with this
   screen's actions, the two pad icons on the left (lit when connected).
 - First boot: language choice, then a SĀC ŠEIT card first in the top row (the controller
@@ -48,11 +49,12 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   speedlines, the game's initials). Never an empty hole. Cross-fades when the focus moves.
   The preview does not play in the hero yet.
 - **Rows** (each remembers its position): TURPINĀT (SĀC ŠEIT, the recent list, 10, and the
-  book being read; called SĀKUMS until something has been played), VISAS SPĒLES (A-Z,
+  book being read; called SĀKUMS until something has been played), IETEICAM (OUR PICKS: the
+  games whose `descr` has `<featured>N</featured>`, rank 1 first), VISAS SPĒLES (A-Z,
   every ROM, with or without metadata, but not the apps), DIVIEM (the games for two: a filter
   of VISAS SPĒLES, so after it, with one pad or two; riga8-games #23, where with two pads it
-  came first and testers took it for the whole list), one per `shelf` in CONSOLE.md order,
-  LASĪTAVA, TV, RĪKI (the apps:
+  came first and testers took it for the whole list), at most 3 `shelf` rows (below) in
+  CONSOLE.md order, LASĪTAVA, TV, RĪKI (the apps:
   `shelf: tools`, A-Z, e.g. SKAŅU DARBNĪCA; kept out of DIVIEM, the shelves, VISAS SPĒLES and
   LĪDZĪGAS, their page says RĪKI instead of SPĒLE NR.), MŪZIKA (WAVs in `/music`, A plays /
   stops, only on the RP2350), KONSOLE (IESTATĪJUMI; SD KARTE: the old cover browser over all
@@ -60,8 +62,8 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   shown, so MŪZIKA is there only when the card has WAVs (the shipped card has none). There is
   no JAUNUMI row: the console has no internet and the card's games do not change, so the
   "newest" never were news. The featured hero (focus on the hero) is the last game played,
-  else the newest by `releasedate`. Rows are built once the catalog is read (at most 1.5 s,
-  then rebuilt when idle).
+  else IETEICAM's first, else the newest by `releasedate`. Rows are built once the catalog is
+  read (at most 1.5 s, then rebuilt when idle).
 - **Controls** (CONSOLE.md). UP / DOWN rows, LEFT / RIGHT along; A and SĀKT play the
   focused game, IZVĒLE opens its page, B goes up a row (held 1 s: to the hero, every row back
   at its start). The hint bar says what the buttons do (A SPĒLĒT, IZVĒLE: VAIRĀK; a book:
@@ -117,6 +119,20 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   - The battery-RAM autosave's last-save time is 64-bit. As 32 bits it wrapped after 71.6
     minutes, after which every changed check was "overdue": engine games (their variables
     live in battery RAM) were written to the card twice a second until a reset.
+- **Flagships and fewer shelves (2026-12-23, the owner's playtest).** Two games up front,
+  and fewer rows that show the same games again ("a Netflix thing where you see the same list
+  in different formats").
+  - IETEICAM / OUR PICKS comes right after the top row, before VISAS SPĒLES: the games with
+    `<featured>N</featured>` in their `descr` (riga8-games writes it from `featured: N` in
+    `metadata.txt`; N is the rank, 1 first, ties A-Z; apps and TV channels never), with their
+    box art. The tag goes with the other RĪGA-8 tags, before `<desc>`: only the first 6 KB of
+    a `descr` are read. No featured game, no row. Until something has been played the hero
+    shows the first of them: 08 CENTRĀLTIRGUS KAIJAS (1), then 20 MĀJUP (2) in the row.
+  - A `shelf` gets a row only with at least 4 games (`SHELF_ROW_MIN`), and only the 3 biggest
+    such shelves (`SHELF_ROWS_MAX`; a tie goes to the one first in CONSOLE.md order) are shown,
+    in CONSOLE.md order. On the card of 2026-12-23 (30 games and SKAŅU DARBNĪCA): ASA SIŽETA
+    (6), ŠAUŠANA (4), SACĪKSTES (5); BALLĪTE (4) loses the tie to ŠAUŠANA. Every game is still
+    in VISAS SPĒLES, DIVIEM stays, and the game page's LĪDZĪGAS still goes by shelf.
 - **Game page** (S3): title, pads and info, the description in the current language (22
   columns, scrolls by itself after 4 s, UP / DOWN scroll), the game's modes as buttons
   (mockup 4: SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ, PA KĀRTAI, VIENS PRET CPU, VIENAM, from `modes`;
