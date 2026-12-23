@@ -670,6 +670,24 @@ int Emulator_SaveState(const char *path)
 /* -------- Public API: Load -------- */
 int Emulator_LoadState(const char *path)
 {
+#if RIGA8_BRANDING
+  // A RĪGA-8 game's records live in $7F00-$7FFF of the battery RAM: IELĀDĒT must not bring back
+  // the table as it was when the state was saved (it would then go to the .SAV). Kept as it is
+  // now across the load, also when the load fails. Static: PAUZE runs on the game's stack.
+  static BYTE keepPage[256];
+  const bool keep = InfoNES_Riga8Game && ROM_SRAM && !MapperPrgRam;
+  if (keep)
+    memcpy(keepPage, SRAM + SRAM_SIZE - 256, 256);
+  struct RestorePage
+  {
+    bool on;
+    ~RestorePage()
+    {
+      if (on)
+        memcpy(SRAM + SRAM_SIZE - 256, keepPage, 256);
+    }
+  } restorePage{keep};
+#endif
   FIL fp;
   if (f_open(&fp, path, FA_READ) != FR_OK) {
     printf("LoadState: failed to open file %s\n", path);

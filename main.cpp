@@ -365,6 +365,18 @@ static int nvramStillChecks = 0;     // checks in a row it did not change
 // engine game: its variables live there) was saved to the card every 30 frames, two SD writes a
 // second, until a reset (riga8-games #33: stutter after 75-80 minutes, in every game).
 static uint64_t nvramLastSaveUs = 0;
+// RĪGA-8 games (they read $5FF8) keep their records, options and progress in the last page of
+// the battery RAM, $7F00-$7FFF, and ordinary variables below it, so the whole 8 KB never holds
+// still. That page is watched by itself: a new record reaches the card 1.5 s after it is written
+// (and at most every 10 s), not only at the 5-minute rule, PAUZE or UZ SĀKUMU.
+extern BYTE InfoNES_Riga8Game; // InfoNES_Mapper.h
+static uint32_t nvramPageSaved = 0, nvramPageSeen = 0;
+static int nvramPageStill = 0;
+static bool nvramPageWatched(const BYTE *p, size_t n)
+{
+    return InfoNES_Riga8Game && !MapperPrgRam && n == SRAM_SIZE && p == SRAM;
+}
+static uint32_t nvramPageHash(const BYTE *p, size_t n) { return nvramHash(p + n - 256, 256); }
 
 // After the game's save file was loaded: what is on the card now.
 static void nvramBaseline()
@@ -372,8 +384,11 @@ static void nvramBaseline()
     const BYTE *p;
     size_t n;
     if (batteryRam(p, n))
+    {
         nvramSavedHash = nvramSeenHash = nvramHash(p, n);
-    nvramStillChecks = 0;
+        nvramPageSaved = nvramPageSeen = nvramPageHash(p, n);
+    }
+    nvramStillChecks = nvramPageStill = 0;
     nvramLastSaveUs = Frens::time_us();
     SRAMwritten = false;
 }
@@ -399,7 +414,10 @@ static void nvramSaveIfChanged()
     }
     saveNVRAM();
     if (!SRAMwritten) // saveNVRAM clears it once the file is written
+    {
         nvramSavedHash = h;
+        nvramPageSaved = nvramPageHash(p, n);
+    }
     nvramSeenHash = h;
     nvramStillChecks = 0;
     nvramLastSaveUs = Frens::time_us();
@@ -425,9 +443,17 @@ static void nvramAutoSave()
     nvramSeenHash = h;
     const bool settled = nvramStillChecks >= 3;                              // 1.5 s without a change
     const bool overdue = Frens::time_us() - nvramLastSaveUs > 300u * 1000000u; // 5 minutes
-    if (settled || overdue)
+    bool page = false;
+    if (nvramPageWatched(p, n))
     {
-        printf("Auto-save (%s)\n", settled ? "settled" : "5 min");
+        const uint32_t hp = nvramPageHash(p, n);
+        nvramPageStill = hp == nvramPageSeen ? nvramPageStill + 1 : 0;
+        nvramPageSeen = hp;
+        page = hp != nvramPageSaved && nvramPageStill >= 3 && Frens::time_us() - nvramLastSaveUs > 10u * 1000000u;
+    }
+    if (settled || overdue || page)
+    {
+        printf("Auto-save (%s)\n", settled ? "settled" : (page ? "records" : "5 min"));
         nvramSaveIfChanged();
     }
 }

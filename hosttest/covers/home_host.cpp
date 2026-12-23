@@ -353,6 +353,17 @@ int main(int argc, char **argv)
                 }
             }
             else if (a == "closebook") r8read::close();
+            else if (a == "titri")
+            {
+                // TITRI / the screensaver from the home: the backers' names, 300 x 40 bytes
+                // (menu.cpp). Old: kept for good where they landed; new: given back at the end.
+                static void *backers = nullptr;
+                if (!backers)
+                    backers = Frens::f_malloc(300 * 40);
+                if (s_sim != 2)
+                    Frens::f_free(backers), backers = nullptr;
+                printf("frame %d: titri, %u free\n", frame, Frens::GetAvailableMemory());
+            }
         }
         if (holdB > 0)
             held |= r8home::BTN_B, holdB--;
