@@ -31,6 +31,116 @@
 #include "riga8lang.h"
 
 extern std::string g_root, g_cwd;
+#include "riga8reader.h"
+
+// R8_SIM=new|old with R8_LWMEM_KB=2048: a game started is played as on the console, memory-wise:
+// the home ends, the ROM is loaded under the firmware's rule (old: 512 KB margin and the ROM kept
+// until the next load; new: 128 KB for a cartridge and the ROM freed when the game ends), the
+// emulator's buffers and the PAUZE picture are taken and given back, and the home begins again
+// (new: a restart when it cannot). R8_BOOT_KB: what the console holds for good before the home
+// (FatFs, sound, ...); R8_MENU_KB: menu() buffers held around the home (the list, the path).
+static int s_sim = 0;
+static void *s_rom = nullptr, *s_menuBufs = nullptr;
+static int s_simGames = 0, s_simReboots = 0, s_simNoStart = 0, s_simStops = 0, s_simBooks = 0, s_simNoBook = 0;
+static unsigned s_minFree = ~0u;
+static void menuIn()
+{
+    const char *kb = getenv("R8_MENU_KB");
+    s_menuBufs = Frens::f_malloc((size_t)(kb ? atoi(kb) : 40) * 1024);
+}
+static void menuOut()
+{
+    Frens::f_free(s_menuBufs);
+    s_menuBufs = nullptr;
+}
+static void noteFree()
+{
+    unsigned f = Frens::GetAvailableMemory();
+    if (f < s_minFree)
+        s_minFree = f;
+}
+static void simStop(const char *what)
+{
+    printf("SIM STOP: %s (the console would stop here)\n", what);
+    s_simStops++;
+    printf("sim: %d games, %d did not start, %d restarts, %d books (%d did not open), %d stops, least free %u\n",
+           s_simGames, s_simNoStart, s_simReboots, s_simBooks, s_simNoBook, s_simStops, s_minFree);
+    exit(4);
+}
+static void simHomeAgain(int pads)
+{
+    menuIn();
+    if (r8home::begin(pads, false))
+        return;
+    if (s_sim == 2)
+        simStop("the home cannot get its memory");
+    // menu.cpp home(): a clean restart after a game; all of PSRAM comes back
+    printf("sim: home has no memory after a game: restart\n");
+    s_simReboots++;
+    menuOut();
+    Frens::f_free(s_rom);
+    s_rom = nullptr;
+    printf("sim: after the restart %u free\n", Frens::GetAvailableMemory());
+    menuIn();
+    if (!r8home::begin(pads, false))
+        simStop("no home even after a restart");
+}
+static void simGame(const char *path, int pads, int frame)
+{
+    r8home::end();
+    FILINFO fno;
+    if (f_stat(path, &fno) != FR_OK)
+    {
+        printf("sim: no %s\n", path);
+        simHomeAgain(pads);
+        return;
+    }
+    const unsigned size = (unsigned)fno.fsize;
+    uint8_t h[16] = {0};
+    FIL f;
+    UINT got = 0;
+    if (f_open(&f, path, FA_READ) == FR_OK)
+    {
+        f_read(&f, h, 16, &got);
+        f_close(&f);
+    }
+    const int mapper = (h[6] >> 4) | (h[7] & 0xF0);
+    Frens::f_free(s_rom); // loadRomInPsRam: the last ROM goes as the next loads
+    s_rom = nullptr;
+    const unsigned avail = Frens::GetAvailableMemory();
+    noteFree();
+    const char *result = "played";
+    if (s_sim == 2 ? (avail > 512 * 1024 && size > avail - 512 * 1024) : (size + 128 * 1024 > avail))
+        result = "DOES NOT START (too big)";
+    else if (!(s_rom = Frens::f_tryMalloc(size)))
+        result = "DOES NOT START (no block in one piece)";
+    menuOut(); // menu() frees its buffers after startRom
+    if (s_rom)
+    {
+        void *ram = Frens::f_malloc(0x800), *sram = Frens::f_malloc(0x2000), *ppu = Frens::f_malloc(0x4000), *spr = Frens::f_malloc(256);
+        void *w = nullptr, *e1 = nullptr, *e2 = nullptr;
+        if (mapper == 5)
+            w = Frens::f_malloc(0x8000), e1 = Frens::f_malloc(0x400), e2 = Frens::f_malloc(0x400);
+        noteFree();
+        // PAUZE once: the picture of the game under the card
+        void *pic = s_sim == 2 ? Frens::f_malloc(320 * 240 * 2) : Frens::f_tryMalloc(320 * 240 * 2);
+        noteFree();
+        Frens::f_free(pic);
+        for (void *q : {ram, sram, ppu, spr, w, e1, e2})
+            Frens::f_free(q);
+        if (s_sim == 1)
+        {
+            Frens::f_free(s_rom); // main.cpp: the ROM goes when the game ends
+            s_rom = nullptr;
+        }
+        s_simGames++;
+    }
+    else
+        s_simNoStart++;
+    printf("frame %d: sim %s %u B mapper %d: %u free at load: %s\n", frame, path, size, mapper, avail, result);
+    simHomeAgain(pads);
+    noteFree();
+}
 
 // The recently played list, as recentgames.cpp keeps it (/recent_NES.txt)
 namespace Frens
@@ -171,6 +281,13 @@ int main(int argc, char **argv)
     }
     if (const char *l = getenv("R8_LANG"))
         r8lang::current = (uint8_t)atoi(l);
+    if (const char *sim = getenv("R8_SIM"))
+    {
+        s_sim = !strcmp(sim, "old") ? 2 : 1;
+        if (const char *kb = getenv("R8_BOOT_KB"))
+            Frens::f_malloc((size_t)atoi(kb) * 1024); // held for good
+        menuIn();
+    }
     if (!r8home::begin(pads, firstBoot))
     {
         fprintf(stderr, "no home (no games found)\n");
@@ -216,6 +333,26 @@ int main(int argc, char **argv)
             else if (a.rfind("pads=", 0) == 0) pads = atoi(a.c_str() + 5);
             else if (a == "shot") doShot = true;
             else if (a == "end") stop = true;
+            else if (a.rfind("play=", 0) == 0) simGame(a.c_str() + 5, pads, frame);
+            else if (a.rfind("book=", 0) == 0)
+            {
+                s_simBooks++;
+                if (!r8read::open(a.c_str() + 5, a.c_str() + 5, false))
+                {
+                    if (s_sim == 2)
+                        simStop("the reader cannot get its memory");
+                    printf("frame %d: book %s DOES NOT OPEN\n", frame, a.c_str() + 5), s_simNoBook++;
+                }
+                else
+                {
+                    for (int n = 0; n < 400 && r8read::work(); n++)
+                    {
+                    }
+                    noteFree();
+                    printf("frame %d: book %s open, %u free\n", frame, a.c_str() + 5, Frens::GetAvailableMemory());
+                }
+            }
+            else if (a == "closebook") r8read::close();
         }
         if (holdB > 0)
             held |= r8home::BTN_B, holdB--;
@@ -252,8 +389,13 @@ int main(int argc, char **argv)
             printf("frame %d: play %s  leds %s\n", frame, r8home::actionPath(), ledsText(r8home::ledPaletteOf(r8home::actionPath())));
             if (!r8home::isTvPath(r8home::actionPath()))
                 addRecent(r8home::actionPath());
-            r8home::end();
-            r8home::begin(pads, false); // back from the game
+            if (s_sim)
+                simGame(r8home::actionPath(), pads, frame);
+            else
+            {
+                r8home::end();
+                r8home::begin(pads, false); // back from the game
+            }
             break;
         case r8home::ACT_LANGUAGE:
             printf("frame %d: language %s\n", frame, r8lang::current ? "EN" : "LV");
@@ -305,5 +447,8 @@ int main(int argc, char **argv)
             break;
     }
     r8home::end();
+    if (s_sim)
+        printf("sim: %d games, %d did not start, %d restarts, %d books (%d did not open), %d stops, least free %u\n",
+               s_simGames, s_simNoStart, s_simReboots, s_simBooks, s_simNoBook, s_simStops, s_minFree);
     return 0;
 }

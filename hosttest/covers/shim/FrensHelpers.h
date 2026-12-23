@@ -8,6 +8,7 @@
 namespace Frens
 {
     void *f_malloc(size_t size);
+    void *f_tryMalloc(size_t size);
     void f_free(void *p);
     bool isPsramEnabled();
     size_t psramSize(); // R8_PSRAM_MB (default 8)

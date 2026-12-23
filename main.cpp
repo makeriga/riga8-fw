@@ -2159,6 +2159,16 @@ int main()
 #if ENABLE_VU_METER && defined(RIGA8_BOARD)
         ledsEndPlay(); // the brand's colours again; the home fades to the focused game's
 #endif
+#if RIGA8_BRANDING && !EMBEDDED_NES_ROM
+        // The game is over: its ROM goes back to the heap now, not when the next one loads, so
+        // the home and the reader have all of PSRAM again (2 MB on R1: a 1.3 MB game left in
+        // place leaves the home too little).
+        if (Frens::isPsramEnabled() && ROM_FILE_ADDR)
+        {
+            Frens::f_free((void *)ROM_FILE_ADDR);
+            ROM_FILE_ADDR = 0;
+        }
+#endif
 #if !EMBEDDED_NES_ROM
         selectedRom[0] = 0;
         // A save that failed on the way out may have left FatFs holding a sector

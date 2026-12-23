@@ -84,3 +84,15 @@ a TV channel played is not added to the recent list. Idle is as on the console: 
 without a press start a random channel ("tv watch", the home is begun again), or with no
 channels the screensaver ("screensaver"); `--idle N` makes it N frames. While a book is read
 the light line's level is printed as it changes ("leds N/2048").
+
+## The R1 memory budget (2 MB PSRAM)
+
+`R8_PSRAM_MB=2 R8_LWMEM_KB=2048` runs the home on the console's own allocator (lwmem, the same
+code, over a 2 MB arena) with the R1 layout, and `f_malloc` stops the program where the
+console's would panic. With `R8_SIM=new` (this firmware) or `R8_SIM=old` (before the R1 memory
+fix), every game started is played memory-wise: the home ends, the ROM is loaded under the
+firmware's rule, the emulator's buffers and the PAUZE picture are taken and given back, and the
+home begins again. `R8_BOOT_KB` is what the console holds for good before the home (64 is about
+right, 128 and 192 for margin); `R8_MENU_KB` (40) is menu()'s buffers around the home. Script
+steps `play=/PATH.nes`, `book=SLUG` and `closebook` drive it directly. The summary line counts
+games, ROMs that did not start, restarts, books that did not open, stops and the least free.

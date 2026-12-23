@@ -132,14 +132,53 @@ FRESULT f_getcwd(char *buf, UINT len)
     return FR_OK;
 }
 
+#include "lwmem/lwmem.h"
 namespace Frens
 {
+    unsigned GetAvailableMemory();
     // Heap use as on the console, where these go to PSRAM (2 MB on R1 boards):
     // R8_MEM=1 prints the peak at exit.
     static size_t s_now = 0, s_peak = 0;
     static void memReport() { fprintf(stderr, "f_malloc peak: %zu bytes (%.2f MB)\n", s_peak, s_peak / 1048576.0); }
+    // R8_LWMEM_KB=N: the console's allocator (lwmem, next fit) over an N KB arena, as PSRAM on
+    // the board (2048 on R1). f_malloc then stops the program as the console's panic stops it.
+    static bool s_lw = false;
+    static void lwInit()
+    {
+        static bool done = false;
+        if (done)
+            return;
+        done = true;
+        if (const char *kb = getenv("R8_LWMEM_KB"))
+        {
+            static lwmem_region_t regions[] = {{nullptr, 0}, {nullptr, 0}};
+            regions[0].size = (size_t)atoi(kb) * 1024;
+            regions[0].start_addr = malloc(regions[0].size);
+            lwmem_assignmem(regions);
+            s_lw = true;
+        }
+    }
+    void *f_tryMalloc(size_t size)
+    {
+        lwInit();
+        if (s_lw)
+            return size ? lwmem_malloc(size) : nullptr;
+        return f_malloc(size);
+    }
     void *f_malloc(size_t size)
     {
+        lwInit();
+        if (s_lw)
+        {
+            void *p = size ? lwmem_malloc(size) : nullptr;
+            if (size && !p)
+            {
+                printf("PANIC: f_malloc cannot allocate %zu bytes (%u free in all)\n", size, GetAvailableMemory());
+                fflush(stdout);
+                exit(3);
+            }
+            return p;
+        }
         static bool hooked = false;
         if (!hooked && getenv("R8_MEM"))
             atexit(memReport), hooked = true;
@@ -156,18 +195,40 @@ namespace Frens
     {
         if (!q)
             return;
+        if (s_lw)
+        {
+            lwmem_free(q);
+            return;
+        }
         size_t *p = (size_t *)q - 2;
         s_now -= p[0];
         free(p);
     }
-    size_t hostMemNow() { return s_now; } // home_host prints it with each shot (leak checks)
+    size_t hostMemNow()
+    {
+        if (s_lw)
+        {
+            lwmem_stats_t st;
+            lwmem_get_stats(&st);
+            return st.mem_size_bytes - st.mem_available_bytes;
+        }
+        return s_now;
+    } // home_host prints it with each shot (leak checks)
     bool isPsramEnabled() { return true; }
     size_t psramSize()
     {
         const char *mb = getenv("R8_PSRAM_MB");
         return (size_t)(mb ? atoi(mb) : 8) * 1024 * 1024;
     }
-    unsigned GetAvailableMemory() { return 8u << 20; }
+    unsigned GetAvailableMemory()
+    {
+        lwInit();
+        if (!s_lw)
+            return 8u << 20;
+        lwmem_stats_t st;
+        lwmem_get_stats(&st);
+        return (unsigned)st.mem_available_bytes;
+    }
 }
 
 uint32_t update_crc32(uint32_t crc, const uint8_t *data, UINT length)
