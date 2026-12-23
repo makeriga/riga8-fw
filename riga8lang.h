@@ -53,6 +53,10 @@ namespace r8lang
     X(SET_LIGHTS_LOW, "VĀJAS", "LOW")                                                                      \
     X(SET_LIGHTS_MID, "VIDĒJAS", "MEDIUM")                                                                 \
     X(SET_LIGHTS_HIGH, "SPILGTAS", "BRIGHT")                                                               \
+    X(SET_MUSIC, "MŪZIKA SPĒLĒS", "GAME MUSIC")                                                            \
+    X(SET_MUSIC_ON, "IESLĒGTA", "ON")                                                                      \
+    X(SET_MUSIC_QUIET, "KLUSĀK", "QUIETER")                                                                \
+    X(SET_MUSIC_OFF, "IZSLĒGTA", "OFF")                                                                    \
     X(SERVICE_TITLE, "SERVISS", "SERVICE")                                                                 \
     /* ---- cover browser */                                                                                \
     X(CB_PLAY, "SPĒLĒT", "PLAY")                                                                           \
@@ -428,6 +432,13 @@ namespace r8lang
 #define R8INFO_MODE_VERSUS 3
 #define R8INFO_MODE_TURNS 4
 #define R8INFO_MODE_CPU 5
+// Bits 2-3 of $5FFF (block version 2): IESTATĪJUMI > MŪZIKA SPĒLĒS (settings.gameMusic). The
+// game mutes or softens its music and keeps its sound effects. 3 is reserved: play as for ON.
+// Older firmware leaves the bits 0, which is ON.
+#define R8INFO_MUSIC_SHIFT 2
+#define R8INFO_MUSIC_ON 0
+#define R8INFO_MUSIC_QUIET 1
+#define R8INFO_MUSIC_OFF 2
 namespace r8lang
 {
     extern uint8_t infoFlags; // R8INFO_FLAG_IDENT_PLAYED, set by the ident (menu.cpp)

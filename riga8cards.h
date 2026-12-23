@@ -96,16 +96,18 @@ namespace r8card
     };
     // Fills m (and rows) with the PAUZE card in the language r8lang::current
     void pauseCard(Menu &m, Row *rows, const char *gameTitle, int focus, bool haveSave, int padsMask);
-    // IESTATĪJUMI, for everyone: the language, the old TV look, the pad test
+    // IESTATĪJUMI, for everyone: the language, the old TV look, the lights, the game music, the
+    // pad test
     enum SettingsItem
     {
         SET_LANGUAGE,
         SET_CRT,
         SET_LIGHTS, // the LEDs' brightness, off to bright (settings.ledLevel)
+        SET_MUSIC,  // the games' music: on, quieter, off (settings.gameMusic, R8INFO_MUSIC_*)
         SET_PADTEST,
         SET_ITEMS
     };
-    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel = 0);
+    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel = 0, int gameMusic = 0);
 
     // ---------------------------------------------------------------- the ident
     // Power-on ident, 7.5 s on the "Rīga dimd!" sound: the speedlines run in, the eight
