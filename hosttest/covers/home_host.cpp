@@ -104,6 +104,18 @@ static void addRecent(const char *path)
 }
 
 namespace Frens { size_t hostMemNow(); }
+// the lights' palette as menu.cpp hands it to riga8lights.cpp: "brand" or the three colours
+static const char *ledsText(const uint8_t *p)
+{
+    static char s[2][32];
+    static int k = 0;
+    k ^= 1;
+    if (!p)
+        return "brand";
+    snprintf(s[k], sizeof(s[k]), "#%02X%02X%02X #%02X%02X%02X #%02X%02X%02X", p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+    return s[k];
+}
+
 static void shot(const char *outdir, int frame)
 {
     static uint16_t line[320];
@@ -130,7 +142,8 @@ static void shot(const char *outdir, int frame)
         for (int y = 0; y < 240; y++)
             r8home::row(y);
     auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count() / 20;
-    printf("shot %s  [%s]  draw %ld us  mem %zu\n", path, r8home::debugState(), (long)us, Frens::hostMemNow());
+    printf("shot %s  [%s]  leds %s  draw %ld us  mem %zu\n", path, r8home::debugState(), ledsText(r8home::focusLedPalette()), (long)us,
+           Frens::hostMemNow());
 }
 
 int main(int argc, char **argv)
@@ -236,7 +249,7 @@ int main(int argc, char **argv)
         switch (r8home::input(pushed, held))
         {
         case r8home::ACT_PLAY:
-            printf("frame %d: play %s\n", frame, r8home::actionPath());
+            printf("frame %d: play %s  leds %s\n", frame, r8home::actionPath(), ledsText(r8home::ledPaletteOf(r8home::actionPath())));
             if (!r8home::isTvPath(r8home::actionPath()))
                 addRecent(r8home::actionPath());
             r8home::end();
@@ -270,7 +283,7 @@ int main(int argc, char **argv)
                 idleFor = idleFor * (60 * 180) / idleScale;
             if (r8home::tvIdle(idleFor))
             {
-                printf("frame %d: tv watch %s\n", frame, r8home::actionPath());
+                printf("frame %d: tv watch %s  leds %s\n", frame, r8home::actionPath(), ledsText(r8home::ledPaletteOf(r8home::actionPath())));
                 r8home::end();
                 r8home::begin(pads, false); // any button: back home
                 lastInput = frame;

@@ -73,7 +73,9 @@ R8_LANG=1 hosttest/covers/home_host /tmp/card /tmp/out "150:shot" --pads 3      
 Steps are `FRAME:ACTION`: `up` `down` `left` `right` `a` `b` `select` `start`, `holdb` (B held
 70 frames), `pads=N`, `shot`, `end`. Playing a game (SĀKT, or A on SPĒLĒT) adds it to
 `/recent_NES.txt` and starts the home again, as coming back from a game does. Each shot prints
-the focus and the time one frame takes to draw on this PC. `--slices N` (default 3) is how many
+the focus, the lights' palette it gives (`leds #RRGGBB #RRGGBB #RRGGBB` from the game's `<leds>`,
+or `leds brand`) and the time one frame takes to draw on this PC; a game played prints its
+palette too. `--slices N` (default 3) is how many
 slices of file work run per frame; file reads take no time here.
 
 LASĪTAVA and TV run here too: A on a book opens the reader (the shot then describes the

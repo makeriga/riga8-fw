@@ -2020,6 +2020,11 @@ int main()
         riga8v2::tvMode = 0;
 #endif
         printf("NES palette: %s\n", NesPaletteNames[settings.flags.nesPalette]);
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+        // The lights in the game's colours for the whole play, if the home started it and its
+        // card has <leds> (riga8lights.cpp; also after the restart of a board without PSRAM)
+        ledsStartPlay();
+#endif
         //EXT_AUDIO_MUTE_INTERNAL_SPEAKER(settings.flags.fruitJamEnableInternalSpeaker == 0);
         EXT_AUDIO_SETVOLUME(settings.fruitjamVolumeLevel);
         *ErrorMessage = 0;
@@ -2100,6 +2105,9 @@ int main()
             InfoNES_Main(region);
 
         } while (resetGame);
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+        ledsEndPlay(); // the brand's colours again; the home fades to the focused game's
+#endif
 #if !EMBEDDED_NES_ROM
         selectedRom[0] = 0;
         // A save that failed on the way out may have left FatFs holding a sector

@@ -420,6 +420,39 @@ player, as a row.
 - **Not yet**: the tile is the channel's still picture made to look live, not its picture
   now; no clock on the ticker (the console has no real-time clock).
 
+## 8. LED colours per game
+
+Each game's card gives the lights their own colours instead of the brand's pale gradient and
+white glow: riga8-games' `leds:` line (docs/METADATA.md there), on the SD card as a tag in the
+game's descr file, `<leds>#RRGGBB #RRGGBB #RRGGBB</leds>`.
+
+- **The colours**: the first is the light line's left end, the second its right end (eight
+  steps between them; one colour alone, a flat line), the third the backlight (left out: the
+  first, dimmed to 160/256). Orange is fine here. Anything that is not `#RRGGBB`: no palette,
+  the brand's colours. Read in `readMeta` (riga8home.cpp) into the game's 9 bytes `leds` and
+  the `HAS_LEDS` flag (8 bytes more per game, about 3 KB of PSRAM for 400).
+- **On the home**: with the focus on a game that has them (a card in a row, the hero, the game
+  page) the resting lights are in its colours: the line's dim gradient and the backlight. They
+  fade over a quarter of a second as the focus moves (`r8home::focusLedPalette`,
+  `ledsMenuTick` in menu.cpp's home loop); a fast scroll chases from wherever the fade is, it
+  does not jump. Anything else (books, music, settings, SĀC ŠEIT, the language page) or a game
+  without the tag: the brand's colours.
+- **In play**: a game started from the home (A, SĀKT, a TV channel, idle TV, a game picked in
+  the recently played list that the home knows) keeps its colours for the whole play: the VU
+  meter (its peak dot stays warm white), the line with the meter off, and the backlight.
+  `r8home::ledPaletteOf(path)` before the home ends, then `ledsSetPlayPalette`, which keeps
+  them in watchdog scratch[1..3] (each word a check byte and one colour), so they also
+  survive the restart that loads a game on a board without PSRAM; main.cpp takes them
+  (`ledsStartPlay`) as the game starts and goes back to the brand's (`ledsEndPlay`) when it
+  ends; the home then fades to the focused game's. A game from the SD card's folders, or with
+  no tag: the brand's. `menu()` clears what a game that could not start left behind.
+- **Always the brand's**: the ident and the boot splash, the video mode probe and the reading
+  progress. Gamma, GAISMAS and the current budget apply to every colour (riga8lights.cpp
+  `show()`).
+- **Host**: `hosttest/covers/home_host` prints the focus's palette with each shot
+  (`leds #FFA010 #FF6000 #10D0C0` or `leds brand`) and the palette of a game it plays.
+- **Not yet**: `leds-2:` to `leds-4:` (a game switching palettes in play) are not taken.
+
 ## Order
 
 1. Merge upstream (attract mode) into the RĪGA-8 firmware (done).
