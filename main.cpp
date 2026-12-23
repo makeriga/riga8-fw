@@ -220,6 +220,28 @@ uint32_t getCurrentNVRAMAddr()
     return ROM_FILE_ADDR - SRAM_SIZE * (slot + 1);
 }
 
+// A save is written to "<name>.SAV.TMP" first and only then put in place of "<name>.SAV", so a
+// power cut mid-write leaves the last good save (or a complete .TMP) rather than half a file.
+// recoverSave() finishes a swap a power cut interrupted: a complete .TMP with no .SAV left.
+static void saveTmpName(char *out, const char *pad) { snprintf(out, FF_MAX_LFN, "%s.TMP", pad); }
+static void recoverSave(const char *pad, FSIZE_t size)
+{
+    char tmp[FF_MAX_LFN];
+    saveTmpName(tmp, pad);
+    FILINFO fno;
+    if (f_stat(pad, &fno) == FR_OK)
+    {
+        f_unlink(tmp); // the swap was done, or never began: a .TMP left over is stale
+        return;
+    }
+    if (f_stat(tmp, &fno) == FR_OK)
+    {
+        // only a complete one; another size may be the other loader's (MMC5 keeps 32 KB)
+        if (fno.fsize == size && f_rename(tmp, pad) == FR_OK)
+            printf("Save recovered from %s\n", tmp);
+    }
+}
+
 void saveNVRAM()
 {
     char pad[FF_MAX_LFN];
@@ -268,7 +290,9 @@ void saveNVRAM()
             }
         }
         FIL fil;
-        FRESULT fr = f_open(&fil, pad, FA_CREATE_ALWAYS | FA_WRITE);
+        char tmp[FF_MAX_LFN];
+        saveTmpName(tmp, pad);
+        FRESULT fr = f_open(&fil, tmp, FA_CREATE_ALWAYS | FA_WRITE);
         if (fr != FR_OK)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
@@ -281,6 +305,15 @@ void saveNVRAM()
         if (fr != FR_OK || bytesWritten < saveSize || frClose != FR_OK)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Error writing save: %d %d/%d written", fr != FR_OK ? fr : frClose, (int)bytesWritten, (int)saveSize);
+            printf("%s\n", ErrorMessage);
+            f_unlink(tmp);
+            continue;
+        }
+        // the complete new save takes the old one's place (FatFs cannot rename over a file)
+        FRESULT frDel = f_unlink(pad);
+        if ((frDel != FR_OK && frDel != FR_NO_FILE) || f_rename(tmp, pad) != FR_OK)
+        {
+            snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot replace save file");
             printf("%s\n", ErrorMessage);
             continue;
         }
@@ -423,11 +456,28 @@ bool loadNVRAM()
     if (auto addr = getCurrentNVRAMAddr())
     {
         printf("Load SRAM from %s\n", pad);
+        recoverSave(pad, SRAM_SIZE);
         fr = f_stat(pad, &fno);
+#if RIGA8_BRANDING
+        if (fr == FR_OK && fno.fsize != SRAM_SIZE)
+        {
+            // half a file (cut power before saves were swapped in whole) or another size: start clean
+            printf("Ignoring %s: %u bytes, expected %u\n", pad, (unsigned)fno.fsize, (unsigned)SRAM_SIZE);
+            fr = FR_NO_FILE;
+        }
+#endif
         if (fr == FR_NO_FILE)
         {
+#if RIGA8_BRANDING
+            // A first start: battery RAM starts as zeros. (The flash slot this used to copy lies,
+            // with the ROM in PSRAM, in whatever the heap held just before it: random bytes.)
+            (void)addr;
+            printf("Save file not found, SRAM cleared\n");
+            memset(SRAM, 0, SRAM_SIZE);
+#else
             printf("Save file not found, load SRAM from flash %x\n", addr);
             memcpy(SRAM, reinterpret_cast<void *>(addr), SRAM_SIZE);
+#endif
             ok = true;
         }
         else
@@ -487,6 +537,7 @@ bool loadMapperNVRAM()
     strcpy(fileName, Frens::GetfileNameFromFullPath(romName));
     Frens::stripextensionfromfilename(fileName);
     snprintf(pad, FF_MAX_LFN, "%s/%s.SAV", GAMESAVEDIR, fileName);
+    recoverSave(pad, MapperPrgRamSize);
 
     FILINFO fno;
     FRESULT fr = f_stat(pad, &fno);
