@@ -30,8 +30,8 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
 - The reader fills every text page (a picture follows the page it falls on) and counts pages
   over the whole book.
 - In a game, IZVĒLE + SĀKT: PAUZE (continue, restart, save, load, settings, home).
-  IESTATĪJUMI has only language, the old-TV look, the lights' brightness, the game music (on,
-  quieter, off) and the controller test; the technical settings are on SERVISS (hold
+  IESTATĪJUMI has only language, the old-TV look, the lights' brightness, the game music (in
+  menus, everywhere, off) and the controller test; the technical settings are on SERVISS (hold
   IZVĒLE + B for 3 s on IESTATĪJUMI).
 - Defaults: 8:7 with the CRT look (scanlines and a soft phosphor glow, no LCD grille) and
   DVI+A (sound over the cable); consoles with older settings get these once, and those with

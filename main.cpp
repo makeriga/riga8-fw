@@ -1284,7 +1284,7 @@ extern BYTE InfoNES_ConsoleInfo[8];
 static void updateConsoleInfo()
 {
     int pads = riga8v2::padsMask();
-    int music = settings.gameMusic <= R8INFO_MUSIC_OFF ? settings.gameMusic : R8INFO_MUSIC_ON;
+    int music = settings.gameMusic <= R8INFO_MUSIC_OFF ? settings.gameMusic : R8INFO_MUSIC_MENUS;
     InfoNES_ConsoleInfo[6] = r8lang::current;
     InfoNES_ConsoleInfo[7] = r8lang::infoFlags | (pads == 3 ? R8INFO_FLAG_TWO_PADS : 0) |
                              (uint8_t)(music << R8INFO_MUSIC_SHIFT) |

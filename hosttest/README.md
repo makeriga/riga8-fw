@@ -134,7 +134,7 @@ UP+A at frame 200 for 10 frames each.
 
 On RĪGA-8 a game can read eight bytes at `$5FF8-$5FFF`: `R I G A 8`, the version (2), the
 language (0 Latvian, 1 English) and flags (bit 0: the power-on ident played, bit 1: two pads,
-bits 2-3: the game music setting, 0 on, 1 quieter, 2 off; bits 4-6: the mode picked on the
+bits 2-3: the game music setting, 0 menus only, 1 everywhere, 2 off; bits 4-6: the mode picked on the
 game page), see riga8-games `docs/CONSOLE.md`. `Map0_ReadApu` answers them (`infones/mapper/InfoNES_Mapper_000.cpp`),
 so mappers with their own registers in `$5000-$5FFF` (5, 19, 20, 43, 83, 90, 187, 208, 255, 555,
 NSF) do not. The harness is built with `INFONES_CONSOLE_INFO=1`; `NES_CONSOLE_LANG` and

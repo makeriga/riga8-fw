@@ -210,10 +210,12 @@ game and from the game list (IZVĒLE):
   it on also sets the CRT scanline type, whatever SERVISS had.
 - GAISMAS (IZSLĒGTAS / VĀJAS / VIDĒJAS / SPILGTAS: the LEDs' brightness; A and RIGHT
   brighter, LEFT dimmer; `settings.ledLevel`).
-- MŪZIKA SPĒLĒS (IESLĒGTA / KLUSĀK / IZSLĒGTA, EN GAME MUSIC: ON / QUIETER / OFF; A and RIGHT
-  forward, wrapping to IESLĒGTA, LEFT back; `settings.gameMusic`). The console does not touch
-  the sound: the games read the setting in the console info block (section 4) and mute or
-  soften their music, keeping their sound effects. Games that do not read it play as before.
+- MŪZIKA SPĒLĒS (IZVĒLNĒS / VISUR / IZSLĒGTA, EN GAME MUSIC: MENUS / ALWAYS / OFF; A and RIGHT
+  forward, wrapping to IZVĒLNĒS, LEFT back; `settings.gameMusic`): the same three choices as
+  every game's own MŪZIKA row. IZVĒLNĒS (the default) is music only in titles, menus and stories,
+  silence in play; VISUR everywhere; IZSLĒGTA none. Sound effects always play. The console does
+  not touch the sound: the games read the setting in the console info block (section 4), and a
+  choice made inside a game wins for that game. Games that do not read it play as before.
 - PULTS PĀRBAUDE (the controller test).
 
 Each change is saved at once. `ledLevel` (4 bits) and `gameMusic` (2 bits) share what was the
@@ -270,8 +272,8 @@ A global setting, LV by default, saved with the settings. Every firmware string 
 column table (LV, EN). Cards: `<tagline_lv>` / `<desc_lv>` when LV, else the English tags.
 Games: answer CPU reads of **$5FF8-$5FFF** with `RIGA8`, version 2, the language (0 LV,
 1 EN) and flags (bit 0: the ident was played at power-on, so the game skips its splash; bit 1:
-two pads; bits 2-3: IESTATĪJUMI > MŪZIKA SPĒLĒS, 0 on, 1 quieter, 2 off, 3 reserved (play as
-for on); bits 4-6, since version 2: the mode picked on the game page, 1 solo, 2 together,
+two pads; bits 2-3: IESTATĪJUMI > MŪZIKA SPĒLĒS, 0 menus only (IZVĒLNĒS), 1 everywhere (VISUR), 2 off, 3 reserved (read as
+0); bits 4-6, since version 2: the mode picked on the game page, 1 solo, 2 together,
 3 head to head, 4 taking turns, 5 against the CPU, 0 none), per docs/CONSOLE.md. The music
 bits came after version 2 without a version change: older firmware leaves them 0, which is
 on, the right answer for a console without the setting.
