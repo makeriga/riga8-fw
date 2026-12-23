@@ -134,6 +134,7 @@ void Map0_Apu(WORD wAddr, BYTE byData);
 BYTE Map0_ReadApu(WORD wAddr);
 #if RIGA8_BRANDING || INFONES_CONSOLE_INFO
 extern BYTE InfoNES_ConsoleInfo[8]; /* $5FF8-$5FFF, see InfoNES_Mapper_000.cpp */
+extern BYTE InfoNES_Riga8Game;      /* the game read $5FF8 (a RĪGA-8 game): no 8-sprites-a-line limit */
 #endif
 void Map0_VSync();
 void Map0_HSync();

@@ -117,6 +117,10 @@ void __not_in_flash_func(Map0_Apu)(WORD wAddr, BYTE byData)
  * their own registers there (5 MMC5 ExRAM, 19, 20 FDS, 43, 83, 90, 187, 208, 255, 555, and the
  * NSF player) keep them. */
 BYTE InfoNES_ConsoleInfo[8] = {'R', 'I', 'G', 'A', '8', 2, 0, 0}; // version 2: $5FFF bits 4-6 the requested mode
+// A RĪGA-8 game reads the signature at boot: its sprites are drawn without the hardware's
+// 8-a-line limit (our games keep a fixed OAM order, no flicker, so the 9th sprite on a line
+// was never drawn: riga8-games' "characters partly vanish"). Cleared by InfoNES_Reset.
+BYTE InfoNES_Riga8Game;
 #endif
 
 BYTE __not_in_flash_func(Map0_ReadApu)(WORD wAddr)
@@ -124,6 +128,8 @@ BYTE __not_in_flash_func(Map0_ReadApu)(WORD wAddr)
 #if RIGA8_BRANDING || INFONES_CONSOLE_INFO
   if (wAddr >= 0x5ff8)
   {
+    if (wAddr == 0x5ff8)
+      InfoNES_Riga8Game = 1;
     return InfoNES_ConsoleInfo[wAddr - 0x5ff8];
   }
 #endif

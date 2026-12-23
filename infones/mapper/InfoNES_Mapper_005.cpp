@@ -235,6 +235,17 @@ BYTE Map5_ReadApu( WORD wAddr )
       {
         byRet = Map5_Ex_Vram[ wAddr - 0x5c00 ];
       }
+#if RIGA8_BRANDING || INFONES_CONSOLE_INFO
+      /* The RĪGA-8 console info block (InfoNES_Mapper_000.cpp) for MMC5 games too, in the two
+         ExRAM modes where the CPU reads open bus there (0 and 1), so no game made for a real
+         NES can depend on these bytes; in modes 2 and 3 they stay ExRAM. Writes are ExRAM's. */
+      else if ( wAddr >= 0x5ff8 )
+      {
+        if ( wAddr == 0x5ff8 )
+          InfoNES_Riga8Game = 1;
+        byRet = InfoNES_ConsoleInfo[ wAddr - 0x5ff8 ];
+      }
+#endif
       break;
   }
   return byRet;

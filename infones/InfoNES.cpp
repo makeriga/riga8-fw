@@ -799,6 +799,7 @@ void InfoNES_SetupPPU()
   // Clear PPU and Sprite Memory
   InfoNES_MemorySet(PPURAM, 0, PPURAM_SIZE);
   InfoNES_MemorySet(SPRRAM, 0, SPRRAM_SIZE);
+  InfoNES_Riga8Game = 0; // set again when the game reads the console info block
 
   // Reset PPU Register
   PPU_R0 = PPU_R1 = PPU_R2 = PPU_R3 = PPU_R7 = 0;
@@ -1819,7 +1820,9 @@ void __not_in_flash_func(InfoNES_DrawLine)()
     const int bankOfsSP88 = patternTableIdSP88 << 2;
 
     // Settings menu "Sprite Limit": off draws every sprite on the line
-    const int nSprLimit = settings.flags.removeSpriteLimit ? 64 : SPRRAM2_SPR_LIMIT;
+    // ...and RĪGA-8 games (they read the console info block) never have the limit; the overflow
+    // flag ($2002 bit 5) still sets at the 9th sprite as on hardware
+    const int nSprLimit = (settings.flags.removeSpriteLimit || InfoNES_Riga8Game) ? 64 : SPRRAM2_SPR_LIMIT;
 
     // Render a sprite to the sprite buffer
     nIdx = 0;
