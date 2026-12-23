@@ -463,6 +463,8 @@ bool loadNVRAM()
     // (no battery, no file, a file that cannot be read): SRAM is a fresh block of PSRAM, which
     // can still hold the last game's (another game's records would pass its checks).
     memset(SRAM, 0, SRAM_SIZE);
+    if (!IsFDS && !IsNSF && (NesHeader.byInfo1 & 4) && romSelector_.getCurrentROM())
+        memcpy(&SRAM[0x1000], romSelector_.getCurrentROM() + 16, 512); // the trainer parseROM put there
 #endif
     char fileName[FF_MAX_LFN];
     strcpy(fileName, Frens::GetfileNameFromFullPath(romName));
@@ -743,6 +745,56 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
             rv &= ~rapidFireMask[i];
         }
 
+#if RIGA8_BRANDING
+        // IZVĒLE + SĀKT opens PAUZE, and people press IZVĒLE first. Several games quit the match
+        // on SELECT in their own pause, so a new SELECT is kept from the game for up to 8 frames:
+        // START in that time (or already held) is PAUZE, and neither button reaches the game
+        // until both are let go; SELECT held longer goes through; a SELECT tap let go sooner is
+        // sent as a 2-frame tap. (The combo used to reach the game for a frame or more first.)
+        static uint8_t selWait[2], selTap[2];
+        static bool selPass[2], comboHide[2];
+        bool openPause = false;
+        if (!IsNSF)
+        {
+            if (comboHide[i])
+            {
+                if (!(v & (SELECT | START)))
+                    comboHide[i] = false;
+                rv &= ~(SELECT | START);
+            }
+            else if (v & SELECT)
+            {
+                if (!selPass[i] && (v & START))
+                    openPause = true;
+                else if (selPass[i] && (v & START) && !(prevButtons[i] & START))
+                    openPause = true; // SELECT held long, then START: PAUZE as before
+                else if (!selPass[i] && ++selWait[i] > 8)
+                    selPass[i] = true;
+                if (openPause)
+                {
+                    comboHide[i] = true;
+                    selWait[i] = 0;
+                    selPass[i] = false;
+                    selTap[i] = 0;
+                    rv &= ~(SELECT | START);
+                }
+                else if (!selPass[i])
+                    rv &= ~SELECT;
+            }
+            else
+            {
+                if (selWait[i] > 0 && !selPass[i])
+                    selTap[i] = 2; // a short SELECT, let go within the 8 frames
+                selWait[i] = 0;
+                selPass[i] = false;
+            }
+            if (selTap[i] && !comboHide[i])
+            {
+                rv |= SELECT;
+                selTap[i]--;
+            }
+        }
+#endif
         dst = rv;
 
         // Reboot to BOOTSEL mode for flashing (player 1 only). A pad that reads every
@@ -768,8 +820,9 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
         // RĪGA-8: no hidden hotkeys in a game (FPS overlay, sound recorder, quick save and
         // load, palette, screen mode, light line...). IZVĒLE + SĀKT opens PAUZE, which has
         // everything a player needs; the rest is in SERVISS.
-        if ((p1 & SELECT) && (pushed & START) && !IsNSF)
+        if (openPause)
         {
+            (void)pushed;
             FrensSettings::savesettings();
             paletteChangedByHotkey = false;
             showSettings = true;
