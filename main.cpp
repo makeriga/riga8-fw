@@ -220,28 +220,11 @@ uint32_t getCurrentNVRAMAddr()
     return ROM_FILE_ADDR - SRAM_SIZE * (slot + 1);
 }
 
-// A save is written to "<name>.SAV.TMP" first and only then put in place of "<name>.SAV", so a
-// power cut mid-write leaves the last good save (or a complete .TMP) rather than half a file.
-// recoverSave() finishes a swap a power cut interrupted: a complete .TMP with no .SAV left.
-static void saveTmpName(char *out, const char *pad) { snprintf(out, FF_MAX_LFN, "%s.TMP", pad); }
-static void recoverSave(const char *pad, FSIZE_t size)
-{
-    char tmp[FF_MAX_LFN];
-    saveTmpName(tmp, pad);
-    FILINFO fno;
-    if (f_stat(pad, &fno) == FR_OK)
-    {
-        f_unlink(tmp); // the swap was done, or never began: a .TMP left over is stale
-        return;
-    }
-    if (f_stat(tmp, &fno) == FR_OK)
-    {
-        // only a complete one; another size may be the other loader's (MMC5 keeps 32 KB)
-        if (fno.fsize == size && f_rename(tmp, pad) == FR_OK)
-            printf("Save recovered from %s\n", tmp);
-    }
-}
-
+// A save is written over the old one in place (same size: same clusters, no FAT or directory
+// change but the size and time at close), then cut to size. A power cut mid-write leaves a file
+// of the right size, partly new and partly the last save, never an empty one; the records page
+// ($7F00-$7FFF) is the last 256 bytes written. (Writing a .TMP and renaming it could leave both
+// names on one cluster chain after a cut inside f_rename, and freeing one then broke the other.)
 void saveNVRAM()
 {
     char pad[FF_MAX_LFN];
@@ -290,9 +273,7 @@ void saveNVRAM()
             }
         }
         FIL fil;
-        char tmp[FF_MAX_LFN];
-        saveTmpName(tmp, pad);
-        FRESULT fr = f_open(&fil, tmp, FA_CREATE_ALWAYS | FA_WRITE);
+        FRESULT fr = f_open(&fil, pad, FA_OPEN_ALWAYS | FA_WRITE);
         if (fr != FR_OK)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
@@ -301,19 +282,12 @@ void saveNVRAM()
         }
         UINT bytesWritten = 0;
         fr = f_write(&fil, pSave, saveSize, &bytesWritten);
+        if (fr == FR_OK)
+            fr = f_truncate(&fil); // a longer file from another size: cut to this one
         FRESULT frClose = f_close(&fil); // writes the size into the directory entry
         if (fr != FR_OK || bytesWritten < saveSize || frClose != FR_OK)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Error writing save: %d %d/%d written", fr != FR_OK ? fr : frClose, (int)bytesWritten, (int)saveSize);
-            printf("%s\n", ErrorMessage);
-            f_unlink(tmp);
-            continue;
-        }
-        // the complete new save takes the old one's place (FatFs cannot rename over a file)
-        FRESULT frDel = f_unlink(pad);
-        if ((frDel != FR_OK && frDel != FR_NO_FILE) || f_rename(tmp, pad) != FR_OK)
-        {
-            snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot replace save file");
             printf("%s\n", ErrorMessage);
             continue;
         }
@@ -325,7 +299,8 @@ void saveNVRAM()
         SRAMwritten = false;
         return;
     }
-    SRAMwritten = false;
+    // both tries failed: SRAMwritten stays set, so the change is not taken as saved and the
+    // way out (UZ SĀKUMU, PAUZE) tries again
 }
 
 // ---------------------------------------------------------------------------
@@ -372,11 +347,27 @@ static uint64_t nvramLastSaveUs = 0;
 extern BYTE InfoNES_Riga8Game; // InfoNES_Mapper.h
 static uint32_t nvramPageSaved = 0, nvramPageSeen = 0;
 static int nvramPageStill = 0;
+// Where the CPU's $7F00 page lives: the end of the 8 KB SRAM, or for MMC5 (06, 35: WRAM bank 0
+// at $6000) 0x1F00 into its PRG-RAM. state.cpp keeps the same page across IELĀDĒT.
+const BYTE *nvramRecordsPage()
+{
+    if (!InfoNES_Riga8Game || !ROM_SRAM || IsNSF || IsFDS)
+        return nullptr;
+    if (!MapperPrgRam)
+        return SRAM + SRAM_SIZE - 256;
+    return MapperNo == 5 ? MapperPrgRam + 0x1F00 : nullptr;
+}
 static bool nvramPageWatched(const BYTE *p, size_t n)
 {
-    return InfoNES_Riga8Game && !MapperPrgRam && n == SRAM_SIZE && p == SRAM;
+    (void)p, (void)n;
+    return nvramRecordsPage() != nullptr;
 }
-static uint32_t nvramPageHash(const BYTE *p, size_t n) { return nvramHash(p + n - 256, 256); }
+static uint32_t nvramPageHash(const BYTE *p, size_t n)
+{
+    const BYTE *pg = nvramRecordsPage();
+    return pg ? nvramHash(pg, 256) : 0;
+}
+static bool nvramSaveFailed = false; // the last save did not reach the card: retry only at 5 min
 
 // After the game's save file was loaded: what is on the card now.
 static void nvramBaseline()
@@ -389,6 +380,7 @@ static void nvramBaseline()
         nvramPageSaved = nvramPageSeen = nvramPageHash(p, n);
     }
     nvramStillChecks = nvramPageStill = 0;
+    nvramSaveFailed = false;
     nvramLastSaveUs = Frens::time_us();
     SRAMwritten = false;
 }
@@ -413,7 +405,8 @@ static void nvramSaveIfChanged()
         return;
     }
     saveNVRAM();
-    if (!SRAMwritten) // saveNVRAM clears it once the file is written
+    nvramSaveFailed = SRAMwritten; // saveNVRAM clears it once the file is written
+    if (!SRAMwritten)
     {
         nvramSavedHash = h;
         nvramPageSaved = nvramPageHash(p, n);
@@ -441,7 +434,7 @@ static void nvramAutoSave()
     }
     nvramStillChecks = h == nvramSeenHash ? nvramStillChecks + 1 : 0;
     nvramSeenHash = h;
-    const bool settled = nvramStillChecks >= 3;                              // 1.5 s without a change
+    bool settled = nvramStillChecks >= 3;                                    // 1.5 s without a change
     const bool overdue = Frens::time_us() - nvramLastSaveUs > 300u * 1000000u; // 5 minutes
     bool page = false;
     if (nvramPageWatched(p, n))
@@ -451,6 +444,8 @@ static void nvramAutoSave()
         nvramPageSeen = hp;
         page = hp != nvramPageSaved && nvramPageStill >= 3 && Frens::time_us() - nvramLastSaveUs > 10u * 1000000u;
     }
+    if (nvramSaveFailed)
+        settled = page = false; // a card that fails: not every 1.5 s in play
     if (settled || overdue || page)
     {
         printf("Auto-save (%s)\n", settled ? "settled" : (page ? "records" : "5 min"));
@@ -463,6 +458,12 @@ bool loadNVRAM()
     char pad[FF_MAX_LFN];
     FILINFO fno;
     bool ok = false;
+#if RIGA8_BRANDING
+    // Battery RAM starts as zeros on every launch path, and stays zeros where nothing is loaded
+    // (no battery, no file, a file that cannot be read): SRAM is a fresh block of PSRAM, which
+    // can still hold the last game's (another game's records would pass its checks).
+    memset(SRAM, 0, SRAM_SIZE);
+#endif
     char fileName[FF_MAX_LFN];
     strcpy(fileName, Frens::GetfileNameFromFullPath(romName));
     Frens::stripextensionfromfilename(fileName);
@@ -482,7 +483,6 @@ bool loadNVRAM()
     if (auto addr = getCurrentNVRAMAddr())
     {
         printf("Load SRAM from %s\n", pad);
-        recoverSave(pad, SRAM_SIZE);
         fr = f_stat(pad, &fno);
 #if RIGA8_BRANDING
         if (fr == FR_OK && fno.fsize != SRAM_SIZE)
@@ -522,6 +522,9 @@ bool loadNVRAM()
                     }
                     else
                     {
+#if RIGA8_BRANDING
+                        memset(SRAM, 0, SRAM_SIZE); // not half of it
+#endif
                         snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot read save file: %d %d/%d read", fr, bytesRead, SRAM_SIZE);
                         printf("%s\n", ErrorMessage);
                     }
@@ -563,7 +566,6 @@ bool loadMapperNVRAM()
     strcpy(fileName, Frens::GetfileNameFromFullPath(romName));
     Frens::stripextensionfromfilename(fileName);
     snprintf(pad, FF_MAX_LFN, "%s/%s.SAV", GAMESAVEDIR, fileName);
-    recoverSave(pad, MapperPrgRamSize);
 
     FILINFO fno;
     FRESULT fr = f_stat(pad, &fno);
