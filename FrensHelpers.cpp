@@ -1122,6 +1122,26 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         return pMem;
     }
 
+    void *f_tryMalloc(size_t size)
+    {
+        if (size == 0)
+        {
+            return nullptr;
+        }
+#if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
+        if (isPsramEnabled())
+        {
+            void *pMem = PicoPlusPsram::getInstance().Malloc(size);
+            if (!pMem)
+            {
+                printf("[f_tryMalloc] %zu bytes not there (%u free in all)\n", size, GetAvailableMemory());
+            }
+            return pMem;
+        }
+#endif
+        return malloc(size);
+    }
+
     /// @brief frees memory allocated by f_malloc
     /// @param pMem
     void f_free(void *pMem)
@@ -1264,8 +1284,28 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         // opener (LoadDisc) which streams the file from SD.
         {
             uint availMem = Frens::GetAvailableMemory();
-            // Leave ~512 KB margin for libchdr / FS buffers / lwmem overhead.
-            const FSIZE_t margin = 512 * 1024;
+            // Leave ~512 KB margin for libchdr / FS buffers / lwmem overhead. A cartridge
+            // (.nes and the like) is never streamed: it needs only the emulator's own buffers
+            // next to it (about 60 KB with MMC5; the PAUZE card's picture of the game is
+            // optional), so it gets 128 KB, which lets a 1.3 MB game load on a 2 MB board.
+            // (RĪGA-8 only: the other emulators keep their behaviour.)
+#if RIGA8_BRANDING
+            const char *ext = strrchr(selectdRom, '.');
+            const bool disc = ext && (strcasecmp(ext, ".chd") == 0 || strcasecmp(ext, ".cue") == 0 ||
+                                      strcasecmp(ext, ".iso") == 0 || strcasecmp(ext, ".bin") == 0 ||
+                                      strcasecmp(ext, ".img") == 0 || strcasecmp(ext, ".ccd") == 0);
+#else
+            const bool disc = true;
+#endif
+            const FSIZE_t margin = disc ? 512 * 1024 : 128 * 1024;
+            if (!disc && filesize + margin > availMem)
+            {
+                snprintf(ErrorMessage, 40, "Too big: %u KB, %u KB free", (unsigned)(filesize / 1024), availMem / 1024);
+                printf("%s\n", ErrorMessage);
+                f_close(&fil);
+                selectdRom[0] = 0;
+                return nullptr;
+            }
             if (availMem > margin && filesize > (availMem - margin))
             {
                 // 4 KB scratch lives in PSRAM via f_malloc + f_free,

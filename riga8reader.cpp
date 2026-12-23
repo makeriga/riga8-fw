@@ -998,7 +998,7 @@ namespace r8read
         snprintf(s_slug, sizeof(s_slug), "%s", slug);
         snprintf(s_title, sizeof(s_title), "%s", title ? title : "");
         s_author[0] = s_year[0] = 0;
-        s_sc = (Scratch *)Frens::f_malloc(sizeof(Scratch));
+        s_sc = (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
         if (!s_sc)
             return false;
         snprintf(s_sc->path, sizeof(s_sc->path), "%s/%s/book.txt", BOOKS, s_slug);
@@ -1018,15 +1018,15 @@ namespace r8read
             freeAll();
             return false;
         }
-        s_text = (uint8_t *)Frens::f_malloc(s_size + 8);
-        s_parts = (Part *)Frens::f_malloc(sizeof(Part) * MAX_PARTS);
-        s_plates = (PlateRef *)Frens::f_malloc(sizeof(PlateRef) * MAX_PLATES);
-        s_pool = (char *)Frens::f_malloc(POOL);
-        s_pages = (Page *)Frens::f_malloc(sizeof(Page) * MAX_PAGES);
+        s_text = (uint8_t *)Frens::f_tryMalloc(s_size + 8);
+        s_parts = (Part *)Frens::f_tryMalloc(sizeof(Part) * MAX_PARTS);
+        s_plates = (PlateRef *)Frens::f_tryMalloc(sizeof(PlateRef) * MAX_PLATES);
+        s_pool = (char *)Frens::f_tryMalloc(POOL);
+        s_pages = (Page *)Frens::f_tryMalloc(sizeof(Page) * MAX_PAGES);
         bool ok = s_text && s_parts && s_plates && s_pool && s_pages;
         for (auto &sl : s_slot)
         {
-            sl.px = (uint16_t *)Frens::f_malloc(PLATE_BYTES);
+            sl.px = (uint16_t *)Frens::f_tryMalloc(PLATE_BYTES);
             sl.plate = -1;
             sl.rows = 0;
             ok = ok && sl.px;

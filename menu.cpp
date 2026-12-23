@@ -2601,7 +2601,7 @@ namespace riga8v2
 #endif
         // the game as it was, under the card and back on screen when it closes
         const size_t fbBytes = (size_t)r8ui::W * r8ui::H * sizeof(uint16_t);
-        s_picture = Frens::isPsramEnabled() ? (uint16_t *)Frens::f_malloc(fbBytes) : nullptr;
+        s_picture = Frens::isPsramEnabled() ? (uint16_t *)Frens::f_tryMalloc(fbBytes) : nullptr; // a big game on 2 MB: none
         if (s_picture)
             memcpy(s_picture, hstx_getframebuffer(), fbBytes);
         scaleMode8_7_ = Frens::applyScreenMode(ScreenMode::NOSCANLINE_1_1);
@@ -3791,8 +3791,15 @@ static bool keepOutOfRecent(const char *dir)
 #endif
 }
 
+#if RIGA8_BRANDING && HSTX
+static bool s_playedSinceBoot = false; // the home's memory may be in pieces only after a game
+#endif
+
 static bool startRom(char *dir, char *name, char *rompath)
 {
+#if RIGA8_BRANDING && HSTX
+    s_playedSinceBoot = true;
+#endif
     errorInSavingRom = false;
     skipRebootAfterMenu = false;
     if (isStreamed(name))
@@ -7735,6 +7742,17 @@ namespace riga8v2
         const bool firstBoot = !welcomeDone();
         if (!r8home::begin(padsMask(), firstBoot))
         {
+            if (s_playedSinceBoot)
+            {
+                // Not enough memory in one piece after a game (2 MB boards): a clean restart
+                // gives it all back, and the console comes up in the home again. Never twice
+                // in a row: after the restart nothing has been played.
+                printf("Home: no memory after a game, restarting\n");
+                Frens::resetWifi();
+                watchdog_reboot(0, 0, 0);
+                while (1)
+                    tight_loop_contents();
+            }
             s_homeOk = false;
             return 0;
         }

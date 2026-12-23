@@ -308,15 +308,15 @@ namespace r8covers
             printf("Covers: %u bytes free, not enough for the cover view\n", Frens::GetAvailableMemory());
             return false;
         }
-        s_thumbPx = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * N_THUMBS * TW * TH);
-        s_pv[0] = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * PW * PH);
-        s_pv[1] = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * PW * PH);
-        s_stage = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * ART_W * ART_H);
-        s_art = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * ART_W * ART_H);
-        s_artPv = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * PW * PH);
-        s_artDt = (uint16_t *)Frens::f_malloc(sizeof(uint16_t) * DAW * DAH);
-        s_sc = (Scratch *)Frens::f_malloc(sizeof(Scratch));
-        s_card = (Card *)Frens::f_malloc(sizeof(Card));
+        s_thumbPx = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * N_THUMBS * TW * TH);
+        s_pv[0] = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * PW * PH);
+        s_pv[1] = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * PW * PH);
+        s_stage = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * ART_W * ART_H);
+        s_art = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * ART_W * ART_H);
+        s_artPv = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * PW * PH);
+        s_artDt = (uint16_t *)Frens::f_tryMalloc(sizeof(uint16_t) * DAW * DAH);
+        s_sc = (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
+        s_card = (Card *)Frens::f_tryMalloc(sizeof(Card));
         if (!s_thumbPx || !s_pv[0] || !s_pv[1] || !s_stage || !s_art || !s_artPv || !s_artDt || !s_sc || !s_card)
         {
             freeAll();

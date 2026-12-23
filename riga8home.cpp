@@ -3922,22 +3922,22 @@ namespace r8home
             s_heroSlots = small ? 4 : HERO_SLOTS;
             s_thumbSlots = small ? 48 : THUMB_SLOTS;
         }
-        // f_malloc panics when it runs out: without PSRAM check first and leave the plain list
+        // without PSRAM, malloc stops the console when it runs out: check first and leave the plain list
         if (!Frens::isPsramEnabled() && Frens::GetAvailableMemory() < memoryNeeded() + 64 * 1024)
         {
             printf("Home: %u bytes free, %u needed: the browser instead\n", Frens::GetAvailableMemory(), (unsigned)memoryNeeded());
             return false;
         }
-        s_sc = (Scratch *)Frens::f_malloc(sizeof(Scratch));
-        s_tvText = (TvText *)Frens::f_malloc(sizeof(TvText) * MAX_TV);
-        s_games = (Game *)Frens::f_malloc(sizeof(Game) * MAX_GAMES);
-        s_pool = (char *)Frens::f_malloc(NAME_POOL);
-        s_items = (Item *)Frens::f_malloc(sizeof(Item) * MAX_ITEMS);
-        s_songs = (Song *)Frens::f_malloc(sizeof(Song) * MAX_MUSIC);
-        s_books = (Book *)Frens::f_malloc(sizeof(Book) * MAX_BOOKS);
-        s_thumbPx = (uint16_t *)Frens::f_malloc((size_t)s_thumbSlots * THUMB_W * THUMB_H * 2);
-        s_stage = (uint16_t *)Frens::f_malloc(STAGE_PX * 2);
-        s_pageText = (uint8_t(*)[PAGE_COLS + 1])Frens::f_malloc(PAGE_LINES * (PAGE_COLS + 1));
+        s_sc = (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
+        s_tvText = (TvText *)Frens::f_tryMalloc(sizeof(TvText) * MAX_TV);
+        s_games = (Game *)Frens::f_tryMalloc(sizeof(Game) * MAX_GAMES);
+        s_pool = (char *)Frens::f_tryMalloc(NAME_POOL);
+        s_items = (Item *)Frens::f_tryMalloc(sizeof(Item) * MAX_ITEMS);
+        s_songs = (Song *)Frens::f_tryMalloc(sizeof(Song) * MAX_MUSIC);
+        s_books = (Book *)Frens::f_tryMalloc(sizeof(Book) * MAX_BOOKS);
+        s_thumbPx = (uint16_t *)Frens::f_tryMalloc((size_t)s_thumbSlots * THUMB_W * THUMB_H * 2);
+        s_stage = (uint16_t *)Frens::f_tryMalloc(STAGE_PX * 2);
+        s_pageText = (uint8_t(*)[PAGE_COLS + 1])Frens::f_tryMalloc(PAGE_LINES * (PAGE_COLS + 1));
         bool ok = s_sc && s_games && s_pool && s_items && s_songs && s_books && s_thumbPx && s_stage && s_pageText;
         for (int k = 0; k < HERO_SLOTS; k++)
         {
@@ -3949,8 +3949,8 @@ namespace r8home
                 h.ready = false;
                 continue;
             }
-            h.px = (uint16_t *)Frens::f_malloc(HERO_W * HERO_H * 2);
-            h.big = (uint16_t *)Frens::f_malloc(BIG_W * BIG_H * 2);
+            h.px = (uint16_t *)Frens::f_tryMalloc(HERO_W * HERO_H * 2);
+            h.big = (uint16_t *)Frens::f_tryMalloc(BIG_W * BIG_H * 2);
             h.key = -1;
             h.ready = false;
             ok = ok && h.px && h.big;

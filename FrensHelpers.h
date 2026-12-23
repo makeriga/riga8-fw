@@ -264,6 +264,9 @@ namespace Frens
     void toggleScanLines();
     void restoreScanlines();
     void *f_malloc(size_t size);
+    // as f_malloc, but returns nullptr when the memory is not there instead of stopping the
+    // console: for the screens' big buffers, which all have a way out (2 MB PSRAM on R1)
+    void *f_tryMalloc(size_t size);
     void f_free(void *pMem);
     void *f_realloc(void *pMem, const size_t newSize);
     uint GetAvailableMemory();
