@@ -30,14 +30,15 @@ cp releases/piconesPlus_Riga8_arm.uf2 firmware/RIGA8.uf2   # and update the comm
 - The reader fills every text page (a picture follows the page it falls on) and counts pages
   over the whole book.
 - In a game, IZVĒLE + SĀKT: PAUZE (continue, restart, save, load, settings, home).
-  IESTATĪJUMI has only language, the old-TV look and the controller test; the technical
-  settings are on SERVISS (hold IZVĒLE + B for 3 s on IESTATĪJUMI).
+  IESTATĪJUMI has only language, the old-TV look, the lights' brightness, the game music (on,
+  quieter, off) and the controller test; the technical settings are on SERVISS (hold
+  IZVĒLE + B for 3 s on IESTATĪJUMI).
 - Defaults: 8:7 with scanlines (LCD type) and DVI+A (sound over the cable); consoles with
   older settings get these once.
 - LASĪTAVA: books from `/books/<slug>/` with a reading font, plates, the place saved.
 - TV: channels from `/tv/*.nes`; after 3 idle minutes on the home a channel starts.
-- Games read the console's language, flags and the mode picked on the game page at
-  $5FF8-$5FFF (block version 2, riga8-games docs/CONSOLE.md).
+- Games read the console's language, flags, the game music setting and the mode picked on
+  the game page at $5FF8-$5FFF (block version 2, riga8-games docs/CONSOLE.md).
 - The home as the riga8-games mockups show it: A plays, IZVĒLE the game page with the
   game's modes as buttons, portrait book covers and the reading hero, the TV ticker and
   PROGRAMMA, TITRI (the credits, with the backers from `/titri.txt`).

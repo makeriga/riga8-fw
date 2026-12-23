@@ -373,8 +373,11 @@ int main(int argc, char **argv)
         // IESTATĪJUMI over the game, and in the browser (black), holding for SERVISS
         r8card::settingsCard(m, rows, r8card::SET_LANGUAGE, true, 1);
         shot(out + "/settings_" + L + ".ppm", cardFn, &c);
+        // MŪZIKA SPĒLĒS on its longest value
+        r8card::settingsCard(m, rows, r8card::SET_MUSIC, true, 1, 4, 1);
+        shot(out + "/settings_" + L + "_music.ppm", cardFn, &c);
         c.overGame = false;
-        r8card::settingsCard(m, rows, r8card::SET_CRT, false, 3);
+        r8card::settingsCard(m, rows, r8card::SET_CRT, false, 3, 1, 2);
         m.holdProgress = 150;
         shot(out + "/settings_" + L + "_browser_hold.ppm", cardFn, &c);
         // SERVISS (the old full list), on the picture mode row and on an action row

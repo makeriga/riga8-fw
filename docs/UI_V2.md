@@ -187,12 +187,22 @@ scanlines meanwhile and comes back on leaving).
 
 ### IESTATĪJUMI and SERVISS (as built)
 
-IESTATĪJUMI (`riga8v2::settingsMenu`, `r8card::settingsCard`) has three rows, the same in a
+IESTATĪJUMI (`riga8v2::settingsMenu`, `r8card::settingsCard`) has five rows, the same in a
 game and from the game list (IZVĒLE):
 - VALODA (LV / EN; saved at once).
 - KINESKOPA EFEKTS (on: 8:7 with the LCD scanline type, the strongest CRT look; off: 8:7
   without scanlines).
+- GAISMAS (IZSLĒGTAS / VĀJAS / VIDĒJAS / SPILGTAS: the LEDs' brightness; A and RIGHT
+  brighter, LEFT dimmer; `settings.ledLevel`).
+- MŪZIKA SPĒLĒS (IESLĒGTA / KLUSĀK / IZSLĒGTA, EN GAME MUSIC: ON / QUIETER / OFF; A and RIGHT
+  forward, wrapping to IESLĒGTA, LEFT back; `settings.gameMusic`). The console does not touch
+  the sound: the games read the setting in the console info block (section 4) and mute or
+  soften their music, keeping their sound effects. Games that do not read it play as before.
 - PULTS PĀRBAUDE (the controller test).
+
+Each change is saved at once. `ledLevel` (4 bits) and `gameMusic` (2 bits) share what was the
+padding byte before `flags`, so the settings file keeps its size and layout, and older files,
+which hold 0 there, read as the defaults (medium lights, music on).
 
 **SERVISS** is the old full settings list. Hold **IZVĒLE + B for 3 s** on IESTATĪJUMI to
 open it: a bar under the card fills after the first second. Its labels, values, descriptions
@@ -217,8 +227,11 @@ A global setting, LV by default, saved with the settings. Every firmware string 
 column table (LV, EN). Cards: `<tagline_lv>` / `<desc_lv>` when LV, else the English tags.
 Games: answer CPU reads of **$5FF8-$5FFF** with `RIGA8`, version 2, the language (0 LV,
 1 EN) and flags (bit 0: the ident was played at power-on, so the game skips its splash; bit 1:
-two pads; bits 4-6, since version 2: the mode picked on the game page, 1 solo, 2 together,
-3 head to head, 4 taking turns, 5 against the CPU, 0 none), per docs/CONSOLE.md.
+two pads; bits 2-3: IESTATĪJUMI > MŪZIKA SPĒLĒS, 0 on, 1 quieter, 2 off, 3 reserved (play as
+for on); bits 4-6, since version 2: the mode picked on the game page, 1 solo, 2 together,
+3 head to head, 4 taking turns, 5 against the CPU, 0 none), per docs/CONSOLE.md. The music
+bits came after version 2 without a version change: older firmware leaves them 0, which is
+on, the right answer for a console without the setting.
 Confirm the address range is free for every mapper the console runs (InfoNES read
 handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
 
@@ -237,6 +250,11 @@ handlers for $4020-$5FFF), or propose another and update CONSOLE.md.
   answer for themselves and do not get the block: 5 (MMC5), 19, 20 (FDS), 43, 83, 90, 187,
   208, 255, 555 and NSF. Homebrew for the console uses mappers 0-4, 7 and similar, which all
   answer. Test: `hosttest/console_info_rom.py` (hosttest/README.md).
+- *Keeping it current.* `main.cpp` `updateConsoleInfo()` fills bytes 6 and 7 from
+  `r8lang::current`, `r8lang::infoFlags`, the pads, `settings.gameMusic` and
+  `r8lang::requestedMode` (the `R8INFO_*` defines in riga8lang.h). It runs as a game starts,
+  before the game's first read, at every frame, and as PAUZE returns, so a change made in
+  PAUZE > IESTATĪJUMI is there when the game runs again.
 
 ## 5. Ident, sting and UI sounds
 

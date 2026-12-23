@@ -1284,8 +1284,10 @@ extern BYTE InfoNES_ConsoleInfo[8];
 static void updateConsoleInfo()
 {
     int pads = riga8v2::padsMask();
+    int music = settings.gameMusic <= R8INFO_MUSIC_OFF ? settings.gameMusic : R8INFO_MUSIC_ON;
     InfoNES_ConsoleInfo[6] = r8lang::current;
     InfoNES_ConsoleInfo[7] = r8lang::infoFlags | (pads == 3 ? R8INFO_FLAG_TWO_PADS : 0) |
+                             (uint8_t)(music << R8INFO_MUSIC_SHIFT) |
                              (uint8_t)((r8lang::requestedMode & 7) << R8INFO_MODE_SHIFT);
 }
 #endif
@@ -1376,6 +1378,7 @@ int InfoNES_LoadFrame()
 #if RIGA8_BRANDING && HSTX
         // PAUZE (UI v2) instead of the settings list, which is SERVISS now
         int rval = riga8v2::pauseMenu(romName, Emulator_SaveState, Emulator_LoadState);
+        updateConsoleInfo(); // IESTATĪJUMI may have changed the language or the music
         if (rval == PAUSE_RESULT_LOAD_FAILED)
         {
             reset = true;

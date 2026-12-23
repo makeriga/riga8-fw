@@ -131,9 +131,10 @@ UP+A at frame 200 for 10 frames each.
 
 ## Console info (`$5FF8-$5FFF`)
 
-On RĪGA-8 a game can read eight bytes at `$5FF8-$5FFF`: `R I G A 8`, the version (1), the
-language (0 Latvian, 1 English) and flags (bit 0: the power-on ident played, bit 1: two pads),
-see riga8-games `docs/CONSOLE.md`. `Map0_ReadApu` answers them (`infones/mapper/InfoNES_Mapper_000.cpp`),
+On RĪGA-8 a game can read eight bytes at `$5FF8-$5FFF`: `R I G A 8`, the version (2), the
+language (0 Latvian, 1 English) and flags (bit 0: the power-on ident played, bit 1: two pads,
+bits 2-3: the game music setting, 0 on, 1 quieter, 2 off; bits 4-6: the mode picked on the
+game page), see riga8-games `docs/CONSOLE.md`. `Map0_ReadApu` answers them (`infones/mapper/InfoNES_Mapper_000.cpp`),
 so mappers with their own registers in `$5000-$5FFF` (5, 19, 20, 43, 83, 90, 187, 208, 255, 555,
 NSF) do not. The harness is built with `INFONES_CONSOLE_INFO=1`; `NES_CONSOLE_LANG` and
 `NES_CONSOLE_FLAGS` set the last two bytes. `console_info_rom.py` writes a ROM that copies
@@ -143,7 +144,7 @@ NSF) do not. The harness is built with `INFONES_CONSOLE_INFO=1`; `NES_CONSOLE_LA
 python3 hosttest/console_info_rom.py /tmp/ci.nes 0        # mapper 0; 2 for UxROM
 NES_CONSOLE_LANG=1 NES_CONSOLE_FLAGS=3 NES_DUMP_VRAM=1 ./hosttest/nes_host /tmp/ci.nes 5 0 /tmp/ci
 python3 -c "print(open('/tmp/ci/ppuram.bin','rb').read()[0x2000:0x2009].hex(' '))"
-# 5f 52 49 47 41 38 01 01 03   ($5FF7 open bus, then R I G A 8, 1, EN, ident + two pads)
+# 5f 52 49 47 41 38 02 01 03   ($5FF7 open bus, then R I G A 8, 2, EN, ident + two pads)
 ```
 
 ## Live mode (`NES_LIVE=1`)
