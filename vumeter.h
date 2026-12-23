@@ -53,6 +53,18 @@ void ledsIdentFrame(const uint8_t rgb[][3], int sheet256);
 // LASĪTAVA: how far into the book, level 0..2048 (eighths of 256): the LEDs read glow softly
 // in their own colours, the one being read fills in, the rest stay faint; the sheet lit
 void ledsReadProgress(int level2048);
+// Per-game colours (a game's <leds>: 9 bytes RGB, the line's left end, its right end, the
+// backlight; nullptr the brand's palette). They colour the menu's idle gradient, the VU meter
+// (not its peak dot) and the backlight; gamma, the GAISMAS level and the budget still apply.
+void ledsSetPalette(const uint8_t *rgb9);     // at once (the next frame sent shows it)
+void ledsFadeToPalette(const uint8_t *rgb9);  // the target of a short fade (ledsMenuTick)
+void ledsMenuTick(const uint8_t *rgb9);       // the home, once a frame: fade to rgb9, idle state
+// A game starting from the home: its palette for the whole play. Set before menu() returns
+// (kept in watchdog scratch[1..3], so it also survives the restart of a board without PSRAM);
+// taken (and cleared) as the game starts, the brand's palette again when it ends.
+void ledsSetPlayPalette(const uint8_t *rgb9);
+void ledsStartPlay();
+void ledsEndPlay();
 #endif
 #endif
 #endif

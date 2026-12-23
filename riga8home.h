@@ -15,7 +15,8 @@
 // the RĪGA-8 tags <tagline_lv> <desc_lv> <modes> <shelf>), images/hero (256 x 144, RGB555),
 // and as fallbacks for the hero the preview clip's first frame or the box art. The recently
 // played list (recentgames.h) is TURPINĀT. Files are read a slice at a time by work(), each
-// slice an open-seek-read-close, so nothing stays open between frames.
+// slice an open-seek-read-close, so nothing stays open between frames. A <leds> tag gives a
+// game its lights' colours (focusLedPalette, ledPaletteOf; menu.cpp hands them to riga8lights).
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
@@ -89,6 +90,14 @@ namespace r8home
     // True when the screen would not change this frame (a still reader page): skip drawing it.
     // Call once a frame, after tick().
     bool frameStill();
+
+    // The lights' palette of the game with the focus (a card in a row, the hero, the game
+    // page) from its <leds> tag: 9 bytes RGB, the light line's left end, its right end, the
+    // backlight. nullptr: anything else, or no tag (the brand's colours). Valid until end().
+    const uint8_t *focusLedPalette();
+    // The same for the game at path (actionPath() before a game starts), nullptr if the home
+    // does not know it or it has no tag. Valid until end().
+    const uint8_t *ledPaletteOf(const char *path);
 
     // For the host harness: the screen in use and a short description of the focus
     const char *debugState();

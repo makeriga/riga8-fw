@@ -16,6 +16,10 @@
 //   - Line: the VU meter in play (left to right, the brand's light-line gradient, with
 //     a falling peak dot), a dim static gradient in the menu, and on the boot screen it
 //     lights from the centre out with the chime notes.
+//   - Per game: a game's <leds> colours (its card on the SD card, read by the home) replace
+//     the line's gradient and the backlight's glow while its card has the focus and for its
+//     whole play (ledsSetPalette and friends, docs/UI_V2.md "LED colours per game"). The boot
+//     shows, the probe and the reading progress always keep the brand's colours.
 //
 // EMC and power (Riga-8 repo, 08-firmware/firmware.md, "EMC and power settings"):
 //   - a frame goes out only when it differs from the last one sent;
@@ -87,6 +91,17 @@ static const Rgb LINE_COLOURS[LINE_N] = {
     {199, 194, 255}, {214, 189, 255}, {229, 189, 255}, {242, 194, 255}};
 static const Rgb PEAK_COLOUR = {255, 236, 210};
 
+// The palette in use for the line's idle gradient, the VU meter and the backlight: the brand's
+// (LINE_COLOURS, SHEET_GLOW) or a game's (<leds> on the card: ledsSetPalette). The boot shows,
+// the probe and the reading progress keep the brand's line colours whatever is set here.
+// Set to the brand's by initializeNeoPixelStrip.
+static Rgb s_line[LINE_N], s_sheet;
+// A fade (ledsFadeToPalette, ledsMenuTick): from where it started to the target, s_fadeT of 256
+static Rgb s_lineFrom[LINE_N], s_sheetFrom;
+static Rgb s_lineTo[LINE_N], s_sheetTo;
+static int s_fadeT = 256;
+static const int FADE_FRAMES = 15; // a quarter of a second at the menu's 60 fps
+
 static PIO pio;
 static uint offset;
 static bool s_ready = false;
@@ -115,12 +130,18 @@ static inline Rgb scaled(Rgb c, int level256)
     return {(uint8_t)((c.r * level256) >> 8), (uint8_t)((c.g * level256) >> 8), (uint8_t)((c.b * level256) >> 8)};
 }
 
-static void setSheet(int level256)
+static void setSheetIn(Rgb c, int level256)
 {
     for (int i = 0; i < SHEET_N; i++)
     {
-        s_frame[SHEET_FIRST + i] = scaled(SHEET_GLOW, level256);
+        s_frame[SHEET_FIRST + i] = scaled(c, level256);
     }
+}
+
+// The backlight in the palette in use
+static void setSheet(int level256)
+{
+    setSheetIn(s_sheet, level256);
 }
 
 static void setLineIdle()
@@ -128,8 +149,106 @@ static void setLineIdle()
     // Dim static gradient: the menu's resting state. Static, so it is sent once.
     for (int i = 0; i < LINE_N; i++)
     {
-        s_frame[i] = scaled(LINE_COLOURS[i], 64);
+        s_frame[i] = scaled(s_line[i], 64);
     }
+}
+
+// ------------------------------------------------------------------ palettes
+static void show();
+
+static inline uint8_t mix8(uint8_t a, uint8_t b, int t256)
+{
+    return (uint8_t)(a + ((b - a) * t256) / 256);
+}
+
+static inline Rgb mixRgb(Rgb a, Rgb b, int t256)
+{
+    return {mix8(a.r, b.r, t256), mix8(a.g, b.g, t256), mix8(a.b, b.b, t256)};
+}
+
+// rgb9: the line's left end, its right end and the backlight; nullptr the brand's palette
+static void paletteOf(const uint8_t *rgb9, Rgb line[LINE_N], Rgb &sheet)
+{
+    if (!rgb9)
+    {
+        memcpy(line, LINE_COLOURS, sizeof(LINE_COLOURS));
+        sheet = SHEET_GLOW;
+        return;
+    }
+    const Rgb a = {rgb9[0], rgb9[1], rgb9[2]}, b = {rgb9[3], rgb9[4], rgb9[5]};
+    for (int i = 0; i < LINE_N; i++)
+    {
+        line[i] = mixRgb(a, b, i * 256 / (LINE_N - 1));
+    }
+    sheet = {rgb9[6], rgb9[7], rgb9[8]};
+}
+
+static void finishFade()
+{
+    memcpy(s_line, s_lineTo, sizeof(s_line));
+    s_sheet = s_sheetTo;
+    s_fadeT = 256;
+}
+
+void ledsSetPalette(const uint8_t *rgb9)
+{
+    paletteOf(rgb9, s_lineTo, s_sheetTo);
+    finishFade();
+}
+
+void ledsFadeToPalette(const uint8_t *rgb9)
+{
+    Rgb line[LINE_N], sheet;
+    paletteOf(rgb9, line, sheet);
+    if (memcmp(line, s_lineTo, sizeof(line)) == 0 && memcmp(&sheet, &s_sheetTo, sizeof(sheet)) == 0)
+    {
+        return; // already there or on the way: a fast scroll over one game does not restart it
+    }
+    // from wherever the lights are now, so a change in mid-fade does not jump
+    memcpy(s_lineFrom, s_line, sizeof(s_line));
+    s_sheetFrom = s_sheet;
+    memcpy(s_lineTo, line, sizeof(line));
+    s_sheetTo = sheet;
+    s_fadeT = 0;
+}
+
+// A game's palette for its whole play, handed from the home to main.cpp across menu()'s
+// return, or across the restart that loads the game on a board without PSRAM: watchdog
+// scratch[1..3] (scratch[0] is the video probe's, 4..7 the SDK's and the loader's), each word
+// a check byte over one colour. Cleared when it is taken, and on a cold start by the hardware.
+static const uint32_t PLAY_MAGIC = 0x1Eu << 24;
+static const uint32_t PLAY_MAGIC_MASK = 0xFFu << 24;
+
+void ledsSetPlayPalette(const uint8_t *rgb9)
+{
+    for (int k = 0; k < 3; k++)
+    {
+        watchdog_hw->scratch[1 + k] =
+            rgb9 ? PLAY_MAGIC | (uint32_t)rgb9[k * 3] << 16 | (uint32_t)rgb9[k * 3 + 1] << 8 | rgb9[k * 3 + 2] : 0;
+    }
+}
+
+void ledsStartPlay()
+{
+    uint8_t rgb9[9];
+    bool ok = true;
+    for (int k = 0; k < 3; k++)
+    {
+        const uint32_t w = watchdog_hw->scratch[1 + k];
+        ok = ok && (w & PLAY_MAGIC_MASK) == PLAY_MAGIC;
+        rgb9[k * 3] = (uint8_t)(w >> 16), rgb9[k * 3 + 1] = (uint8_t)(w >> 8), rgb9[k * 3 + 2] = (uint8_t)w;
+    }
+    ledsSetPlayPalette(nullptr);
+    printf("LEDs: %s palette in play\n", ok ? "the game's" : "the brand's");
+    ledsSetPalette(ok ? rgb9 : nullptr);
+    setLineIdle(); // until the sound fills the meter (or with the meter off)
+    setSheet(256);
+    show();
+}
+
+void ledsEndPlay()
+{
+    ledsSetPalette(nullptr);
 }
 
 static void setLineOff()
@@ -241,6 +360,7 @@ static uint32_t readSourceBudgetmA()
 
 void initializeNeoPixelStrip()
 {
+    ledsSetPalette(nullptr);
     s_budgetmA = readSourceBudgetmA();
 
     // One program, one state machine per chain. GPIO 20 and 25 sit in the same PIO GPIO
@@ -282,6 +402,7 @@ void turnOffAllLeds()
 {
     // Upstream calls this when the VU meter stops (menu, settings, or the setting is off).
     // On RĪGA-8 the line goes to its calm dim gradient and the sheet keeps the art lit.
+    finishFade();
     setLineIdle();
     setSheet(256);
     s_level = s_peak = 0.0f;
@@ -297,9 +418,37 @@ void ledsAllDark()
 
 void ledsMenuIdle()
 {
+    finishFade(); // the resting state: in the palette the home asked for, at once
     setLineIdle();
     setSheet(256);
     s_level = s_peak = 0.0f;
+    show();
+}
+
+void ledsMenuTick(const uint8_t *rgb9)
+{
+    ledsFadeToPalette(rgb9);
+    if (s_fadeT >= 256)
+    {
+        return; // nothing moves: the frame on the LEDs stays as it is
+    }
+    s_fadeT += (256 + FADE_FRAMES - 1) / FADE_FRAMES;
+    if (s_fadeT >= 256)
+    {
+        finishFade();
+    }
+    else
+    {
+        // ease in and out
+        const int e = s_fadeT * s_fadeT * (3 * 256 - 2 * s_fadeT) / (256 * 256);
+        for (int i = 0; i < LINE_N; i++)
+        {
+            s_line[i] = mixRgb(s_lineFrom[i], s_lineTo[i], e);
+        }
+        s_sheet = mixRgb(s_sheetFrom, s_sheetTo, e);
+    }
+    setLineIdle();
+    setSheet(256);
     show();
 }
 
@@ -309,7 +458,7 @@ void ledsBootWait(int frame, int frames)
 {
     setLineOff();
     int t = frame * 256 / (frames > 0 ? frames : 1);
-    setSheet((t * t >> 8) * 80 >> 8);
+    setSheetIn(SHEET_GLOW, (t * t >> 8) * 80 >> 8);
     show();
 }
 
@@ -327,7 +476,7 @@ void ledsSplashFrame(int frame)
 {
     const int span = RIGA8_BOOT_SKY1 - RIGA8_BOOT_SKY0;
     int sheet = frame <= RIGA8_BOOT_SKY0 ? 0 : (frame >= RIGA8_BOOT_SKY1 ? 256 : (frame - RIGA8_BOOT_SKY0) * 256 / span);
-    setSheet(80 + (((sheet * sheet) >> 8) * (256 - 80) >> 8)); // from the wait's glow up with the sky
+    setSheetIn(SHEET_GLOW, 80 + (((sheet * sheet) >> 8) * (256 - 80) >> 8)); // from the wait's glow up with the sky
 
     static const int NOTES[3] = {RIGA8_BOOT_NOTE1, RIGA8_BOOT_NOTE2, RIGA8_BOOT_NOTE3};
     for (int i = 0; i < LINE_N; i++)
@@ -364,7 +513,7 @@ void ledsProbeFrame(int left256, int frame)
 {
     const int ph = frame % 128;
     const int tri = ph < 64 ? ph : 127 - ph; // 0..63..0, about 2 s a breath
-    setSheet(60 + tri * 3);
+    setSheetIn(SHEET_GLOW, 60 + tri * 3);
     const int lit = left256 <= 0 ? 0 : (left256 * LINE_N + 255) / 256;
     for (int i = 0; i < LINE_N; i++)
         s_frame[i] = scaled(LINE_COLOURS[i], i < lit ? 150 : 16);
@@ -373,7 +522,7 @@ void ledsProbeFrame(int left256, int frame)
 
 void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
 {
-    setSheet(80 + (((sheet256 * sheet256) >> 8) * (256 - 80) >> 8)); // up from the wait's glow
+    setSheetIn(SHEET_GLOW, 80 + (((sheet256 * sheet256) >> 8) * (256 - 80) >> 8)); // up from the wait's glow
     for (int i = 0; i < LINE_N; i++)
     {
         s_frame[i] = {(uint8_t)(rgb[i][0] * BOOT_LINE_PEAK >> 8), (uint8_t)(rgb[i][1] * BOOT_LINE_PEAK >> 8),
@@ -384,7 +533,7 @@ void ledsIdentFrame(const uint8_t rgb[][3], int sheet256)
 
 void ledsReadProgress(int level2048)
 {
-    setSheet(256);
+    setSheetIn(SHEET_GLOW, 256); // the brand's, as the line: reading is not a game
     for (int i = 0; i < LINE_N; i++)
     {
         int v = level2048 - i * 256; // this LED's share, 0..256
@@ -450,7 +599,7 @@ static void updateVUMeterFromAverage(int avg)
     {
         float f = s_level - i;
         int level = f >= 1.0f ? 256 : (f <= 0.0f ? 0 : (int)(f * 256));
-        s_frame[i] = scaled(LINE_COLOURS[i], level);
+        s_frame[i] = scaled(s_line[i], level);
     }
     int p = (int)(s_peak + 0.999f) - 1;
     if (s_peak > 0.5f && p >= 0 && p < LINE_N && p >= (int)s_level)

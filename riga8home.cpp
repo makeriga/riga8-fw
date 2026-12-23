@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <ctype.h>
 #include "ff.h"
 #include "FrensHelpers.h"
 #include "crc32.h"
@@ -132,6 +133,7 @@ namespace r8home
         HAS_HERO = 2,
         HAS_R8M = 4,
         HAS_ART = 8,
+        HAS_LEDS = 16, // leds holds the game's light palette (<leds>)
     };
     enum State : uint8_t
     {
@@ -177,6 +179,7 @@ namespace r8home
         char title[52];    // UTF-8, as the card shows it
         char tag[2][72];   // tagline: [LV] tagline_lv, [EN] tagline (each falls back to the other)
         char sortKey[24];  // the title folded to ASCII capitals
+        uint8_t leds[9];   // HAS_LEDS: the lights' RGB, the line's left end, its right end, the backlight
     };
 
     enum ItemKind : uint8_t
@@ -1160,7 +1163,39 @@ namespace r8home
         return m;
     }
 
-    // The card's text: name, taglines, players, modes, shelf, date
+    // <leds>#RRGGBB #RRGGBB [#RRGGBB]</leds>: the light line's left and right ends, then the
+    // backlight (absent: the left end, dimmed). One colour gives a flat line. False: no colour.
+    static bool parseLeds(const char *v, uint8_t out[9])
+    {
+        int n = 0;
+        while (*v && n < 3)
+        {
+            if (*v == '#' || *v == ' ' || *v == ',' || *v == '\t')
+            {
+                v++;
+                continue;
+            }
+            uint32_t c = 0;
+            int k = 0;
+            for (; k < 6 && isxdigit((unsigned char)v[k]); k++)
+                c = c << 4 | (uint32_t)(isdigit((unsigned char)v[k]) ? v[k] - '0' : (tolower((unsigned char)v[k]) - 'a' + 10));
+            if (k < 6 || isxdigit((unsigned char)v[6]))
+                return false; // not #RRGGBB: no palette rather than a wrong one
+            out[n * 3] = (uint8_t)(c >> 16), out[n * 3 + 1] = (uint8_t)(c >> 8), out[n * 3 + 2] = (uint8_t)c;
+            n++;
+            v += 6;
+        }
+        if (n == 0)
+            return false;
+        if (n == 1)
+            memcpy(out + 3, out, 3);
+        if (n < 3)
+            for (int k = 0; k < 3; k++)
+                out[6 + k] = (uint8_t)(out[k] * 160 / 256);
+        return true;
+    }
+
+    // The card's text: name, taglines, players, modes, shelf, date, lights
     static void readMeta(int gi)
     {
         Game &g = s_games[gi];
@@ -1245,6 +1280,8 @@ namespace r8home
                 d *= 10;
             g.date = d;
         }
+        if (tagText(t, "leds", v, vc) && parseLeds(v, g.leds))
+            g.has |= HAS_LEDS;
     }
 
     // One step towards knowing game gi: its CRC, then its text. True when a file was read.
@@ -4785,6 +4822,52 @@ namespace r8home
         }
         if (s_fade < 256)
             r8ui::scaleRow(s_fade);
+    }
+
+    // ------------------------------------------------------------------ the lights' palette
+    static const uint8_t *ledsOf(int gi)
+    {
+        return gi >= 0 && gi < s_nGames && (s_games[gi].has & HAS_LEDS) ? s_games[gi].leds : nullptr;
+    }
+
+    const uint8_t *focusLedPalette()
+    {
+        if (!s_active || !s_games)
+            return nullptr;
+        if (s_screen == SCR_PAGE)
+            return ledsOf(s_pageGame);
+        if (s_screen != SCR_HOME)
+            return nullptr;
+        if (s_nav.level == LV_ROWS)
+        {
+            const Item *it = s_nRows ? focusItem() : nullptr;
+            return it ? ledsOf(gameOf(*it)) : nullptr;
+        }
+        return s_nav.level == LV_HERO ? ledsOf(s_featured) : nullptr;
+    }
+
+    const uint8_t *ledPaletteOf(const char *path)
+    {
+        if (!s_active || !s_games || !path)
+            return nullptr;
+        for (int i = 0; i < s_nGames; i++)
+        {
+            const Game &g = s_games[i];
+            if (!(g.has & HAS_LEDS))
+                continue;
+            bool same;
+            if (g.extra)
+                same = strcasecmp(poolStr(g.file), path) == 0;
+            else
+            {
+                const char *d = romDirOf(g.dirIx);
+                const size_t n = strlen(d);
+                same = strncasecmp(path, d, n) == 0 && path[n] == '/' && strcasecmp(path + n + 1, poolStr(g.file)) == 0;
+            }
+            if (same)
+                return g.leds;
+        }
+        return nullptr;
     }
 
     const char *debugState()

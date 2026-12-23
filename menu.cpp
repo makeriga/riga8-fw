@@ -7814,13 +7814,18 @@ namespace riga8v2
             }
 #if ENABLE_VU_METER && defined(RIGA8_BOARD)
             {
-                // reading: the light line shows how far into the book
+                // reading: the light line shows how far into the book. Otherwise the resting
+                // lights, in the colours of the game with the focus (its <leds>), faded over
+                // a quarter of a second when the focus moves (UI_V2.md, LED colours per game)
                 static int ledWas = -1;
                 const int led = r8home::ledProgress();
+                ledsFadeToPalette(r8home::focusLedPalette());
                 if (led >= 0)
                     ledsReadProgress(led);
                 else if (ledWas >= 0)
                     ledsMenuIdle();
+                else
+                    ledsMenuTick(r8home::focusLedPalette());
                 ledWas = led;
             }
 #endif
@@ -7847,6 +7852,11 @@ namespace riga8v2
                 lastInput = frame;
             }
         }
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+        // a game starts: its colours for the whole play (main.cpp takes them as it starts),
+        // also for a channel and a game from the recently played list the home knows
+        ledsSetPlayPalette(result == 1 ? r8home::ledPaletteOf(recentLaunchPath) : nullptr);
+#endif
         r8home::end();
         return result;
     }
@@ -7867,6 +7877,9 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
 #endif
 #if ENABLE_VU_METER
 #if defined(RIGA8_BOARD)
+    // No game's colours yet (the home sets them for a game it starts), and none left over
+    // from a game that could not start.
+    ledsSetPlayPalette(nullptr);
     // The splash runs its own light show from dark; otherwise go straight to the menu's
     // resting state (art lit, dim gradient on the line).
     if (showSplash && strlen(errorMessage) == 0 && !watchdog_enable_caused_reboot())
