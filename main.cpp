@@ -751,6 +751,8 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
         // START in that time (or already held) is PAUZE, and neither button reaches the game
         // until both are let go; SELECT held longer goes through; a SELECT tap let go sooner is
         // sent as a 2-frame tap. (The combo used to reach the game for a frame or more first.)
+        // SELECT as a held modifier (SKAŅU DARBNĪCA: SELECT+A, +B, +direction) is not delayed:
+        // A, B or a direction newly pressed (or already down) lets the SELECT through at once.
         static uint8_t selWait[2], selTap[2];
         static bool selPass[2], comboHide[2];
         bool openPause = false;
@@ -768,6 +770,9 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
                     openPause = true;
                 else if (selPass[i] && (v & START) && !(prevButtons[i] & START))
                     openPause = true; // SELECT held long, then START: PAUZE as before
+                else if (!selPass[i] && (v & (A | B | UP | DOWN | LEFT | RIGHT)) &&
+                         (selWait[i] == 0 || (v & ~prevButtons[i] & (A | B | UP | DOWN | LEFT | RIGHT))))
+                    selPass[i] = true; // a modifier: with the other button, in the same frame
                 else if (!selPass[i] && ++selWait[i] > 8)
                     selPass[i] = true;
                 if (openPause)
