@@ -53,6 +53,10 @@ enum class ScanlineType : uint8_t
     {
         SIMPLE = 0,
         LCD = 1,
+        // A picture tube's scanlines and glow (drivers/pico_hdmi/hstx_crt.h). Drawn by
+        // RĪGA-8 builds only (HSTX_CRT), where it replaces LCD; elsewhere it draws as
+        // SIMPLE and the settings menu does not offer it.
+        CRT = 2,
         MAX
     };
 

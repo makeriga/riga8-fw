@@ -24,6 +24,9 @@
 #ifndef HSTX_DEBUG
 #define HSTX_DEBUG 0
 #endif
+#if HSTX_DEBUG
+#include "hardware/structs/m33.h"
+#endif
 
 // ============================================================================
 // DVI/HSTX Constants
@@ -119,6 +122,10 @@ static volatile uint32_t irq_count = 0;
 // Pixel runs whose channel had already restarted before the IRQ reloaded it
 // (one shifted line each, see vactive_line_dvi).
 static volatile uint32_t late_pixel_reloads = 0;
+// Longest scanline callback since the last 1 Hz report, in clk_sys cycles (the
+// core-1 DWT cycle counter). The callback has the active part of a line: 640
+// pixels at 25.2 MHz is ~9600 cycles at 378 MHz, 720 at 27 MHz ~10000.
+static volatile uint32_t callback_cycles_max = 0;
 #endif
 
 // DVI mode: when true, disables all HDMI Data Islands (pure DVI output, no audio)
@@ -596,7 +603,15 @@ static inline void __not_in_flash_func(video_output_handle_active_start)(dma_cha
     uint32_t *dst32 = (uint32_t *)line_buffer[fill_idx] + MODE_H_CONTENT_OFFSET / 2;
     uint32_t content_line = active_line - MODE_V_CONTENT_OFFSET; // wraps when above the picture
     if (scanline_callback && content_line < MODE_V_CONTENT_LINES) {
+#if HSTX_DEBUG
+        const uint32_t t0 = m33_hw->dwt_cyccnt;
         scanline_callback(v_scanline, content_line, dst32);
+        const uint32_t dt = m33_hw->dwt_cyccnt - t0;
+        if (dt > callback_cycles_max)
+            callback_cycles_max = dt;
+#else
+        scanline_callback(v_scanline, content_line, dst32);
+#endif
     } else {
         // Volatile stores, so GCC cannot turn the loop into a call to the
         // flash-resident memset from inside the IRQ.
@@ -904,6 +919,11 @@ void __not_in_flash_func(video_output_core1_run)(void)
     // From a block reset, also on a relaunch by hstx_restart_core1(): the
     // HSTX still holds whatever video_output_stop() interrupted.
     hstx_configure();
+#if HSTX_DEBUG
+    // core 1's cycle counter, for callback_cycles_max
+    m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
+    m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
+#endif
 
     // Set GPIO 12-19 to HSTX function (function 0 on RP2350)
     for (int i = 12; i <= 19; ++i) {
@@ -1015,12 +1035,15 @@ void __not_in_flash_func(video_output_core1_run)(void)
             uint32_t d_frames = current_count - rate_last_frames;
             uint32_t d_irqs = irq_count - rate_last_irqs;
             uint32_t late = late_pixel_reloads;
-            printf("video rate: %lu frames/s, %lu irqs/s (dvi=%d) late_px=%lu (+%lu/s) clk_sys=%lu clk_hstx=%lu csr=%08lx resync=%d di_lvl=%lu underrun=%lu (+%lu/s)\n",
+            const uint32_t cb_max = callback_cycles_max;
+            callback_cycles_max = 0;
+            printf("video rate: %lu frames/s, %lu irqs/s (dvi=%d) late_px=%lu (+%lu/s) cb_max=%lu cycles clk_sys=%lu clk_hstx=%lu csr=%08lx resync=%d di_lvl=%lu underrun=%lu (+%lu/s)\n",
                    (unsigned long)((uint64_t)d_frames * 1000000u / d_us),
                    (unsigned long)((uint64_t)d_irqs * 1000000u / d_us),
                    dvi_mode ? 1 : 0,
                    (unsigned long)late,
                    (unsigned long)(late - rate_last_late),
+                   (unsigned long)cb_max,
                    (unsigned long)clock_get_hz(clk_sys),
                    (unsigned long)clock_get_hz(clk_hstx),
                    (unsigned long)hstx_ctrl_hw->csr,

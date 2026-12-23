@@ -3,6 +3,9 @@
 #if HSTX_CUSTOM_FRAME_SIZE
 #include "hstx_scale.h"
 #endif
+#if HSTX_CRT
+#include "hstx_crt.h"
+#endif
 #include "pwm_audio.h"
 #include "pico/multicore.h"
 #include "pico/time.h"
@@ -29,6 +32,17 @@ static volatile int scanlineMode = 0;
 static volatile uint32_t frameSize = FRAME_SIZE(HRes, VRes);
 // A blended line of a custom-size framebuffer (in SRAM, like the callback)
 static uint32_t blendLine[HRes / 2];
+#endif
+#if HSTX_CRT
+// The CRT look draws the first line of each pair in full and dims it for the
+// second (hstx_crt.h). The second line reads the first from the line buffer
+// it was drawn into: video_output.c fills its two line buffers in turn, and the
+// one that holds line n is not written again before line n + 1 is drawn (the
+// DMA only reads it, while it sends line n). crtFirstKey says which line that
+// was (see crt_line), so a second line that does not follow its first (a
+// resync, a change of mode or type in between) draws itself in full instead.
+static const uint32_t *crtFirstLine;
+static uint32_t crtFirstKey = 0xFFFFFFFFu;
 #endif
 void hstx_waitForVSync(void)
 {
@@ -136,6 +150,9 @@ void hstx_setAspectRatio87(int enable)
 void hstx_setScanLineType(int type)
 {
     scanlineType = type;
+#if HSTX_CRT
+    crtFirstKey = 0xFFFFFFFFu; // the next first line is drawn with the new type
+#endif
 }
 
 uint16_t *__not_in_flash_func(hstx_getlineFromFramebuffer)(int scanline)
@@ -154,6 +171,9 @@ bool hstx_setFrameSize(int width, int height)
         (uint32_t)width * (uint32_t)height * 2 > sizeof(FRAMEBUFFER))
         return false;
     frameSize = FRAME_SIZE(width, height);
+#if HSTX_CRT
+    crtFirstKey = 0xFFFFFFFFu;
+#endif
     return true;
 }
 #endif
@@ -171,6 +191,15 @@ static inline __attribute__((always_inline)) uint32_t *double_pixels(uint32_t *d
 {
     const uint32_t DARKEN_MASK = 0x7BDE7BDEu;
     const uint16_t DM = 0x7BDEu;
+#if HSTX_CRT
+    if (stype == HSTX_SCANLINE_CRT) {
+        // rows are blended here (hstx_scale.h), so each line is drawn in full
+        hstx_crt_line_11(dst, src, pairs);
+        if (do_scanline)
+            hstx_crt_dim_line(dst, dst, 2 * pairs);
+        return dst + 2 * pairs;
+    }
+#endif
     if (stype == 1) {
         for (uint32_t i = 0; i < pairs; i++) {
             uint32_t pair = src[i];
@@ -230,6 +259,61 @@ static void __not_in_flash_func(scale_line)(int load_line, uint32_t w, uint32_t 
 }
 #endif
 
+#if HSTX_CRT
+/// The 8:7 first line in a function of its own: there its loop keeps every
+/// value in a register (86 instructions a group of 7 pixels); inlined, it
+/// spilled a fifth of them to the stack.
+static void __attribute__((noinline)) __not_in_flash_func(crt_first_87)(uint32_t *dst, const uint16_t *sp)
+{
+    hstx_crt_line_87(dst, sp);
+}
+
+/// One output line of the 320x240 framebuffer with the CRT look (hstx_crt.h).
+/// Even lines: the row with the glow, remembered for the odd line below.
+/// Odd lines: that line dimmed. The same in all three modes: 720x576 shows the
+/// 480 lines 1:1 too, in the middle of its 576 (video_output.c), so its
+/// scanlines are as even as in the 480-line modes.
+static inline __attribute__((always_inline)) void crt_line(int load_line, uint32_t *buff)
+{
+    const int aspect87 = enableAspectRatio87;
+    // which line this is, and its scaling: an odd line takes its first line
+    // only if that is the line above, drawn the same way
+    const uint32_t key = (uint32_t)load_line | (aspect87 ? 0x10000u : 0u);
+    // 8:7: 32 px black borders (16 words) each side, 576 pixels between
+    const uint32_t border = aspect87 ? 16 : 0;
+    const uint32_t words = HRes - 2 * border;
+    if (border)
+    {
+        // volatile: see the 8:7 path in scanline_callbackfunc
+        volatile uint32_t *bp = buff;
+        for (int i = 0; i < 16; i++)
+        {
+            bp[i] = 0;
+            bp[HRes - 16 + i] = 0;
+        }
+    }
+    if ((load_line & 1) && crtFirstKey == key - 1 && crtFirstLine != buff)
+    {
+        hstx_crt_dim_line(buff + border, crtFirstLine + border, words);
+        return;
+    }
+    const uint8_t *row = &DisplayBuf[(load_line >> 1) * MODE_H_CONTENT_PIXELS];
+    if (aspect87)
+        crt_first_87(buff + 16, (const uint16_t *)row + 34); // 252 pixels from column 34
+    else
+        hstx_crt_line_11(buff, (const uint32_t *)row, HRes / 2);
+    if (load_line & 1)
+    {
+        hstx_crt_dim_line(buff + border, buff + border, words);
+    }
+    else
+    {
+        crtFirstLine = buff;
+        crtFirstKey = key;
+    }
+}
+#endif
+
 /// Per-scanline callback invoked by the HSTX video output on core 1.
 /// Converts one row of the 320x240 RGB555 framebuffer into a 640-pixel
 /// output scanline in `buff`, applying vertical line-doubling, optional
@@ -252,6 +336,10 @@ static void __not_in_flash_func(scale_line)(int load_line, uint32_t w, uint32_t 
 ///                       half of each uint32_t word) on all lines;
 ///                       odd lines are additionally darkened by 50 %
 ///                       before the column effect is applied.
+///   stype 2 (CRT)    : a soft horizontal glow on even lines, and odd
+///                       lines dimmed by a curve that keeps bright
+///                       colours brighter (crt_line, hstx_crt.h). Only in
+///                       builds with HSTX_CRT (RĪGA-8); elsewhere Simple.
 ///
 /// Two horizontal scaling paths:
 ///
@@ -310,6 +398,12 @@ void __not_in_flash_func(scanline_callbackfunc)(uint32_t v_scanline, uint32_t ac
     int is_odd_line = load_line & 1;
     int do_scanline = is_odd_line && enableScanLines;
     int stype = enableScanLines ? scanlineType : 0;
+#if HSTX_CRT
+    if (stype == HSTX_SCANLINE_CRT) {
+        crt_line(load_line, buff);
+        return;
+    }
+#endif
 
     if (enableAspectRatio87) {
         const uint16_t *sp = (const uint16_t *)&DisplayBuf[Line_dup * MODE_H_CONTENT_PIXELS] + 34;

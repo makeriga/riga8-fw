@@ -2345,6 +2345,7 @@ namespace riga8v2
 
     static void toggleCrt()
     {
+        settings.scanlineType = (uint8_t)ScanlineType::CRT; // on means the CRT look, whatever SERVISS set
         switch (settings.screenMode)
         {
         case ScreenMode::SCANLINE_8_7:
@@ -5692,6 +5693,9 @@ int showSettingsMenu(bool calledFromGame)
                     case ScanlineType::LCD:
                         value = R8T(SV_SL_LCD, "LCD");
                         break;
+                    case ScanlineType::CRT:
+                        value = R8T(SV_SL_CRT, "CRT");
+                        break;
                     default:
                         value = "?";
                         break;
@@ -6544,12 +6548,22 @@ int showSettingsMenu(bool calledFromGame)
                     {
                         if (working.screenMode != ScreenMode::SCANLINE_8_7 || (RIGA8_BRANDING && HSTX))
                         {
+#if RIGA8_BRANDING && HSTX
+                            // RĪGA-8: Simple or CRT; CRT replaced LCD (settings.cpp)
+                            (void)right;
+                            working.scanlineType = (uint8_t)(working.scanlineType == (uint8_t)ScanlineType::CRT
+                                                                 ? ScanlineType::SIMPLE
+                                                                 : ScanlineType::CRT);
+#else
+                            // Simple or LCD: CRT is drawn by RĪGA-8 builds only (hstx.h HSTX_CRT)
+                            const int count = (int)ScanlineType::LCD + 1;
                             int t = working.scanlineType;
                             if (right)
-                                t = (t + 1) % (int)ScanlineType::MAX;
+                                t = (t + 1) % count;
                             else
-                                t = (t == 0) ? (int)ScanlineType::MAX - 1 : t - 1;
+                                t = (t <= 0 || t >= count) ? count - 1 : t - 1;
                             working.scanlineType = (uint8_t)t;
+#endif
                         }
                         break;
                     }

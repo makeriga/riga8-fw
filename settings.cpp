@@ -181,10 +181,10 @@ namespace FrensSettings
         settings.flags.tateMode = 0; // default: vertical games turned upright for a normal monitor
         settings.flags.language = 0; // Latvian
 #if RIGA8_BRANDING
-        // RĪGA-8 (owner's choice): the strongest CRT look the HSTX driver has (8:7, scanlines,
-        // the LCD type, which also darkens every other column: a grille) and video with sound.
+        // RĪGA-8 (owner's choice): the CRT look (8:7, scanlines of the CRT type: the
+        // scanlines and glow of a picture tube, hstx_crt.h) and video with sound.
         settings.screenMode = ScreenMode::SCANLINE_8_7;
-        settings.scanlineType = (uint8_t)ScanlineType::LCD;
+        settings.scanlineType = (uint8_t)ScanlineType::CRT;
         settings.flags.useDVIModeForHDMI = 0;
 #endif
         if (emulatorType == emulators::ARCADE)
@@ -253,7 +253,7 @@ namespace FrensSettings
         settings.flags.language = 0;
 #if RIGA8_BRANDING
         settings.screenMode = ScreenMode::SCANLINE_8_7;
-        settings.scanlineType = (uint8_t)ScanlineType::LCD;
+        settings.scanlineType = (uint8_t)ScanlineType::CRT;
         settings.flags.useDVIModeForHDMI = 0;
         settings.flags.useExtAudio = 0; // as the settings menu pairs it with DVI+A
         settings.flags.displayFrameRate = 0; // its START + A hotkey is gone, and so is its menu entry
@@ -325,6 +325,17 @@ namespace FrensSettings
                         else
                         {
                             printf("Read %d bytes from %s\n", br, getSettingsFileName());
+#if RIGA8_BRANDING
+                            // RĪGA-8 replaced the LCD scanline type (a grille of darker
+                            // columns) with the CRT look: a console that has LCD gets CRT,
+                            // saved once. Only the value changes, not the file's layout.
+                            if (settings.scanlineType == (uint8_t)ScanlineType::LCD)
+                            {
+                                printf("Settings: LCD scanlines are now the CRT look\n");
+                                settings.scanlineType = (uint8_t)ScanlineType::CRT;
+                                migrated = true;
+                            }
+#endif
                         }
                     }
                     f_close(fil);

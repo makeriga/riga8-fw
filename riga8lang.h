@@ -262,6 +262,7 @@ namespace r8lang
     X(SV_SCANLINE_TYPE, "LĪNIJU VEIDS", "SCANLINE TYPE")                                                   \
     X(SV_SL_SIMPLE, "VIENKĀRŠAS", "SIMPLE")                                                                \
     X(SV_SL_LCD, "REŽĢIS", "GRILLE")                                                                       \
+    X(SV_SL_CRT, "KINESKOPS", "CRT")                                                                       \
     X(SV_FPS, "KADRU ĀTRUMS", "FRAME RATE")                                                                \
     X(SV_DISPLAY_MODE, "VIDEO SIGNĀLS", "VIDEO SIGNAL")                                                     \
     X(SV_DVI_A, "DVI+A (AR SKAŅU)", "DVI+A (SOUND)")                                                       \
@@ -294,7 +295,7 @@ namespace r8lang
     X(SVD_RESET_GAME, "SĀKT ŠO SPĒLI NO JAUNA", "START THIS GAME OVER")                                      \
     X(SVD_SAVESTATES, "SAGLABĀŠANAS VIETAS", "THE SAVE SLOTS")                                              \
     X(SVD_SCREENMODE, "PROPORCIJAS UN LĪNIJAS", "ASPECT AND SCANLINES")                                     \
-    X(SVD_SCANLINE_TYPE, "LĪNIJAS VAI LĪNIJAS UN REŽĢIS", "LINES ONLY, OR LINES AND A GRILLE")              \
+    X(SVD_SCANLINE_TYPE, "LĪNIJAS VAI KINESKOPA MIRDZUMS", "LINES, OR A CRT WITH ITS GLOW")                 \
     X(SVD_FPS, "RĀDĪT KADRU ĀTRUMU", "SHOW THE FRAME RATE")                                                 \
     X(SVD_DISPLAY_MODE, "DVI+A: AR SKAŅU, DVI: BEZ", "DVI+A: WITH SOUND, DVI: NONE")                        \
     X(SVD_LIGHTS, "MŪZIKA: GAISMAS DEJO LĪDZI", "MUSIC: THE LIGHTS DANCE ALONG")                             \

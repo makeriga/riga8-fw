@@ -22,6 +22,15 @@ void hstx_paceFrame(bool init);
 uint8_t *hstx_getframebuffer(void);
 void hstx_setScanLines(int enable);
 void hstx_setAspectRatio87(int enable);
+// Scanline types, the values of ScanlineType (pico_shared/FrensHelpers.h).
+// CRT is drawn in builds with HSTX_CRT (default: RIGA8_BRANDING); elsewhere it
+// draws as SIMPLE, and the settings menu does not offer it.
+#define HSTX_SCANLINE_SIMPLE 0
+#define HSTX_SCANLINE_LCD 1
+#define HSTX_SCANLINE_CRT 2
+#ifndef HSTX_CRT
+#define HSTX_CRT RIGA8_BRANDING
+#endif
 void hstx_setScanLineType(int type);
 uint16_t *hstx_getlineFromFramebuffer(int scanline);
 
