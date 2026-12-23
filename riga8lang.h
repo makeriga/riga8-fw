@@ -91,6 +91,7 @@ namespace r8lang
     X(HM_SEC_TV, "TV", "TV")                                                                               \
     X(HM_SEC_MUSIC, "MŪZIKA", "MUSIC")                                                                     \
     X(HM_ROW_CONTINUE, "TURPINĀT", "CONTINUE")                                                             \
+    X(HM_ROW_PICKS, "IETEICAM", "OUR PICKS")                                                               \
     X(HM_ROW_TWO, "DIVIEM", "FOR TWO")                                                                     \
     X(HM_ROW_ALL, "VISAS SPĒLES", "ALL GAMES")                                                             \
     X(HM_ROW_CONSOLE, "KONSOLE", "CONSOLE")                                                                \

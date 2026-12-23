@@ -154,6 +154,9 @@ namespace r8home
     static const r8lang::Id SHELF_LABELS[N_SHELVES] = {r8lang::HM_SH_ACTION, r8lang::HM_SH_SHOOTER, r8lang::HM_SH_RACING,
                                                        r8lang::HM_SH_PLATFORM, r8lang::HM_SH_PUZZLE, r8lang::HM_SH_TABLE,
                                                        r8lang::HM_SH_STORY, r8lang::HM_SH_PARTY, r8lang::HM_SH_MUSIC_QUIZ};
+    // The home shows a shelf's row only when it has SHELF_ROW_MIN games, and at most
+    // SHELF_ROWS_MAX of them (the biggest; VISAS SPĒLES and DIVIEM already hold every game)
+    static const int SHELF_ROW_MIN = 4, SHELF_ROWS_MAX = 3;
 
     struct Game
     {
@@ -167,6 +170,7 @@ namespace r8home
         bool fromIdx;
         uint8_t dirIx;     // main games: which of ROM_DIRS it is in
         int8_t tvIx;       // a TV channel: its s_tvText entry, -1 none
+        uint8_t featured;  // `<featured>N</featured>`: its place in IETEICAM, 1 first; 0 not there
         int16_t thumb;     // thumb slot, -1: none yet
         uint8_t boxRow;    // box art rows read into its card (BOX_SRC_H: complete)
         bool boxNone;      // no box art (or not 160 x 216): the card shows its hero, cropped
@@ -193,6 +197,7 @@ namespace r8home
     enum RowKind : uint8_t
     {
         RK_CONTINUE,
+        RK_PICKS, // IETEICAM: the featured games (`<featured>`), by rank
         RK_TWO,
         RK_SHELF0,
         RK_ALL = RK_SHELF0 + N_SHELVES,
@@ -1227,6 +1232,7 @@ namespace r8home
                     g.shelf = (int8_t)k;
             g.tool = !strcmp(v, "tools");
         }
+        g.featured = tagText(t, "featured", v, vc) ? (uint8_t)clampi(atoi(v), 0, 255) : 0;
         if (tagText(t, "releasedate", v, vc) && strlen(v) >= 4)
         {
             uint32_t d = 0;
@@ -1285,7 +1291,7 @@ namespace r8home
 
     static int s_order[MAX_GAMES]; // main games A-Z (not the tools: they have their own row)
     static int s_nOrder = 0;
-    static int s_rowTmp[MAX_GAMES]; // a row sorted by name (TV, RĪKI); static: the menu's stack is small
+    static int s_rowTmp[MAX_GAMES]; // a row being sorted (IETEICAM, TV, RĪKI); static: the menu's stack is small
     static void sortGames()
     {
         int n = 0;
@@ -1393,7 +1399,26 @@ namespace r8home
         }
         if (nNew > 10)
             nNew = 10;
-        s_featured = s_nRecent ? s_recent[0] : (nNew ? newest[0] : (s_nOrder ? s_order[0] : -1));
+        // IETEICAM: the games the card features (`<featured>N</featured>`), rank 1 first, then A-Z
+        int *picks = s_rowTmp;
+        int nPicks = 0;
+        for (int k = 0; k < s_nOrder; k++)
+        {
+            const int i = s_order[k];
+            const int rank = s_games[i].featured;
+            if (!rank || s_games[i].state == ST_FAILED)
+                continue;
+            int j = nPicks++;
+            while (j > 0 && s_games[picks[j - 1]].featured > rank)
+            {
+                picks[j] = picks[j - 1];
+                j--;
+            }
+            picks[j] = i;
+        }
+        // the featured hero: the last game played, else the first pick, else the newest
+        s_featured = s_nRecent ? s_recent[0]
+                               : (nPicks ? picks[0] : (nNew ? newest[0] : (s_nOrder ? s_order[0] : -1)));
         const bool two = (s_pads & 3) == 3;
         auto twoRow = [&]() {
             beginRow(RK_TWO);
@@ -1425,13 +1450,37 @@ namespace r8home
                 addItem(IT_START_HERE, 0);
             endRow();
         }
+        beginRow(RK_PICKS);
+        for (int k = 0; k < nPicks; k++)
+            addItem(IT_GAME, picks[k]);
+        endRow();
         beginRow(RK_ALL);
         for (int k = 0; k < s_nOrder; k++)
             addItem(IT_GAME, s_order[k]);
         endRow();
         twoRow();
+        // the shelves: only the SHELF_ROWS_MAX biggest with SHELF_ROW_MIN games or more (a tie
+        // goes to the one first in SHELF_KEYS), shown in SHELF_KEYS order. The others' games
+        // are in VISAS SPĒLES, and the game page's LĪDZĪGAS still goes by shelf.
+        int shelfN[N_SHELVES] = {};
+        bool shelfRow[N_SHELVES] = {};
+        for (int k = 0; k < s_nOrder; k++)
+            if (s_games[s_order[k]].shelf >= 0)
+                shelfN[s_games[s_order[k]].shelf]++;
+        for (int n = 0; n < SHELF_ROWS_MAX; n++)
+        {
+            int best = -1;
+            for (int sh = 0; sh < N_SHELVES; sh++)
+                if (!shelfRow[sh] && shelfN[sh] >= SHELF_ROW_MIN && (best < 0 || shelfN[sh] > shelfN[best]))
+                    best = sh;
+            if (best < 0)
+                break;
+            shelfRow[best] = true;
+        }
         for (int sh = 0; sh < N_SHELVES; sh++)
         {
+            if (!shelfRow[sh])
+                continue;
             beginRow(RK_SHELF0 + sh);
             for (int k = 0; k < s_nOrder; k++)
                 if (s_games[s_order[k]].shelf == sh)
@@ -2990,6 +3039,7 @@ namespace r8home
         switch (kind)
         {
         case RK_CONTINUE: return T(s_nRecent || (s_nBooks && reading(s_books[s_bookOrder[0]])) ? HM_ROW_CONTINUE : HM_SEC_HOME);
+        case RK_PICKS: return T(HM_ROW_PICKS);
         case RK_TWO: return T(HM_ROW_TWO);
         case RK_ALL: return T(HM_ROW_ALL);
         case RK_MUSIC: return T(HM_SEC_MUSIC);
