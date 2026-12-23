@@ -30,7 +30,7 @@ struct settings
     // ledLevel: the LED brightness (riga8lights.cpp ledsSetLevel): 0 = the default (medium),
     // 1 off, 2 low, 3 medium, 4 bright.
     // gameMusic: IESTATĪJUMI > MŪZIKA SPĒLĒS, which games read in the console info block
-    // ($5FFF bits 2-3, R8INFO_MUSIC_*): 0 = on (the default), 1 quieter, 2 off.
+    // ($5FFF bits 2-3, R8INFO_MUSIC_*): 0 = in menus only (the default), 1 everywhere, 2 off.
     uint8_t ledLevel : 4;
     uint8_t gameMusic : 2;
     uint8_t : 2;

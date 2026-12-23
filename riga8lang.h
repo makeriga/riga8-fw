@@ -54,8 +54,8 @@ namespace r8lang
     X(SET_LIGHTS_MID, "VIDĒJAS", "MEDIUM")                                                                 \
     X(SET_LIGHTS_HIGH, "SPILGTAS", "BRIGHT")                                                               \
     X(SET_MUSIC, "MŪZIKA SPĒLĒS", "GAME MUSIC")                                                            \
-    X(SET_MUSIC_ON, "IESLĒGTA", "ON")                                                                      \
-    X(SET_MUSIC_QUIET, "KLUSĀK", "QUIETER")                                                                \
+    X(SET_MUSIC_MENUS, "IZVĒLNĒS", "MENUS")                                                                \
+    X(SET_MUSIC_ALWAYS, "VISUR", "ALWAYS")                                                                 \
     X(SET_MUSIC_OFF, "IZSLĒGTA", "OFF")                                                                    \
     X(SERVICE_TITLE, "SERVISS", "SERVICE")                                                                 \
     /* ---- cover browser */                                                                                \
@@ -434,12 +434,13 @@ namespace r8lang
 #define R8INFO_MODE_VERSUS 3
 #define R8INFO_MODE_TURNS 4
 #define R8INFO_MODE_CPU 5
-// Bits 2-3 of $5FFF (block version 2): IESTATĪJUMI > MŪZIKA SPĒLĒS (settings.gameMusic). The
-// game mutes or softens its music and keeps its sound effects. 3 is reserved: play as for ON.
-// Older firmware leaves the bits 0, which is ON.
+// Bits 2-3 of $5FFF (block version 2): IESTATĪJUMI > MŪZIKA SPĒLĒS (settings.gameMusic), the same
+// three choices as every game's own MŪZIKA row: music only in titles, menus and stories (0, the
+// default, which old firmware reads too), everywhere (1), off (2); 3 is reserved and reads as 0.
+// A choice made inside a game wins for that game.
 #define R8INFO_MUSIC_SHIFT 2
-#define R8INFO_MUSIC_ON 0
-#define R8INFO_MUSIC_QUIET 1
+#define R8INFO_MUSIC_MENUS 0
+#define R8INFO_MUSIC_ALWAYS 1
 #define R8INFO_MUSIC_OFF 2
 namespace r8lang
 {

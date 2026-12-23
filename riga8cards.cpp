@@ -400,7 +400,7 @@ namespace r8card
         rows[SET_CRT] = {T(r8lang::SET_CRT), T(crtOn ? SET_ON : SET_OFF), false, false};
         static const Id LEVELS[5] = {SET_LIGHTS_MID, SET_LIGHTS_OFF, SET_LIGHTS_LOW, SET_LIGHTS_MID, SET_LIGHTS_HIGH};
         rows[r8card::SET_LIGHTS] = {T(r8lang::SET_LIGHTS), T(LEVELS[ledLevel >= 0 && ledLevel <= 4 ? ledLevel : 0]), false, false};
-        static const Id MUSIC[3] = {SET_MUSIC_ON, SET_MUSIC_QUIET, SET_MUSIC_OFF};
+        static const Id MUSIC[3] = {SET_MUSIC_MENUS, SET_MUSIC_ALWAYS, SET_MUSIC_OFF};
         rows[r8card::SET_MUSIC] = {T(r8lang::SET_MUSIC), T(MUSIC[gameMusic >= 0 && gameMusic <= 2 ? gameMusic : 0]), false, false};
         rows[SET_PADTEST] = {T(r8lang::SET_PADTEST), nullptr, false, false};
         m.x0 = 50, m.x1 = 270;

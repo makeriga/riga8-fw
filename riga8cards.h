@@ -103,7 +103,7 @@ namespace r8card
         SET_LANGUAGE,
         SET_CRT,
         SET_LIGHTS, // the LEDs' brightness, off to bright (settings.ledLevel)
-        SET_MUSIC,  // the games' music: on, quieter, off (settings.gameMusic, R8INFO_MUSIC_*)
+        SET_MUSIC,  // the games' music: in menus, everywhere, off (settings.gameMusic, R8INFO_MUSIC_*)
         SET_PADTEST,
         SET_ITEMS
     };
