@@ -104,6 +104,14 @@ void hstx_paceFrame(bool init)
     pace_accum += MODE_REFRESH_MILLIHZ * 10u;
     uint32_t step = pace_accum / 598261u;   // 1 or 2
     pace_accum -= step * 598261u;
+#if RIGA8_BRANDING
+    // RĪGA-8 (NES only): one frame per vsync on a ~60 Hz display. The 59.8261 schedule above
+    // (written for the PC Engine) skipped a vsync about every 5.75 s, and that frame's sound
+    // ran the audio queue dry: a short gap in every game. The NES runs at 60.0988 Hz, so
+    // 60.00 is closer anyway; 576p50 keeps the timer path.
+    if (MODE_REFRESH_MILLIHZ >= 59000u)
+        step = 1;
+#endif
     target_frame += step;
     int32_t lag = (int32_t)(video_frame_count - target_frame);
     if (lag < 0)

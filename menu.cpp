@@ -4376,7 +4376,8 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                         {
                             printf("Deleting save state file: %s\n", tmppath);
                             f_unlink(tmppath); // ignore result
-                            saveslots[selected] = 0;
+                            if (selected < MAXSAVESTATESLOTS)
+            saveslots[selected] = 0; // AUTOMĀTISKĀ is one past the array
                             // showMessageBox("Save state deleted.", CBLUE);
                             if (selected == MAXSAVESTATESLOTS)
                             {
