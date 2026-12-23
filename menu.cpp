@@ -2836,6 +2836,14 @@ namespace riga8splash
     static const int MAX_BACKERS = 300, BACKER_LEN = 40;
     static char (*s_backers)[BACKER_LEN] = nullptr;
     static int s_nBackers = 0;
+    // Given back when TITRI or the screensaver ends: 12 KB kept from the home's time would sit
+    // in the middle of PSRAM, and a 1.3 MB game then finds no block in one piece on 2 MB (R1).
+    static void freeBackers()
+    {
+        Frens::f_free(s_backers);
+        s_backers = nullptr;
+        s_nBackers = 0;
+    }
     static void loadBackers()
     {
         s_nBackers = 0;
@@ -2959,6 +2967,7 @@ namespace riga8splash
             }
             f++;
         }
+        freeBackers();
         HZ = 140;
         waitForNoButtonPress();
     }
@@ -3051,6 +3060,7 @@ namespace riga8splash
             }
             f++;
         }
+        freeBackers();
         HZ = 140;
         waitForNoButtonPress(); // the wake-up press must not act on the menu
     }

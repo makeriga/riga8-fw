@@ -362,7 +362,17 @@ namespace FrensSettings
                 if (f_opendir(dir, settings.currentDir) != FR_OK)
                 {
                     printf("Directory %s does not exist\n", settings.currentDir);
+#if RIGA8_BRANDING
+                    // Only the folder: the card has its games at the top (no /roms/NES), and the
+                    // whole reset lost the language, the picture, the music and the lights at
+                    // every power-on.
+                    snprintf(settings.currentDir, sizeof(settings.currentDir), "/");
+                    settings.firstVisibleRowINDEX = 0;
+                    settings.selectedRow = 0;
+                    settings.horzontalScrollIndex = 0;
+#else
                     resetsettings();
+#endif
                 }
             }
         }

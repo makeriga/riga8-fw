@@ -997,6 +997,8 @@ namespace r8read
             close();
         snprintf(s_slug, sizeof(s_slug), "%s", slug);
         snprintf(s_title, sizeof(s_title), "%s", title ? title : "");
+        s_bPart = -1; // not the last book's page (B held as this one opens)
+        s_bHeld = 0;
         s_author[0] = s_year[0] = 0;
         s_sc = (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
         if (!s_sc)
@@ -1635,6 +1637,8 @@ namespace r8read
         if (s_phase != PH_READY)
             return (s_phase == PH_FAILED && (pushed & (BTN_B | BTN_A))) ? RES_CLOSE : RES_NONE;
         // B held for a second: home (from the page B first turned back from)
+        if (pushed & BTN_B)
+            s_bPart = -1; // a new press: the page branch below notes the page, if it is one
         if (held & BTN_B)
         {
             if (++s_bHeld == 60)
