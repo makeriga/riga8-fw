@@ -27,6 +27,13 @@ struct ApuEvent_t ApuEventQueue[APU_EVENT_MAX];
 int cur_event;
 WORD entertime;
 
+/* The "cycles" the ApuWriteWave functions get: every write in the queue. The
+   queue holds one scanline and is emptied after it, so a write not applied then
+   is lost. Up to the samples rendered (ApuCyclesPerSample * (n + 1)), that hit a
+   line rendered with n = 0 (a full audio queue), and a game's first line, where
+   entertime is still from the game before. */
+#define APU_ALL_EVENTS 0x7fffffff
+
 /*-------------------------------------------------------------------*/
 /*   APU Register Write Functions                                    */
 /*-------------------------------------------------------------------*/
@@ -932,7 +939,7 @@ int __not_in_flash_func(ApuWriteWave1)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingWave1)(int n)
 {
   ApuCtrlNew = ApuCtrl;
-  ApuWriteWave1(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteWave1(APU_ALL_EVENTS, 0);
 
   if ((ApuCtrlNew & 0x01) && ApuC1Atl &&
       !(ApuC1Freq < 8 || (!ApuC1SweepIncDec && ApuC1Freq > ApuC1FreqLimit)))
@@ -1019,7 +1026,7 @@ int __not_in_flash_func(ApuWriteWave2)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingWave2)(int n)
 {
   ApuCtrlNew = ApuCtrl;
-  ApuWriteWave2(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteWave2(APU_ALL_EVENTS, 0);
 
   if ((ApuCtrlNew & 0x02) && ApuC2Atl &&
       !(ApuC2Freq < 8 || (!ApuC2SweepIncDec && ApuC2Freq > ApuC2FreqLimit)))
@@ -1100,7 +1107,7 @@ int __not_in_flash_func(ApuWriteWave3)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingWave3)(int n)
 {
   ApuCtrlNew = ApuCtrl;
-  ApuWriteWave3(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteWave3(APU_ALL_EVENTS, 0);
 
   /* The "period < 8 silences the channel" rule belongs to the pulse channels,
      where the sweep unit really does mute them (see ApuC1/C2). The triangle
@@ -1217,7 +1224,7 @@ int __not_in_flash_func(ApuWriteWave4)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingWave4)(int n)
 {
   ApuCtrlNew = ApuCtrl;
-  ApuWriteWave4(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteWave4(APU_ALL_EVENTS, 0);
 
   if ((ApuCtrlNew & 0x08) && ApuC4Atl)
   {
@@ -1324,7 +1331,7 @@ int __not_in_flash_func(ApuWriteWave5)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingWave5)(int n)
 {
   ApuCtrlNew = ApuCtrl;
-  ApuWriteWave5(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteWave5(APU_ALL_EVENTS, 0);
 
   /* $4011 direct DAC writes affect output regardless of DPCM DMA enable ($4015 bit 4).
      Always output ApuC5DpcmValue; only run DMA engine when enabled and loaded. */
@@ -1440,7 +1447,7 @@ int __not_in_flash_func(ApuWriteMmc5Wave1)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingMmc5Pulse1)(int n)
 {
   ApuMmc5CtrlNew = ApuMmc5Ctrl;
-  ApuWriteMmc5Wave1(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteMmc5Wave1(APU_ALL_EVENTS, 0);
 
   if ((ApuMmc5CtrlNew & 0x01) && (ApuMmc5P1Atl || ApuMmc5P1Hold))
   {
@@ -1519,7 +1526,7 @@ int __not_in_flash_func(ApuWriteMmc5Wave2)(int cycles, int event)
 void __not_in_flash_func(ApuRenderingMmc5Pulse2)(int n)
 {
   ApuMmc5CtrlNew = ApuMmc5Ctrl;
-  ApuWriteMmc5Wave2(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteMmc5Wave2(APU_ALL_EVENTS, 0);
 
   if ((ApuMmc5CtrlNew & 0x02) && (ApuMmc5P2Atl || ApuMmc5P2Hold))
   {
@@ -1593,7 +1600,7 @@ int __not_in_flash_func(ApuWriteVrc6Wave1)(int cycles, int event)
 
 void __not_in_flash_func(ApuRenderingVrc6Pulse1)(int n)
 {
-  ApuWriteVrc6Wave1(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteVrc6Wave1(APU_ALL_EVENTS, 0);
 
   /* Halted by $9003 bit 0: leave channel silent for this sync. */
   if (ApuVrc6FreqCtrl & 0x01)
@@ -1682,7 +1689,7 @@ int __not_in_flash_func(ApuWriteVrc6Wave2)(int cycles, int event)
 
 void __not_in_flash_func(ApuRenderingVrc6Pulse2)(int n)
 {
-  ApuWriteVrc6Wave2(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteVrc6Wave2(APU_ALL_EVENTS, 0);
 
   if (ApuVrc6FreqCtrl & 0x01)
   {
@@ -1753,7 +1760,7 @@ int __not_in_flash_func(ApuWriteVrc6SawWave)(int cycles, int event)
 
 void __not_in_flash_func(ApuRenderingVrc6Saw)(int n)
 {
-  ApuWriteVrc6SawWave(ApuCyclesPerSample * (n + 1), 0);
+  ApuWriteVrc6SawWave(APU_ALL_EVENTS, 0);
 
   /* Halted: hold the current accumulator value across the sync. */
   if (ApuVrc6FreqCtrl & 0x01)
@@ -2374,6 +2381,7 @@ void InfoNES_pAPUInit(void)
   /*-------------------------------------------------------------------*/
   ApuC3a = ApuC3b = ApuC3c = ApuC3d = 0;
   ApuC3Atl = ApuC3Llc = 0;
+  ApuC3Index = 0; // a stopped triangle holds its step: not the last game's
   ApuC3ReloadFlag = false;
   // ApuC3WriteLatency = 3; /* Magic Number */
   //  ApuC3CounterStarted = 0x00;

@@ -708,16 +708,6 @@ int InfoNES_Reset()
   // Only the MMC2/MMC4 CHR latch (mappers 9 and 10) needs to see sprite
   // pattern fetches; every other mapper leaves this null and pays nothing.
   MapperSprPPU = nullptr;
-  // Mapper 31 in MapperTable is the synthetic NSF dispatch set up by the
-  // IsNSF branch above, not the real NSF-compilation multicart mapper. A
-  // .nes file whose header claims mapper 31 must still be reported as
-  // unsupported rather than booting into the NSF player with an
-  // uninitialised NsfHeader.
-  if (MapperNo == 31 && !IsNSF)
-  {
-    InfoNES_Error("Mapper #%d is unsupported.", MapperNo);
-    return -1;
-  }
 
   // Get Mapper Table Index
   for (nIdx = 0; MapperTable[nIdx].nMapperNo != -1; ++nIdx)
@@ -750,8 +740,15 @@ int InfoNES_Reset()
   }
 
   // The Limited Run Games mapper 268 reissues bank 256KB of CHR RAM, which
-  // only an RP2350 with PSRAM has room for
-  if (MapperTable[nIdx].nMapperNo == -1 || (MapperNo == 268 && !Map268_Fits()))
+  // only an RP2350 with PSRAM has room for.
+  // Mappers 31 and 20 in MapperTable are the synthetic NSF and FDS dispatch
+  // set up by the IsNSF and IsFDS branches above, not the real mappers. A .nes
+  // file whose header claims one of them (or an extended number that fell back
+  // to one) must still be reported as unsupported rather than booting into the
+  // NSF player with an uninitialised NsfHeader, or on the disk system's memory
+  // that was never allocated.
+  if (MapperTable[nIdx].nMapperNo == -1 || (MapperNo == 268 && !Map268_Fits()) ||
+      (MapperNo == 31 && !IsNSF) || (MapperNo == 20 && !IsFDS))
   {
     // Non support mapper
     InfoNES_Error("Mapper #%d is unsupported.", MapperNo);

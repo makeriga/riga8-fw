@@ -1135,6 +1135,32 @@ bool parseROM(const uint8_t *nesFile)
 
     nesFile += sizeof(NesHeader);
 
+    auto romSize = NesHeader.byRomSize * 0x4000;
+    auto vromSize = NesHeader.byVRomSize * 0x2000;
+
+    // The banks are set from the header alone. In a file shorter than its header says (a
+    // download cut short, a bad header) they reach past the ROM's block of memory, and some
+    // mappers write there: over the battery RAM, or the heap itself. A size that cannot be read
+    // (the card is out at SĀKT NO JAUNA, a ROM built into the firmware) is not checked.
+    auto tooShort = []()
+    {
+#if RIGA8_BRANDING
+        strcpy(ErrorMessage, r8lang::G(r8lang::MSG_NOT_A_GAME));
+#else
+        strcpy(ErrorMessage, "ROM file is incomplete.");
+#endif
+        printf("ROM header: PRG %d x 16K, CHR %d x 8K, more than the file holds (or no PRG)\n",
+               NesHeader.byRomSize, NesHeader.byVRomSize);
+        return false;
+    };
+    const FSIZE_t prgEnd = sizeof(NesHeader) + ((NesHeader.byInfo1 & 4) ? 512 : 0) + romSize;
+    FILINFO romInfo;
+    const bool sizeKnown = f_stat(romName, &romInfo) == FR_OK;
+    if (romSize == 0 || (sizeKnown && romInfo.fsize < prgEnd))
+    {
+        return tooShort();
+    }
+
     memset(SRAM, 0, SRAM_SIZE);
 
     if (NesHeader.byInfo1 & 4)
@@ -1142,9 +1168,6 @@ bool parseROM(const uint8_t *nesFile)
         memcpy(&SRAM[0x1000], nesFile, 512);
         nesFile += 512;
     }
-
-    auto romSize = NesHeader.byRomSize * 0x4000;
-    auto vromSize = NesHeader.byVRomSize * 0x2000;
 
     // Detect ROMs where the header overstates PRG size and CHR data is
     // embedded inside the declared PRG area (e.g. Galaxian (J) has 8KB PRG +
@@ -1169,6 +1192,11 @@ bool parseROM(const uint8_t *nesFile)
                 return true;
             }
         }
+    }
+
+    if (sizeKnown && romInfo.fsize < prgEnd + vromSize)
+    {
+        return tooShort();
     }
 
     ROM = (BYTE *)nesFile;
@@ -1208,8 +1236,13 @@ void InfoNES_SoundInit()
 {
 }
 
+// DC blocker state of InfoNES_SoundOutput (Q12, ~20 Hz corner), see dc_blocker.h.
+static int32_t dc_l = 0;
+static int32_t dc_r = 0;
+
 int InfoNES_SoundOpen(int samples_per_sync, int sample_rate)
 {
+    dc_l = dc_r = 0; // every game starts from silence, not from the last game's level (a thump)
     printf("InfoNES_SoundOpen: samples_per_sync=%d, sample_rate=%d\n", samples_per_sync, sample_rate);
     return 0;
 }
@@ -1285,10 +1318,6 @@ static inline void recordSampleToSoundRecorder(int l, int r)
 
 void __not_in_flash_func(InfoNES_SoundOutput)(int samples, BYTE *wave1, BYTE *wave2, BYTE *wave3, BYTE *wave4, BYTE *wave5, BYTE *wave6)
 {
-    // DC blocker state (Q12, ~20 Hz corner), see dc_blocker.h.
-    static int32_t dc_l = 0;
-    static int32_t dc_r = 0;
-
 #if !HSTX
 #if EXT_AUDIO_IS_ENABLED
     if (settings.flags.useExtAudio)

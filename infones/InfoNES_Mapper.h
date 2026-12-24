@@ -36,8 +36,11 @@ extern BYTE *DRAM;
 #define ROMPAGE(a) &ROM[(a)*0x2000]
 /* From behind the ROM, the address of 8kbytes unit */
 #define ROMLASTPAGE(a) &ROM[NesHeader.byRomSize * 0x4000 - ((a) + 1) * 0x2000]
-/* The address of 1Kbytes unit of the VROM */
-#define VROMPAGE(a) &VROM[(a)*0x400]
+/* The address of 1Kbytes unit of the VROM. A cartridge without CHR ROM (CHR size 0
+   in the header, VROM null) has 8 Kbytes of CHR RAM at the bottom of PPURAM. Some 80
+   mappers bank CHR whatever the header says, and x % 0 is x on the Cortex-M33: a page
+   counted from a null VROM would be an address in the boot ROM or a bus fault. */
+#define VROMPAGE(a) (VROM ? &VROM[(a)*0x400] : &PPURAM[((a)&7) * 0x400])
 /* The address of 1Kbytes unit of the CRAM */
 #define CRAMPAGE(a) &PPURAM[0x0000 + ((a)&0x1F) * 0x400]
 /* The address of 1Kbytes unit of the VRAM */
