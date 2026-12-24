@@ -215,6 +215,10 @@ scanlines meanwhile and comes back on leaving).
     four still held it closes again after 2 s, and 2 s later in the game the battery RAM is saved
     and the console restarts into BOOTSEL.
   - In the NSF player, IZVĒLE + SĀKT still goes back to the list.
+- Firmware update without any menu: hold IZVĒLE + SĀKT (either pad) and plug in the power. The
+  buttons are read right after the controller ports start (about 0.2 s steady). The light line
+  turns blue and the console restarts as the RP2350's USB drive; copy the .uf2 onto it. Without
+  the two buttons the start is about 40 ms slower than before, nothing else changes.
 - No palette message at game start.
 
 ### IESTATĪJUMI and SERVISS (as built)

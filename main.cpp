@@ -2143,6 +2143,56 @@ int InfoNES_Menu()
     // return 0;
 }
 
+#if RIGA8_BRANDING
+// Firmware update without a menu: hold IZVĒLE + SĀKT (on either pad) and plug in the power.
+// Checked once at power-on, right after the controller ports start (before the video probe,
+// which also looks at IZVĒLE, and before anything that could fail on a broken card). The
+// light line turns blue and the console restarts as the RP2350's USB drive (BOOTSEL): copy
+// the .uf2 onto it. The hidden ways (SERVISS, IZVĒLE + SĀKT + AUGŠUP + A for 2 s) stay.
+// A port that reads impossible presses (up and down, left and right: an empty or broken
+// cable) never counts, and the two buttons must be read steadily for about 0.2 s.
+static void bootselAtPowerOn()
+{
+#if NES_PIN_CLK != -1
+    auto comboOnAPad = []() {
+        nespad_read_start();
+        sleep_us(200);
+        nespad_read_finish();
+        for (int i = 0; i < 2; i++)
+        {
+            const uint32_t p = nespad_states[i];
+            const bool impossible = (p & 0x30) == 0x30 || (p & 0xC0) == 0xC0;
+            if (!impossible && (p & 0x0C) == 0x0C) // 0x04 SELECT, 0x08 START
+                return true;
+        }
+        return false;
+    };
+    int steady = 0, missed = 0;
+    for (int k = 0; k < 60 && steady < 20; k++)
+    {
+        if (comboOnAPad())
+            steady++, missed = 0;
+        else
+            steady = 0, missed++;
+        if (missed >= 4)
+            return; // not held (40 ms): a normal start, about 40 ms later than before
+        sleep_ms(10);
+    }
+    if (steady < 20)
+        return;
+    printf("IZVELE + SAKT at power-on: rebooting to BOOTSEL\n");
+#if ENABLE_VU_METER
+    static const uint8_t blue[8][3] = {{0, 70, 255}, {0, 70, 255}, {0, 70, 255}, {0, 70, 255},
+                                       {0, 70, 255}, {0, 70, 255}, {0, 70, 255}, {0, 70, 255}};
+    ledsSetLevel(4);
+    ledsIdentFrame(blue, 0); // the LEDs keep their last colour through the reboot
+    sleep_ms(30);
+#endif
+    reset_usb_boot(0, 0);
+#endif
+}
+#endif
+
 int main()
 {
     char selectedRom[FF_MAX_LFN];
@@ -2207,6 +2257,9 @@ int main()
     //     - When using framebuffer, AUDIOBUFFERSIZE must be increased to 1024
     //     - Top and bottom margins are reset to zero
     isFatalError = !Frens::initAll(selectedRom, CPUFreqKHz, 4, 4, AUDIOBUFFERSIZE, false, true);
+#if RIGA8_BRANDING
+    bootselAtPowerOn(); // IZVĒLE + SĀKT held while the power comes on: firmware update mode
+#endif
 #if FIXED_OVERCLOCK
     // Games that ask for Overclock ON (Lagrange Point) find it on.
     settings.flags.overclock = 1;
