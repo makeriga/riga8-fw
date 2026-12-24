@@ -109,7 +109,8 @@ static bool s_ready = false;
 static Rgb s_frame[LED_COUNT];   // what we want to show, perceptual (logical order)
 static uint32_t s_sent[LED_COUNT]; // GRB words last sent (logical order)
 static bool s_sentValid = false;
-static uint32_t s_lastSendUs = 0;
+static uint32_t s_lastSendUs = 0;         // when the last frame's last put returned
+static uint32_t s_sendGapUs = LATCH_US;   // from then to the next frame: its words still queued, and the latch
 static uint32_t s_budgetmA = 150;
 
 // VU state
@@ -307,8 +308,9 @@ static void show()
     {
         return; // unchanged: keep the data line quiet
     }
-    // Let the previous frame latch before starting the next one.
-    while ((uint32_t)(time_us_32() - s_lastSendUs) < LATCH_US)
+    // Let the previous frame go out and latch before starting the next one. (Elapsed time: it
+    // stays right when nothing was sent for more than half of the clock's 71 minutes.)
+    while ((uint32_t)(time_us_32() - s_lastSendUs) < s_sendGapUs)
     {
         tight_loop_contents();
     }
@@ -323,8 +325,19 @@ static void show()
             }
         }
     }
-    // The FIFOs still hold up to 4 words (30 us each) when the last put returns.
-    s_lastSendUs = time_us_32() + 4 * 30;
+    // The FIFOs (8 words, joined) are still full when the last put returns, and one more word is
+    // on the line: 30 us each. A frame sent before they are out joins this one and is lost.
+    uint queued = 0;
+    for (Chain &c : s_chains)
+    {
+        if (c.ready)
+        {
+            const uint level = pio_sm_get_tx_fifo_level(pio, c.sm);
+            queued = level > queued ? level : queued;
+        }
+    }
+    s_lastSendUs = time_us_32();
+    s_sendGapUs = (queued + 1) * 30 + LATCH_US;
     memcpy(s_sent, out, sizeof(out));
     s_sentValid = true;
 }
