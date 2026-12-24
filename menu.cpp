@@ -506,7 +506,13 @@ int Menu_LoadFrame()
     }
 #endif
     // play audio stream if active and not paused
+#if RIGA8_BRANDING && HSTX
+    // 1/60 s a frame is a little less than the link takes (59.94 Hz, and more so in 720x576), so
+    // the queue runs dry and the song crackles: one packet more whenever it is low.
+    wavplayer::pump(wavplayer::sample_rate() / 60 + (hstx_di_queue_get_level() < 20 ? 4 : 0));
+#else
     wavplayer::pump(wavplayer::sample_rate() / 60);
+#endif
     return count;
 }
 
@@ -1121,6 +1127,20 @@ static const char *getVersionString(char *buf, size_t bufsize, bool showYear = f
     return buf;
 }
 
+// A file name for the text grid: the names on the card are UTF-8 (FF_LFN_UNICODE), the grid has
+// one byte per letter
+static const char *gridName(const char *name)
+{
+#if RIGA8_BRANDING && HSTX
+    if (!name)
+        return nullptr;
+    static char cells[FF_MAX_LFN + 1];
+    r8lang::gridEncode(name, cells, sizeof(cells));
+    return cells;
+#else
+    return name;
+#endif
+}
 void displayRoms(Frens::RomLister &romlister, int startIndex)
 {
     char buffer[ROMLISTER_MAXPATH + 4];
@@ -1151,12 +1171,12 @@ void displayRoms(Frens::RomLister &romlister, int startIndex)
             auto info = entries[index];
             if (info.IsDirectory)
             {
-                snprintf(buffer, sizeof(buffer), "%.*s/", maxw - 1, info.Path);
+                snprintf(buffer, sizeof(buffer), "%.*s/", maxw - 1, gridName(info.Path));
                 putText(2, y, buffer, CCYAN, settings.bgcolor);
             }
             else
             {
-                snprintf(buffer, sizeof(buffer), "%s", info.Path);
+                snprintf(buffer, sizeof(buffer), "%s", gridName(info.Path));
                 char *dot = strrchr(buffer, '.');
                 if (dot && dot != buffer)
                     *dot = 0;
@@ -2340,6 +2360,21 @@ static bool showUsbDriveScreen()
 
 void DisplayFatalError(char *error)
 {
+#if RIGA8_BRANDING && HSTX
+    // The language is kept on the card that has just failed, so this comes up in Latvian on
+    // every console: the English text of the same message goes under it.
+    const char *english = nullptr;
+    for (r8lang::Id id : {r8lang::MSG_NO_SD, r8lang::MSG_SD_CARD, r8lang::MSG_SD_FORMAT})
+    {
+        const char *g = r8lang::G(id);
+        if (r8lang::current != r8lang::EN && strncmp(error, g, strlen(g)) == 0)
+            english = r8lang::T(id, r8lang::EN);
+    }
+    while (english)
+    {
+        showMessageBox(error, CRED, english, R8T(MSG_FATAL_FIX, ""));
+    }
+#endif
     while (true)
     {
         showMessageBox(R8T(MSG_FATAL, "Fatal error:"), CRED, error, R8T(MSG_FATAL_FIX, "Please correct and restart."));
@@ -2442,10 +2477,15 @@ namespace riga8v2
     // One frame of a card screen: draw, wait for the frame, read the pad (pushed buttons)
     static DWORD cardFrame(const Menu &m)
     {
+        // only the buttons pressed in this frame (the D-pad repeats), as in the home: one held on
+        // the other pad must not act again with every press on this one
+        static DWORD prevHeld = 0;
         DWORD pad = 0;
         drawCard(m);
         Menu_LoadFrame();
         RomSelect_PadState(&pad);
+        pad &= ~(prevHeld & ~(DWORD)(UP | DOWN | LEFT | RIGHT));
+        prevHeld = s_menuHeld;
         return pad;
     }
 
@@ -2468,6 +2508,8 @@ namespace riga8v2
         m.yes = r8lang::T(r8lang::YES);
         m.no = r8lang::T(r8lang::NO);
         m.answer = yesFirst ? 0 : 1;
+        const Hint cardB = m.hints[1];
+        m.hints[1] = {'B', r8lang::T(r8lang::HINT_BACK)}; // B: no, back to the card
         bool result = false;
         while (true)
         {
@@ -2483,6 +2525,7 @@ namespace riga8v2
                 break;
         }
         m.question = m.question2 = nullptr;
+        m.hints[1] = cardB;
         return result;
     }
 
@@ -2551,8 +2594,6 @@ namespace riga8v2
                 continue;
             }
             hold = 0;
-            if (s_menuHeld & SELECT)
-                continue; // maybe on the way to SERVISS
             if (pad & B)
                 return 0;
             // the list wraps both ways, as every vertical menu does
@@ -2771,6 +2812,7 @@ namespace riga8v2
         }
         else
             memset(hstx_getframebuffer(), 0, fbBytes);
+        scaleMode8_7_ = Frens::applyScreenMode(settings.screenMode); // with the picture, not after the wait below
         gridEnd();
         // no button left down for the game: the B or START that closed the card
         for (int i = 0; i < 60; i++)
@@ -2781,7 +2823,6 @@ namespace riga8v2
             if (!s_menuHeld)
                 break;
         }
-        scaleMode8_7_ = Frens::applyScreenMode(settings.screenMode);
         settingsActive = false;
         Frens::PaceFrames60fps(true);
         return result;
@@ -2883,12 +2924,12 @@ namespace riga8splash
     // (brand pack rule: no other companies' marks); the authors are in the repositories.
     struct Credit
     {
-        const char *role, *name; // role: UTF-8; nullptr role = the "MAKE RIGA" line
+        const char *role, *name; // role: nullptr = "BUILT ON" in the language of the console
     };
     static const Credit CREDITS[] = {
-        {"EMULATOR", "INFONES"},
-        {"PICO PORT", "PICO-INFONESPLUS"},
-        {"VIDEO DRIVER", "PICO HSTX"},
+        {nullptr, "INFONES"},
+        {nullptr, "PICO-INFONESPLUS"},
+        {nullptr, "PICO HSTX"},
         {"MAKE RIGA 2026", "GITHUB.COM/MAKERIGA  GPL-3.0"},
     };
     static const int N_CREDITS = sizeof(CREDITS) / sizeof(CREDITS[0]);
@@ -2911,8 +2952,8 @@ namespace riga8splash
     {
         s_nBackers = 0;
         if (!s_backers)
-            s_backers = (char(*)[BACKER_LEN])Frens::f_malloc(MAX_BACKERS * BACKER_LEN);
-        FIL *fil = (FIL *)Frens::f_malloc(sizeof(FIL)); // not on the menu's 3 KB stack
+            s_backers = (char(*)[BACKER_LEN])Frens::f_tryMalloc(MAX_BACKERS * BACKER_LEN);
+        FIL *fil = (FIL *)Frens::f_tryMalloc(sizeof(FIL)); // not on the menu's 3 KB stack
         if (!s_backers || !fil)
         {
             Frens::f_free(fil);
@@ -2990,6 +3031,7 @@ namespace riga8splash
             total += lineH(lines[i].kind);
         const int wmW = logoWidth(LOGO_BOOT);
         DWORD PAD1_Latch;
+        ClearScreen(CBLACK); // the wait draws the text grid: nobody has written it yet, or it is an old screen's
         waitForNoButtonPress();
         int f = 0;
         HZ = 196; // the band sits under the text, at the bottom
@@ -3032,6 +3074,7 @@ namespace riga8splash
         }
         freeBackers();
         HZ = 140;
+        ClearScreen(CBLACK);
         waitForNoButtonPress();
     }
 
@@ -3117,7 +3160,7 @@ namespace riga8splash
                 logoRow(y, LOGO_BOOT, wmX, by, 256, glint);
                 subRow(y, subX, by + subOff, {230, 241, 255}, 256); // IZKLAIDES SISTĒMA in glow, no shadow
                 glassRow(y, 224, bx, bx + BW, py0, py1);
-                textC(y, cr.role, bx + BW / 2, py0 + 7, AMBER, cA);
+                textC(y, cr.role ? cr.role : r8lang::T(r8lang::CR_SOFTWARE), bx + BW / 2, py0 + 7, AMBER, cA);
                 textC(y, cr.name, bx + BW / 2, py0 + 19, CREAM, cA);
                 outputRow(hstx_getlineFromFramebuffer(y), inA);
             }
@@ -3125,6 +3168,7 @@ namespace riga8splash
         }
         freeBackers();
         HZ = 140;
+        ClearScreen(CBLACK);
         waitForNoButtonPress(); // the wake-up press must not act on the menu
     }
 } // namespace riga8splash
@@ -3873,6 +3917,8 @@ static bool startRom(char *dir, char *name, char *rompath)
 {
 #if RIGA8_BRANDING && HSTX
     s_playedSinceBoot = true;
+    if (strcmp(dir, "/") == 0)
+        dir++; // the card's root from the browser: "/x.nes" as from the home, not "//x.nes" (twice in TURPINĀT)
 #endif
     errorInSavingRom = false;
     skipRebootAfterMenu = false;
@@ -4660,7 +4706,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
             const Frens::Recent::Entry &e = list->items[i];
             // File name only, never the directory. A name too long for the
             // column scrolls, but only on the highlighted row.
-            const char *name = Frens::Recent::displayName(e);
+            const char *name = gridName(Frens::Recent::displayName(e));
             const char *src = (i == selected) ? name + scroll : name;
             snprintf(linebuf, sizeof(linebuf), "%-*.*s%s", fieldw, fieldw, src,
                      (i == flashedIdx) ? R8T(RG_READY_TAG, "_[READY]") : "");
@@ -4716,7 +4762,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
             {
                 putText(0, ENDROW + 3, R8T(RG_I_INFO, "START :Info"), settings.fgcolor, settings.bgcolor);
             }
-            snprintf(linebuf, sizeof(linebuf), "%s_____:Back", buttonLabel2);
+            snprintf(linebuf, sizeof(linebuf), R8T(I_BACK, "%s_____:Back"), buttonLabel2);
             putText(0, SCREEN_ROWS - 1, linebuf, settings.fgcolor, settings.bgcolor);
         }
         // Not DrawScreen(): that stamps the rom browser footer over these rows.
@@ -4827,7 +4873,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
             // Same cadence as the browser's horizontal scroll of the selected
             // row. Resets to 0 as soon as the rest fits, so it never runs off
             // the end of the name.
-            const char *p = Frens::Recent::displayName(list->items[selected]);
+            const char *p = gridName(Frens::Recent::displayName(list->items[selected]));
             scroll = ((int)strlen(p + scroll) >= fieldw) ? scroll + 1 : 0;
         }
     }
@@ -6132,7 +6178,7 @@ int showSettingsMenu(bool calledFromGame)
                 putText(1, row, label, CBLACK, CWHITE);
                 if (!action && value && value[0])
                 {
-                    int vc = 23, ll = (int)strlen(label);
+                    int vc = SCREEN_COLS - 17, ll = (int)strlen(label); // 16 cells for the value
                     if (vc < ll + 3)
                         vc = ll + 3;
                     char v[MAX_SCREEN_COLS + 1];
@@ -7756,7 +7802,6 @@ namespace riga8v2
     // On the card: the language was chosen once (the first power-on's language page). The
     // settings' flags are full, and this belongs to the card as much as to the console.
     static const char *WELCOME_MARK = "/.riga8_welcome";
-    static bool s_homeOk = false; // the home ran here: B at the card's root goes back to it
     int tvMode = 0;
 
     static bool welcomeDone()
@@ -7843,15 +7888,15 @@ namespace riga8v2
                 while (1)
                     tight_loop_contents();
             }
-            s_homeOk = false;
             return 0;
         }
-        s_homeOk = true;
 #if PICO_RP2350
         if (wavplayer::isPlaying() && lastWavPath[0])
             r8home::setMusicPlaying(lastWavPath);
 #endif
         bool armed = false; // the press that brought us here must not act
+        int armWait = 0;
+        DWORD stuck = 0; // held for 2 s without a break as the home opened: taken as not there until let go
         DWORD prevHeld = 0;
         int lastInput = Menu_LoadFrame();
         bool redraw = false; // draw the next frame even if the reader page is still
@@ -7877,12 +7922,17 @@ namespace riga8v2
             }
             DWORD pad = 0;
             RomSelect_PadState(&pad);
-            const DWORD held = s_menuHeld;
+            stuck &= s_menuHeld;
             if (!armed)
             {
-                armed = held == 0;
+                // a shorted button, or a pad lying on one, must not lock the home on both pads
+                armed = s_menuHeld == 0 || ++armWait > 120;
+                if (armed)
+                    stuck = s_menuHeld, armWait = 0;
                 pad = 0;
             }
+            const DWORD held = s_menuHeld & ~stuck;
+            pad &= ~stuck;
             // a button pressed while another is held: only the new one (the D-pad repeats)
             pad &= ~(prevHeld & ~(DWORD)(UP | DOWN | LEFT | RIGHT));
             prevHeld = held;
@@ -8306,7 +8356,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
             settings.horzontalScrollIndex = 0;
             if (!coverView())
             {
-                putText(3, settings.selectedRow, selectedRomOrFolder, settings.fgcolor, settings.bgcolor);
+                putText(3, settings.selectedRow, gridName(selectedRomOrFolder), settings.fgcolor, settings.bgcolor);
                 putText(SCREEN_COLS - 1, settings.selectedRow, " ", settings.bgcolor, settings.bgcolor);
             }
             // if ((PAD1_Latch & Y) == Y)
@@ -8414,7 +8464,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                 {
 
 #if RIGA8_BRANDING && HSTX
-                    if (strcmp(settings.currentDir, "/") == 0 && riga8v2::s_homeOk)
+                    if (strcmp(settings.currentDir, "/") == 0)
                     {
                         backHome = true; // B at the card's root: the home screen
                         break;
@@ -8640,7 +8690,8 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
         {
             if ((frameCount % 30) == 0)
             {
-                if (strlen(selectedRomOrFolder + settings.horzontalScrollIndex) >= VISIBLEPATHSIZE)
+                const char *name = gridName(selectedRomOrFolder);
+                if (strlen(name + settings.horzontalScrollIndex) >= VISIBLEPATHSIZE)
                 {
                     settings.horzontalScrollIndex++;
                 }
@@ -8648,7 +8699,7 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
                 {
                     settings.horzontalScrollIndex = 0;
                 }
-                putText(3, settings.selectedRow, selectedRomOrFolder + settings.horzontalScrollIndex, settings.fgcolor, settings.bgcolor);
+                putText(3, settings.selectedRow, name + settings.horzontalScrollIndex, settings.fgcolor, settings.bgcolor);
                 putText(SCREEN_COLS - 1, settings.selectedRow, " ", settings.bgcolor, settings.bgcolor);
             }
         }
@@ -8687,6 +8738,12 @@ void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, 
     if (startRecent)
     {
         printf("Recent: launching '%s'\n", recentLaunchPath ? recentLaunchPath : "(null)");
+#if RIGA8_BRANDING && HSTX
+        // Music from the home stops here, as in the browser: its 1.5 KB buffer in the middle of a
+        // 2 MB PSRAM (R1) leaves no block in one piece for a 1.3 MB game, and it would go on in PAUZE.
+        wavplayer::reset();
+        lastWavPath[0] = '\0';
+#endif
         showLoadingScreen();
         char *slash = recentLaunchPath ? strrchr(recentLaunchPath, '/') : nullptr;
         if (slash)

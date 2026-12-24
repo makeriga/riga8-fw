@@ -122,14 +122,15 @@ namespace r8ui
         // dashes: length and fill shrink toward the right edge
         int x = brk + 4;
         int k = 0;
-        const int drift = (scroll >> 8) % 24;
-        while (x < W)
+        // out and back: the dashes shrink to the right, so no wrap could be seamless
+        const int saw = (scroll >> 8) % 48, drift = saw < 24 ? saw : 47 - saw;
+        while (x - drift < W)
         {
             const int left = W - x;
             int len = 2 + left * 16 / W;           // 18 px near the break, 2 px at the edge
             int gap = 3 + (W - left) * 6 / W;
             int x0 = x - drift + lean, x1 = x0 + len;
-            for (int xx = x0 < 0 ? 0 : x0; xx < x1 && xx < W; xx++)
+            for (int xx = x0 < brk + lean ? brk + lean : x0; xx < x1 && xx < W; xx++) // never over the white bar
                 blendPx(xx, AMBER, a);
             x += len + gap + (int)(bandHash(row * 31u + k++) & 1);
         }

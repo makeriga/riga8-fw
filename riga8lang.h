@@ -85,6 +85,7 @@ namespace r8lang
     X(CB_NO_PREVIEW, "NAV ATTĒLA", "NO PREVIEW")                                                           \
     X(CB_HINTS, "%s ATPAKAĻ  %s SPĒLĒT  IZVĒLE IESTATĪJUMI  SĀKT VAIRĀK",                                  \
       "%s BACK  %s PLAY  SELECT MENU  START INFO")                                                          \
+    X(CB_FHINTS, "%s ATPAKAĻ  %s ATVĒRT  IZVĒLE IESTATĪJUMI", "%s BACK  %s OPEN  SELECT MENU")            \
     X(CB_DHINTS, "%s ATPAKAĻ  %s SPĒLĒT  AUGŠUP/LEJUP RITINĀT", "%s BACK  %s PLAY  UP/DOWN SCROLL")          \
     /* ---- home screen: the section map, rows and shelves (docs/CONSOLE.md) */                           \
     X(HM_SEC_HOME, "SĀKUMS", "HOME")                                                                       \
@@ -126,9 +127,9 @@ namespace r8lang
     X(PG_MODE_SOLO, "SPĒLĒT", "PLAY")                                                                      \
     X(PG_MODE_SOLO2, "VIENAM", "ONE PLAYER")                                                               \
     X(PG_MODE_COOP, "SPĒLĒT KOPĀ", "PLAY TOGETHER")                                                        \
-    X(PG_MODE_VERSUS, "SPĒLĒT DIVATĀ", "PLAY HEAD TO HEAD")                                                \
+    X(PG_MODE_VERSUS, "SPĒLĒT DIVATĀ", "HEAD TO HEAD")                                                     \
     X(PG_MODE_TURNS, "PA KĀRTAI", "TAKE TURNS")                                                            \
-    X(PG_MODE_CPU, "VIENS PRET CPU", "ONE AGAINST THE CPU")                                                \
+    X(PG_MODE_CPU, "VIENS PRET CPU", "VS THE CPU")                                                         \
     X(PG_HOW, "KĀ SPĒLĒT", "HOW TO PLAY")                                                                  \
     X(HM_STOP, "APTURĒT", "STOP")                                                                          \
     X(HM_SONG, "DZIESMA", "SONG")                                                                          \
@@ -254,7 +255,7 @@ namespace r8lang
     X(SV_HINT_OPEN, "AUGŠUP/LEJUP IET  %s ATVĒRT", "UP/DOWN MOVE  %s OPEN")                             \
     X(SV_HINT_CHANGE, "AUGŠUP/LEJUP IET  KREISI/LABI MAINĪT", "UP/DOWN MOVE  LEFT/RIGHT CHANGE")     \
     X(SV_HINT_BACK, "%s ATPAKAĻ", "%s BACK")                                                             \
-    X(SV_HINT_BACK_SAVE, "%s ATPAKAĻ  IZVĒLE: SAGLABĀT", "%s BACK  SELECT GO_TO_SAVE")                  \
+    X(SV_HINT_BACK_SAVE, "%s ATPAKAĻ  IZVĒLE UZ_SAGLABĀT", "%s BACK  SELECT GO_TO_SAVE")                  \
     X(SV_QUIT_GAME, "IZIET NO SPĒLES", "QUIT GAME")                                                        \
     X(SV_BACK_TO_MENU, "ATPAKAĻ", "BACK")                                                                  \
     X(SV_RESET_GAME, "SĀKT SPĒLI NO JAUNA", "RESTART GAME")                                                 \
@@ -292,7 +293,7 @@ namespace r8lang
     X(SV_BUTTONS, "POGU IZKĀRTOJUMS", "BUTTON LAYOUT")                                                     \
     X(SV_OVERSCAN, "MALAS IZVĒLNĒ", "MENU EDGES")                                                          \
     X(SV_OVERSCAN_ROWS, "RINDAS", "ROWS")                                                                  \
-    X(SV_OVERSCAN_BOTH, "RINDAS UN KOLONNAS", "ROWS AND COLUMNS")                                          \
+    X(SV_OVERSCAN_BOTH, "RINDAS+KOLONNAS", "ROWS AND COLUMNS")                                          \
     X(SV_FRAMESKIP, "KADRU IZLAIŠANA", "FRAME SKIP")                                                       \
     X(SV_AUDIO, "SKAŅA", "SOUND")                                                                          \
     X(SV_EXT_AUDIO, "ĀRĒJĀ SKAŅA", "EXTERNAL SOUND")                                                       \
@@ -311,7 +312,7 @@ namespace r8lang
     X(SVD_FDS_AUTOINSERT, "DISKS IEKŠĀ JAU SĀKUMĀ", "THE DISK IS IN FROM THE START")                        \
     X(SVD_FDS_AUTOSWAP, "SPĒLE PATI MAINA DISKA PUSI", "THE GAME TURNS THE DISK ITSELF")                    \
     X(SVD_FDS_SELECT, "IZŅEMT VAI IELIKT DISKU", "EJECT OR INSERT THE DISK")                                \
-    X(SVD_BOOTSEL, "PĀRSTARTĒT PROGRAMMAS IERAKSTEI", "RESTART TO FLASH NEW FIRMWARE")                     \
+    X(SVD_BOOTSEL, "PĀRSTARTĒT PROGRAMMAS IERAKSTĪŠANAI", "RESTART TO FLASH NEW FIRMWARE")                     \
     X(SVD_PADTEST, "PĀRBAUDĪT PULTS POGAS", "TEST THE CONTROLLER BUTTONS")                                  \
     X(SVD_RECENT, "SPĒLĒT KĀDU NO NESEN SPĒLĒTAJĀM", "PLAY A RECENT GAME AGAIN")                            \
     X(SVD_SPRITE_LIMIT, "IZSL.: MAZĀK MIRGO, RETAS KĻŪDAS", "OFF: LESS FLICKER, RARE GLITCHES")              \
@@ -359,7 +360,7 @@ namespace r8lang
     X(DLG_YESNO, "%s NĒ  %s JĀ", "%s NO  %s YES") \
     X(SS_LINE_SLOT, "VIETA %d____: %s%s", "SLOT %d_____: %s%s") \
     X(SS_LINE_QUICK, "ĀTRĀ VIETA_: %s%s", "QUICK SLOT__: %s%s") \
-    X(SS_LINE_AUTO, "AUTOMĀTISKĀ: %s - %s%s", "AUTO SAVE___: %s - %s%s") \
+    X(SS_LINE_AUTO, "AUTOMĀTISKĀ: %s, %s%s", "AUTO SAVE___: %s - %s%s") \
     X(SS_JUST_SAVED, " SAGLABĀTS", " SAVED") \
     X(SS_BTN_OVERWRITE, "%s:ATCELT  %s:AIZSTĀT", "%s:CANCEL  %s:REPLACE") \
     X(SS_BTN_DELETE, "%s:ATCELT  %s:DZĒST", "%s:CANCEL  %s:DELETE") \
@@ -369,8 +370,8 @@ namespace r8lang
     X(SS_I_LOAD, "SĀKT__:IELĀDĒT", "START_:LOAD") \
     X(SS_I_PAUSE, "ĀTRĀ VIETA ARĪ PAUZĒ:", "THE QUICK SLOT IS ALSO IN PAUSE:") \
     X(SS_I_PAUSE2, "IZVĒLE + SĀKT SPĒLES LAIKĀ", "SELECT + START DURING A GAME") \
-    X(SS_AUTO_ON_FAILED, "NEIZDEVĀS IESLĒGT AUTOMĀTISKO SAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE ON.") \
-    X(SS_AUTO_OFF_FAILED, "NEIZDEVĀS IZSLĒGT AUTOMĀTISKO SAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE OFF.") \
+    X(SS_AUTO_ON_FAILED, "NEIZDEVĀS IESLĒGT AUTOSAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE ON.") \
+    X(SS_AUTO_OFF_FAILED, "NEIZDEVĀS IZSLĒGT AUTOSAGLABĀŠANU.", "COULD NOT TURN AUTOMATIC SAVE OFF.") \
     X(SV_USB_DRIVE, "USB DISKS", "USB DRIVE") \
     X(SVD_USB_DRIVE, "SD KARTE DATORĀ PA USB VADU", "THE SD CARD ON A PC OVER USB") \
     X(SVD_EXT_AUDIO, "SKAŅA PA ĀRĒJO IZEJU", "SOUND ON THE LINE OUT") \

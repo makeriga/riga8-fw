@@ -547,9 +547,7 @@ namespace r8home
         size_t n = 0;
         for (; p < ext && n + 1 < cap; p++)
         {
-            char c = (*p == '-' || *p == '_') ? ' ' : *p;
-            if ((uint8_t)c >= 0x80)
-                continue; // file names are in the card's code page, not UTF-8
+            char c = (*p == '-' || *p == '_') ? ' ' : *p; // UTF-8 (FF_LFN_UNICODE 2): the small Latvian letters are drawn as capitals
             out[n++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
         }
         out[n] = 0;
@@ -1207,8 +1205,13 @@ namespace r8home
         s_crc.pos += got;
         if (got < (UINT)CRC_SLICE || s_crc.pos >= g.size)
         {
+            const Item me = {IT_GAME, (uint16_t)gi};
+            const uint32_t was = (uint32_t)itemKey(me);
             g.crc = s_crc.crc;
             g.state = ST_CRC;
+            for (uint32_t &k : s_nav.key) // its key is its CRC now: the rows still find it
+                if (k == was)
+                    k = (uint32_t)itemKey(me);
             s_crc.game = -1;
             if (!g.extra || g.tv)
                 s_idxDirty = true;
@@ -1580,6 +1583,10 @@ namespace r8home
         for (int k = 0; k < s_nOrder; k++)
             if (s_games[s_order[k]].shelf >= 0)
                 shelfN[s_games[s_order[k]].shelf]++;
+        // the row in focus stays while the catalog is being read, whatever its rank has become
+        const int fsh = s_nav.level == LV_ROWS ? oldKind - RK_SHELF0 : -1;
+        if (fsh >= 0 && fsh < N_SHELVES && shelfN[fsh])
+            shelfRow[fsh] = true;
         for (int n = 0; n < SHELF_ROWS_MAX; n++)
         {
             int best = -1;
@@ -3248,8 +3255,8 @@ namespace r8home
         cardSize(256, fw0, fh0);
         cardSize(0, uw0, uh0);
         const int cy = ly + CARD_DY; // the focused card's top; the others stand at its middle
-        if (y < cy - 2 || (r > o && y >= cy + (fh0 * v.open >> 8)))
-            return; // a row under the open one is its label only
+        if (y < cy - 2 || (r > o && y >= cy + (fh0 * v.open >> 8)) || (r < o && !v.open))
+            return; // a row under the open one is its label only, one above it is gone
         const int fw = v.focusW, lift = (fh0 - uh0) / 2;
         const int shown = r == o ? 128 + v.open / 2 : v.open; // the row that opens comes up as the last one goes
         int x = ROW_X0 - (v.scroll8 >> 8) + v.bump;
@@ -3427,8 +3434,8 @@ namespace r8home
                 const bool book = it && it->kind == IT_BOOK;
                 const bool game = it && it->kind == IT_GAME && !tv;
                 const bool song = it && it->kind == IT_MUSIC;
-                const bool playing = song && s_musicPlaying[0] &&
-                                     strstr(s_musicPlaying, poolStr(s_songs[it->ref].file)) != nullptr;
+                const char *leaf = strrchr(s_musicPlaying, '/'); // the whole name: "1.wav" is not "11.wav"
+                const bool playing = song && leaf && strcmp(leaf + 1, poolStr(s_songs[it->ref].file)) == 0;
                 h[n++] = {'A', T(tv ? TV_WATCH : (book ? RD_READ : (song ? (playing ? HM_STOP : HM_PLAY) : (game ? HM_PLAY : HM_OPEN))))};
                 h[n++] = {'B', T(HINT_BACK)};
                 if (game)
@@ -3552,6 +3559,8 @@ namespace r8home
         }
     }
 
+    // how much wider than its label the first button is, when there is room for it
+    static int s_pageWide = 40;
     static const int PAGE_DESC_Y = 110, PAGE_DESC_LINES = 4, PAGE_LINE_H = 11, PAGE_BTN_Y = 160;
 
     // The game's modes as buttons, the two-player ones first when two pads are in
@@ -3595,11 +3604,13 @@ namespace r8home
         }
         if (s_nPageBtn == 0)
             s_pageBtn[s_nPageBtn++] = {R8INFO_MODE_NONE, (int16_t)r8lang::HM_PLAY}; // no modes known
-        // both labels must fit with KĀ SPĒLĒT on the line (292 px): else the first one only
+        // both labels must fit with KĀ SPĒLĒT on the line (292 px): the first button gives up its
+        // extra width, and only then the second one goes
         int w = 0;
         for (int k = 0; k < s_nPageBtn; k++)
-            w += buttonWidth(r8lang::T((r8lang::Id)s_pageBtn[k].label), k == 0) + (k == 0 ? 40 : 0) + 6;
+            w += buttonWidth(r8lang::T((r8lang::Id)s_pageBtn[k].label), k == 0) + 6;
         w += buttonWidth(r8lang::T(r8lang::PG_HOW), false);
+        s_pageWide = w + 40 <= 292 ? 40 : 0;
         if (w > 292 && s_nPageBtn > 1)
             s_nPageBtn = 1;
         s_pageBtn[s_nPageBtn++] = {-1, (int16_t)r8lang::PG_HOW};
@@ -3665,7 +3676,7 @@ namespace r8home
                     a = clampi(256 - (wy0 - ly) * 40, 0, 256);
                 if (ly + 9 > wy1)
                     a = clampi((wy1 - ly) * 30, 0, 256);
-                if (y >= wy0)
+                if (y >= wy0 - 2) // with the accents of the first line
                     etext(y, s_pageText[k], 14, ly, mix(SILK, BLACK, 51), 1, a * ta >> 8);
             }
         }
@@ -3677,7 +3688,7 @@ namespace r8home
             {
                 const char *lab = r8lang::T((r8lang::Id)s_pageBtn[k].label);
                 const bool first = k == 0;
-                const int w = buttonWidth(lab, first) + (first ? 40 : 0);
+                const int w = buttonWidth(lab, first) + (first ? s_pageWide : 0);
                 button(y, x + (s_pageFocus == k ? s_heroBump : 0), PAGE_BTN_Y, lab, s_pageFocus == k, first, first ? w : 0);
                 x += w + 6;
             }
@@ -3795,8 +3806,8 @@ namespace r8home
             int ctl;
             r8lang::Id text;
         };
-        static const Line LINES[] = {{PC_UP, r8lang::PG_DPAD}, {PC_A, r8lang::PG_A}, {PC_B, r8lang::PG_B},
-                                     {PC_START, r8lang::PG_START}, {PC_SELECT, r8lang::PG_SELECT}};
+        static const Line LINES[] = {{PC_UP, r8lang::PG_DPAD}, {PC_B, r8lang::PG_B}, {PC_A, r8lang::PG_A},
+                                     {PC_SELECT, r8lang::PG_SELECT}, {PC_START, r8lang::PG_START}};
         for (int k = 0; k < 5; k++)
         {
             const int ly = LY + k * LP;
@@ -4273,8 +4284,12 @@ namespace r8home
         {
             const RowDef &rd = s_rows[r];
             RowView &v = s_view[rd.kind];
-            if (v.y8 == ROW_NEW) // it comes up into its place
+            if (v.y8 == ROW_NEW) // it comes up into its place, already at its card (back from a game)
+            {
                 v.y8 = (rowLabelTarget(r) + 16) * 256, v.open = r == openRow() ? 256 : 0;
+                v.scroll8 = (rowFirstVisible(r) * CARD_PITCH) << 8;
+                v.fpos8 = clampi(s_nav.pos[rd.kind], 0, rd.count - 1) << 8;
+            }
             v.y8 = easeTo(v.y8, rowLabelTarget(r) * 256, 4, 256);
             v.open = easeTo(v.open, r == openRow() ? 256 : 0, 4, 2);
             // half the way each time: a held button (a card every 40 ms) never pushes the focus off the screen
@@ -4428,8 +4443,11 @@ namespace r8home
             if (r8read::work())
                 return true;
         }
-        if (s_screen == SCR_PAGE && s_pageLang != r8lang::current)
+        // (a page opened before its game was known waits for it: wantHero reads it, below)
+        if (s_screen == SCR_PAGE && s_pageLang != r8lang::current && known(s_pageGame))
         {
+            if (s_pageLang < 0 && s_pageFocus == 0)
+                findSimilar(), pageButtons();
             loadPageText();
             return true;
         }

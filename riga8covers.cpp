@@ -157,6 +157,7 @@ namespace r8covers
     static uint8_t s_dirEnc[28];
     static uint8_t s_counter[12];
     static uint8_t s_hint[64];
+    static uint8_t s_fhint[64]; // a folder is highlighted
     static uint8_t s_dhint[64];
     static int s_lang = -1; // the language the card and labels were made in
     static Entry *s_ent = nullptr;
@@ -761,7 +762,9 @@ namespace r8covers
         if (tagText(t, "name", v, sizeof(v)))
             c.nTitle = wrapShort(v, c.title, 2);
         char genre[48] = "";
-        if (tagText(t, "genre", v, sizeof(v)))
+        // <genre> is English only: not on the Latvian screens for our own games (they have a <shelf>)
+        const bool ours = r8lang::current == r8lang::LV && tagText(t, "shelf", v, sizeof(v)) && v[0];
+        if (!ours && tagText(t, "genre", v, sizeof(v)))
         {
             snprintf(genre, sizeof(genre), "%s", v);
             setLine(c.genre, DCOLS, v);
@@ -1239,6 +1242,8 @@ namespace r8covers
         // B first: left to right as on the pad
         snprintf(s, sizeof(s), r8lang::T(r8lang::CB_HINTS), b, a);
         hintEncode(s, s_hint, sizeof(s_hint));
+        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_FHINTS), b, a);
+        hintEncode(s, s_fhint, sizeof(s_fhint));
         snprintf(s, sizeof(s), r8lang::T(r8lang::CB_DHINTS), b, a);
         hintEncode(s, s_dhint, sizeof(s_dhint));
     }
@@ -1936,7 +1941,8 @@ namespace r8covers
         previewRow(y, frame);
         infoRow(y);
         stripRow(y);
-        hintRow(y, s_hint, FOOT);
+        auto *e = entryAt(s_sel);
+        hintRow(y, e && e->IsDirectory ? s_fhint : s_hint, FOOT);
     }
 
     bool gameTitle(uint32_t crc, const char *romPath, char *out, size_t cap)
@@ -1975,13 +1981,7 @@ namespace r8covers
         if (!found && romPath && romPath[0])
         {
             const char *file = strrchr(romPath, '/');
-            prettyName(file ? file + 1 : romPath, out, cap);
-            // file names are code page bytes, not UTF-8: keep the ASCII only
-            size_t n = 0;
-            for (size_t i = 0; out[i]; i++)
-                if ((uint8_t)out[i] < 0x80)
-                    out[n++] = out[i];
-            out[n] = 0;
+            prettyName(file ? file + 1 : romPath, out, cap); // UTF-8, as the card's names are
             found = out[0] != 0;
         }
         return found;
