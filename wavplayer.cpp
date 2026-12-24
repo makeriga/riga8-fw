@@ -401,7 +401,8 @@ namespace wavplayer
         bool pcm_ok = (audio_format == 1) ||
                       (audio_format == 65534 && is_wave_extensible_pcm(&hdr[fmt_off], fmt_size));
 
-        if (!pcm_ok || channels != 2 || (bits_per != 16 && bits_per != 24) || sample_rate == 0 || data_size < 4)
+        // at least one whole frame: pump() could never play less
+        if (!pcm_ok || channels != 2 || (bits_per != 16 && bits_per != 24) || sample_rate == 0 || data_size < (bits_per == 24 ? 6u : 4u))
         {
             printf("WAV: Unsupported format %u %u ch %u bits %u Hz %u data_size\n", audio_format, channels, bits_per, sample_rate, data_size);
             Frens::f_free(hdr);
@@ -462,8 +463,8 @@ namespace wavplayer
      *
      * Behavior:
      * - Memory: Reads frames from the embedded buffer and loops at `start_frame`.
-     * - File: Reads chunked frames (up to 256 at a time). On reaching EOF or an
-     *   error, seeks to `start_frame` and continues looping.
+     * - File: Reads chunked frames (up to 256 at a time). On reaching EOF, seeks
+     *   to `start_frame` and continues looping; a read error stops the player.
      *
      * Requires `settings.flags.audioEnabled` to be true; otherwise returns.
      */
@@ -567,6 +568,7 @@ namespace wavplayer
         }
         else
         {
+            bool restarted = false; // the end was met with nothing read: once per call, then stop
             while (frames_to_push)
             {
                 uint32_t want_frames = std::min<uint32_t>(frames_to_push, 256);
@@ -582,16 +584,27 @@ namespace wavplayer
                 uint32_t bytes_to_read = std::min<uint32_t>(want_frames * g_wav.bytes_per_frame, bytes_avail);
                 UINT rd = 0;
                 FRESULT fr = f_read(&g_wav.fil, buf, bytes_to_read, &rd);
-                if (fr != FR_OK || rd == 0)
+                uint32_t got_frames = fr == FR_OK ? rd / g_wav.bytes_per_frame : 0;
+                if (got_frames == 0)
                 {
-                    // On error, attempt loop
+                    // The end of a file shorter than its header says: loop to the offset. A card
+                    // error (FatFs keeps returning it for this file), or nothing to read after
+                    // the loop either: the music stops. It must never spin here, the menu calls
+                    // this every frame.
+                    if (fr != FR_OK || restarted)
+                    {
+                        printf("WAV: stopped (error %d, %u bytes read)\n", fr, rd);
+                        g_wav.isplaying = false;
+                        g_wav.ready = false; // reset() closes the file
+                        return;
+                    }
+                    restarted = true;
                     g_wav.stream_pos_bytes = g_wav.start_frame * g_wav.bytes_per_frame;
                     f_lseek(&g_wav.fil, g_wav.data_start + g_wav.stream_pos_bytes);
                     continue;
                 }
+                restarted = false;
                 g_wav.stream_pos_bytes += rd;
-
-                uint32_t got_frames = rd / g_wav.bytes_per_frame;
 
 #if !HSTX
 #if EXT_AUDIO_IS_ENABLED
@@ -726,7 +739,11 @@ namespace wavplayer
                         int16_t l = pcm24_to_s16(p); p += 3;
                         int16_t r = pcm24_to_s16(p); p += 3;
                         l = apply_gain(l); r = apply_gain(r);
-                        EXT_AUDIO_ENQUEUE_SAMPLE(l, r);
+                        if (settings.flags.useExtAudio || hpConnected) {
+                            EXT_AUDIO_ENQUEUE_SAMPLE(l, r);
+                        } else {
+                            hstx_push_audio_sample(l, r); // a 24-bit file was silent over the video link
+                        }
                     }
                 }
                 frames_to_push -= got_frames;

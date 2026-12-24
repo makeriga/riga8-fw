@@ -108,7 +108,6 @@ uint32_t update_crc32(uint32_t crc, const uint8_t* data, UINT length) {
 /// @param filename The name of the file to compute the CRC32 for.
 /// @return The computed CRC32 checksum, or 0 on error.
 uint32_t compute_crc32(const char* filename, int offset, FSIZE_t &romsize) {
-    FATFS fs;
     FIL file;
     FRESULT res;
     UINT bytesRead;
@@ -121,8 +120,7 @@ uint32_t compute_crc32(const char* filename, int offset, FSIZE_t &romsize) {
         printf("Failed to open file: %d\n", res);
         return 0;
     }
-    auto fsize = f_size(&file);
-    romsize = fsize;
+    romsize = f_size(&file);
     // Skip the first 16 bytes
     res = f_lseek(&file, offset);
     if (res != FR_OK) {
@@ -130,13 +128,12 @@ uint32_t compute_crc32(const char* filename, int offset, FSIZE_t &romsize) {
         f_close(&file);
         return 0;
     }
-    if (!Frens::isPsramEnabled()) {
-        fsize = BUFFER_SIZE;
-    }
-    buffer = (uint8_t *)Frens::f_malloc(fsize);
+    // Always in small pieces: a buffer of the whole file panicked when a big rom found no
+    // free block of its size in one piece.
+    buffer = (uint8_t *)Frens::f_malloc(BUFFER_SIZE);
     // Read and compute CRC
     do {
-        res = f_read(&file, buffer, fsize, &bytesRead);
+        res = f_read(&file, buffer, BUFFER_SIZE, &bytesRead);
         if (res != FR_OK) {
             printf("Error reading file: %d\n", res);
             f_close(&file);

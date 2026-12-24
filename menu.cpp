@@ -30,6 +30,7 @@
 #include "riga8covers.h"
 #include "riga8home.h"
 #include "riga8cards.h"
+#include "riga8padtest.h"
 #include "riga8lang.h"
 #include "DefaultSS.h"
 #include <stdint.h>
@@ -1658,6 +1659,78 @@ static bool showOverclockWarning(uint32_t targetMHz, vreg_voltage targetVoltage)
 }
 
 // --- Controller Test screen (Settings > Controller Test) -------------------
+#if RIGA8_BRANDING && HSTX
+// PULTS PĀRBAUDE: both pads as they are built, with the presses of every button counted
+// (riga8padtest.h). It reads the same port states as the menus, once per frame.
+static uint16_t readTestPads(r8pad::Pad pads[2], bool opening)
+{
+    uint16_t merged = 0;
+    for (int i = 0; i < 2; i++)
+    {
+        r8pad::Pad &p = pads[i];
+        const uint16_t ext = nespad_states_ext[i];
+        const uint8_t type = nespad_padtype[i];
+        uint16_t v = (uint16_t)nespadMenuBits(ext, type); // A, B, SELECT ... RIGHT, X, Y
+        if (type == NESPAD_TYPE_SNES)
+            v |= ext & ((1u << r8pad::B_L) | (1u << r8pad::B_R)); // the same bits
+        const auto &gp = io::getCurrentGamePadState(i);
+        if (gp.isConnected())
+        {
+            using GB = io::GamePadState::Button;
+            static const struct
+            {
+                int usb; // the enum's type: its LEFT is the sign bit
+                uint8_t b;
+            } MAP[] = {{GB::A, r8pad::B_A}, {GB::B, r8pad::B_B}, {GB::SELECT, r8pad::B_SELECT}, {GB::START, r8pad::B_START},
+                       {GB::UP, r8pad::B_UP}, {GB::DOWN, r8pad::B_DOWN}, {GB::LEFT, r8pad::B_LEFT}, {GB::RIGHT, r8pad::B_RIGHT},
+                       {GB::X, r8pad::B_X}, {GB::Y, r8pad::B_Y}, {GB::L, r8pad::B_L}, {GB::R, r8pad::B_R}};
+            for (const auto &m : MAP)
+                if (gp.buttons & m.usb)
+                    v |= 1u << m.b;
+        }
+        // all eight at once is a broken cable (nespad.cpp reads it as nothing): shown, not counted
+        p.fault = (nespad_raw_ext[i] & 0xFF) == 0xFF;
+        p.connected = type != NESPAD_TYPE_UNKNOWN;
+        p.usb = gp.isConnected();
+        p.twelve = type == NESPAD_TYPE_SNES || p.usb;
+        r8pad::count(p, p.fault ? (uint16_t)(v | 0xFF) : v, opening);
+        merged |= v;
+    }
+    return merged;
+}
+
+static void showControllerTestScreen()
+{
+    constexpr int exitHoldFrames = 120; // 2 s at 60 fps
+    constexpr uint16_t selectUp = (1u << r8pad::B_SELECT) | (1u << r8pad::B_UP);
+    static r8pad::Pad pads[2]; // static: from PAUZE this runs on the game's stack
+    memset(pads, 0, sizeof(pads));
+    int hold = 0;
+    for (bool opening = true;; opening = false)
+    {
+        Menu_LoadFrame();
+        const uint16_t down = readTestPads(pads, opening);
+        hold = (down & selectUp) == selectUp ? hold + 1 : 0;
+        if (hold >= exitHoldFrames)
+            break;
+        for (int y = 0; y < r8ui::H; y++)
+        {
+            r8pad::row(y, pads, hold * 256 / exitHoldFrames);
+            r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
+        }
+    }
+    // The buttons that left the screen are let go before the menu sees them; not for ever, a
+    // pad with a button stuck down must not keep the console here.
+    for (int i = 0; i < 180; i++)
+    {
+        Menu_LoadFrame();
+        if (!readTestPads(pads, false))
+            break;
+    }
+    DWORD pad;
+    RomSelect_PadState(&pad); // what is still down is not a new press
+}
+#else
 // Shows a SNES-pad graphic that follows whichever input source was last
 // active, plus a status list of all sources. Reads the raw per-source globals
 // instead of RomSelect_PadState: the menu mask merges all sources, drops L/R,
@@ -1750,11 +1823,7 @@ static const char *ctUsbStatus(int idx)
     {
         return R8T(CT_NONE, "not connected");
     }
-#if RIGA8_BRANDING && HSTX
-    return R8T(CT_NES, "connected"); // no product names (other companies' marks) on screen
-#else
     return gp.GamePadName ? gp.GamePadName : R8T(CT_NES, "connected");
-#endif
 }
 
 struct CtButton
@@ -1905,19 +1974,11 @@ static void showControllerTestScreen()
             {
             case CT_SRC_GPIO1:
             case CT_SRC_GPIO2:
-#if RIGA8_BRANDING && HSTX
-                snprintf(line, sizeof(line), R8T(CT_TESTING, ""), active - CT_SRC_GPIO1 + 1, ctPadTypeName(padType));
-#else
                 snprintf(line, sizeof(line), "Testing: %s (%s)", ctSrcNames[active], ctPadTypeName(padType));
-#endif
                 break;
             case CT_SRC_USB1:
             case CT_SRC_USB2:
-#if RIGA8_BRANDING && HSTX
-                snprintf(line, sizeof(line), R8T(CT_TESTING_USB, ""), active - CT_SRC_USB1 + 1, ctUsbStatus(active - CT_SRC_USB1));
-#else
                 snprintf(line, sizeof(line), "Testing: %s %s", ctSrcNames[active], ctUsbStatus(active - CT_SRC_USB1));
-#endif
                 break;
             default:
                 snprintf(line, sizeof(line), "Testing: Wii Classic");
@@ -1945,12 +2006,6 @@ static void showControllerTestScreen()
                 continue;
             }
             bool on = (shown & b.mask) != 0;
-#if RIGA8_BRANDING && HSTX
-            if (b.mask == (1u << 2))
-                label = R8T(CT_SEL5, "[SEL]");
-            else if (b.mask == (1u << 3))
-                label = R8T(CT_STA5, "[STA]");
-#endif
             putText(b.col + padCol - 1, b.row, label, on ? CWHITE : settings.fgcolor, on ? CGREEN : settings.bgcolor);
         }
         if (padType == NESPAD_TYPE_UNKNOWN && (active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2))
@@ -1961,7 +2016,6 @@ static void showControllerTestScreen()
             putText(centerColClamped(strlen(note)), 10, note, settings.fgcolor, settings.bgcolor);
         }
 
-#if !(RIGA8_BRANDING && HSTX) // RĪGA-8: the pad and what it presses, nothing technical
         putText(1, 11, "Sources:", settings.fgcolor, settings.bgcolor);
         int row = 12;
 #if NES_PIN_CLK != -1
@@ -1981,9 +2035,8 @@ static void showControllerTestScreen()
 #if WII_PIN_SDA >= 0 and WII_PIN_SCL >= 0
         ctDrawSourceRow(row++, CT_SRC_WII, active, wiipad_is_connected() ? "connected" : "not detected");
 #endif
-#endif
 
-        if ((active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2) && !(RIGA8_BRANDING && HSTX))
+        if (active == CT_SRC_GPIO1 || active == CT_SRC_GPIO2)
         {
             // The 16 bits as they came off the data line: what the pad sent us,
             // before any interpretation. Tells a NES pad (top digit F) from a
@@ -2045,6 +2098,7 @@ static void showControllerTestScreen()
         merged = ctSampleSources(cur);
     } while (merged != 0);
 }
+#endif // RIGA8_BRANDING && HSTX
 
 #if FRENS_USB_MSC
 static void showLoadingScreen(const char *message, int framesToWait); // defined below
@@ -2443,7 +2497,7 @@ namespace riga8v2
         m.toast = nullptr;
     }
 
-    // The text grid's screen buffer, for the grid screens a card opens (pad test) in a game
+    // The text grid's screen buffer, for the grid screens a card opens in a game
     static bool s_ownGrid = false;
     static void gridBegin()
     {
@@ -2534,11 +2588,7 @@ namespace riga8v2
                 }
                 else if (focus == SET_PADTEST && (pad & A))
                 {
-                    gridBegin();
                     showControllerTestScreen();
-                    gridEnd();
-                    if (inGame)
-                        gridBegin(); // PAUZE frees it
                     settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic);
                     releaseAll(m);
                 }
@@ -6943,6 +6993,9 @@ int showSettingsMenu(bool calledFromGame)
         strcpy(working.currentDir, settings.currentDir);
         settings = working;
         FrensSettings::savesettings();
+#if ENABLE_VU_METER && defined(RIGA8_BOARD)
+        ledsSetLevel(settings.ledLevel); // "defaults" brings the lights back now, not at the next start
+#endif
         for (int k = 0; k < s_emuOptionCount; ++k)
         {
             if (s_emuOptions[k].set)
@@ -7861,6 +7914,7 @@ namespace riga8v2
                 riga8splash::credits();
                 armed = false;
                 redraw = true;
+                lastInput = Menu_LoadFrame(); // the time in there is not idle time
                 break;
             case r8home::ACT_SETTINGS:
             {
@@ -7878,7 +7932,7 @@ namespace riga8v2
                     leave = true;
                 }
                 armed = false;
-                lastInput = frame;
+                lastInput = Menu_LoadFrame(); // a fresh count: `frame` is from before the detour
                 break;
             }
             default:
@@ -7909,6 +7963,13 @@ namespace riga8v2
 #endif
 #if PICO_RP2350
             const bool playing = wavplayer::isPlaying();
+            if (lastWavPath[0] && !wavplayer::ready())
+            {
+                // the player gave up (a card error): the MŪZIKA row shows it
+                wavplayer::reset();
+                lastWavPath[0] = '\0';
+                r8home::setMusicPlaying(nullptr);
+            }
 #else
             const bool playing = false;
 #endif
@@ -7928,7 +7989,9 @@ namespace riga8v2
                     armed = false;
                     redraw = true;
                 }
-                lastInput = frame;
+                // a fresh count: `frame` is from before the screensaver, and a short tap to wake
+                // it would start it (or a TV channel) again at once
+                lastInput = Menu_LoadFrame();
             }
         }
 #if ENABLE_VU_METER && defined(RIGA8_BOARD)

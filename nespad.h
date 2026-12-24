@@ -18,7 +18,8 @@ extern uint8_t nespad_states[2];
 // Full 16-clock read in SNES serial order: bit0=B, 1=Y, 2=Select, 3=Start,
 // 4=Up, 5=Down, 6=Left, 7=Right, 8=A, 9=X, 10=L, 11=R (1 = pressed).
 // NES pads are auto-detected and only populate bits 0-7 (A,B,Select,Start,
-// dpad), identical to nespad_states[].
+// dpad), identical to nespad_states[]. A port that reads all eight buttons
+// pressed (a broken cable) gives 0 here; nespad_raw_ext[] shows it.
 extern uint16_t nespad_states_ext[2];
 // Raw 16-clock read per port, inverted so 1 = pressed, before NES/SNES
 // masking: bits 0-11 as above, bits 12-15 the trailing ID nibble (all ones

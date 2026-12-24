@@ -322,7 +322,6 @@ namespace r8lang
     X(SVD_PSRAM_OFF, "TESTS: BEZ PSRAM (PĀRSTARTĒ)", "TEST: WITHOUT PSRAM (RESTARTS)")                       \
     /* ---- controller test */                                                                              \
     X(CT_TITLE, "PULTS PĀRBAUDE", "CONTROLLER TEST")                                                       \
-    X(CT_PRESS, "NOSPIED JEBKURU POGU UZ PULTS", "PRESS ANY BUTTON ON A PAD")                                       \
     X(CT_EXIT, "LAI IZIETU, TURI IZVĒLE+AUGŠUP 2 S", "HOLD SELECT+UP 2 S TO LEAVE")                             \
     X(CT_PORT, "PULTS %c", "PAD %c")                                                                       \
     X(CT_NONE, "NAV PIESLĒGTA", "NOT CONNECTED")                                                           \
@@ -334,6 +333,10 @@ namespace r8lang
     X(CT_RIGHT, "PA LABI", "RIGHT")                                                                        \
     X(CT_SELECT, "IZVĒLE", "SELECT")                                                                       \
     X(CT_START, "SĀKT", "START")                                                                           \
+    X(CT_COUNT, "REIZES", "PRESSES")                                                                        \
+    X(CT_ONE_FRAME, "1 KADRS", "1 FRAME")                                                                   \
+    X(CT_ONE_NOTE, "1 KADRS: PIRKSTAM PAR ĪSU", "1 FRAME: TOO SHORT FOR A FINGER")                          \
+    X(CT_FAULT, "BOJĀTS VADS?", "BROKEN WIRE?")                                                             \
     /* ---- recently played */                                                                              \
     X(RG_TITLE, "NESEN SPĒLĒTĀS", "RECENTLY PLAYED")                                                       \
     X(RG_EMPTY, "VĒL NEKAS NAV SPĒLĒTS", "NOTHING PLAYED YET")                                              \
@@ -382,13 +385,6 @@ namespace r8lang
     X(PAL_D6, "KĀ DAŽI TELEVIZORI ATŠIFRĒ NTSC KRĀSAS.", "HOW SOME TV SETS DECODE NTSC COLOUR.") \
     X(PAL_D7, "KRĀSAS KĀ PARASTĀ NTSC TELEVIZORĀ, PIESĀTINĀTĀKAS NEKĀ SMOOTH.", "COLOURS AS ON A HOME NTSC TV, MORE SATURATED THAN SMOOTH.") \
     X(PAL_D8, "MAIGĀKAS KRĀSAS LCD UN OLED EKRĀNIEM.", "SOFTER COLOURS FOR LCD AND OLED SCREENS.") \
-    X(CT_TESTING, "PULTS %d: %s", "PAD %d: %s") \
-    X(CT_TESTING_USB, "USB PULTS %d: %s", "USB PAD %d: %s") \
-    X(CT_MOUSE, "PELE", "MOUSE") \
-    X(CT_PORT_PAD, "PULTS", "PAD") \
-    X(CT_DETECT, "12 POGU PULTIJ SPIED A, X, L VAI R", "12-BUTTON PAD: PRESS A, X, L OR R") \
-    X(CT_SEL5, "[IZV]", "[SEL]") \
-    X(CT_STA5, "[SĀK]", "[STA]") \
     X(USB_L1_SLEEP, "SD KARTE IR DATORĀ (DATORS GUĻ).", "SD CARD IS MOUNTED (COMPUTER ASLEEP).") \
     X(USB_L1, "SD KARTE IR PIESLĒGTA DATORAM.", "SD CARD IS MOUNTED ON YOUR COMPUTER.") \
     X(USB_L2, "KOPĒ VAI DZĒS FAILUS, TAD IZŅEM", "COPY OR DELETE FILES, THEN EJECT THE") \

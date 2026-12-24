@@ -180,6 +180,8 @@ namespace FrensSettings
         settings.flags.snesButtonLayout = 0; // default: NES layout, the buttons games have always used
         settings.flags.tateMode = 0; // default: vertical games turned upright for a normal monitor
         settings.flags.language = 0; // Latvian
+        settings.ledLevel = 0;       // default: medium lights
+        settings.gameMusic = 0;      // default: the games' music in their menus only
 #if RIGA8_BRANDING
         // RĪGA-8 (owner's choice): the CRT look (8:7, scanlines of the CRT type: the
         // scanlines and glow of a picture tube, hstx_crt.h) and video with sound.

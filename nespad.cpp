@@ -288,6 +288,13 @@ static uint16_t nespad_decode(int padnum)
   {
     nespad_padtype[padnum] = NESPAD_TYPE_UNKNOWN; // ID nibble gone: no longer a NES pad
   }
+  // All eight buttons at once is a fault, not a press: DATA shorted to ground, a pad without
+  // power or latch. Read as nothing pressed, or the other pad is blocked too (the menus look
+  // for new presses in both pads together). nespad_raw_ext[] keeps what came in.
+  if ((raw & 0x00FF) == 0x00FF)
+  {
+    return 0;
+  }
   return (uint16_t)(raw & 0x0FFF); // SNES pad: strip the ID bits
 }
 
