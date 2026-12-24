@@ -677,6 +677,16 @@ namespace r8covers
         return out[0] != 0;
     }
 
+    // A text that has a Latvian twin (`tagline`/`tagline_lv`, `desc`/`desc_lv`): the screen's
+    // language, else the other one.
+    static bool langText(const char *xml, const char *tag, char *out, size_t cap)
+    {
+        char lv[16];
+        snprintf(lv, sizeof(lv), "%s_lv", tag);
+        const bool isLv = r8lang::current == r8lang::LV;
+        return tagText(xml, isLv ? lv : tag, out, cap) || tagText(xml, isLv ? tag : lv, out, cap);
+    }
+
     static void layoutCard()
     {
         Card &c = *s_card;
@@ -756,7 +766,7 @@ namespace r8covers
             snprintf(genre, sizeof(genre), "%s", v);
             setLine(c.genre, DCOLS, v);
         }
-        if (tagText(t, "tagline", v, sizeof(v)))
+        if (langText(t, "tagline", v, sizeof(v)))
             c.nTag = wrapShort(v, c.tag, 2);
         else if (genre[0])
             c.nTag = wrapShort(genre, c.tag, 1);
@@ -814,7 +824,7 @@ namespace r8covers
             n += snprintf(info + n, sizeof(info) - n, "%s%s", n ? "  " : "", genre);
         setLine(c.info, TCOLS, info);
         layoutCard();
-        if (tagText(t, "desc", v, sizeof(v)))
+        if (langText(t, "desc", v, sizeof(v)))
         {
             // wrap twice: card width and details page width (v is modified by the first pass
             // only in line breaks, which both passes treat as spaces)
@@ -1518,7 +1528,8 @@ namespace r8covers
     // Description lines in a window [wy0, wy1), scrolled by off, edges faded.
     static void descRow(int y, const uint8_t (*lines)[DCOLS + 1], int n, int tx, int wy0, int wy1, int off, int alpha)
     {
-        if (y < wy0 || y >= wy1 || alpha <= 0)
+        // unscrolled, the first line's accents stand in the two rows above the window
+        if (y < wy0 - (off == 0 ? 2 : 0) || y >= wy1 || alpha <= 0)
             return;
         const int edge = LINE_H;
         int a = alpha;
@@ -1884,7 +1895,7 @@ namespace r8covers
             ty += LINE_H;
         }
         // the description in what is left of the column, then under the box art too
-        const int wy0 = ty + 6, wy1 = DFOOT - 8;
+        const int wy0 = ty + 7, wy1 = DFOOT - 8;
         if (wy1 - wy0 >= 2 * LINE_H)
         {
             int maxOff = c.nDDesc * LINE_H - (wy1 - wy0);
@@ -1893,7 +1904,7 @@ namespace r8covers
             if (s_dTarget > maxOff)
                 s_dTarget = maxOff;
             int off = s_dOff > maxOff ? maxOff : s_dOff;
-            if (y == wy0 - 3)
+            if (y == wy0 - 4)
             {
                 for (int x = DTX; x < 304; x++)
                     r8ui::blendPx(x, r8ui::PINK, 70 * fa >> 8);

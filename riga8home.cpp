@@ -51,6 +51,7 @@ namespace r8home
     // ------------------------------------------------------------------ sizes and places
     static const int MAX_GAMES = 400;
     static const int NAME_POOL = 24 * 1024;     // file names (and full paths of extra games)
+    static const int POOL_SPARE = 4 * 1024;     // of it for the channels, recent games, songs and books
     static const int MAX_ITEMS = 4 * MAX_GAMES + 64;
     static const int HERO_W = 256, HERO_H = 144;
     // One row of big cards is open at a time; the others are their labels. Every card is a box:
@@ -98,7 +99,8 @@ namespace r8home
     static const char *META = "/metadata/nes";
     static const char *IDX_PATH = "/metadata/nes/crc.idx";
     // The games folders, all listed: "/" is the card's root, where the release zip puts the games.
-    static const char *const ROM_DIRS[] = {"/roms/NES", "/NES", "/roms", "/"};
+    // It comes first: a big collection of a buyer's own must not leave ours out (MAX_GAMES).
+    static const char *const ROM_DIRS[] = {"/", "/roms/NES", "/NES", "/roms"};
     static const int N_ROM_DIRS = (int)(sizeof(ROM_DIRS) / sizeof(ROM_DIRS[0]));
     // A games folder as a path prefix: the root is "" (paths are "/<file>").
     static const char *romDirOf(int ix) { return strcmp(ROM_DIRS[ix], "/") == 0 ? "" : ROM_DIRS[ix]; }
@@ -779,7 +781,11 @@ namespace r8home
             {
                 if ((s_sc->fno.fattrib & (AM_DIR | AM_HID | AM_SYS)) || s_sc->fno.fname[0] == '.' || !romExt(s_sc->fno.fname))
                     continue;
-                Game *g = addGame(s_sc->fno.fname, false);
+                // room is kept for the channels and the recent games (and their names, the songs'
+                // and the books'), which are listed after these
+                Game *g = s_nGames < MAX_GAMES - MAX_TV - RECENTGAMES_MAX && s_poolUsed < NAME_POOL - POOL_SPARE
+                              ? addGame(s_sc->fno.fname, false)
+                              : nullptr;
                 if (!g)
                     break;
                 g->dirIx = (uint8_t)d;
@@ -990,7 +996,7 @@ namespace r8home
                     if (s_games[i].dirIx == d && strcasecmp(poolStr(s_games[i].file), slash + 1) == 0)
                         found = i;
             }
-            else
+            if (found < 0) // in another folder, or one scanFolder() had no room for
             {
                 for (int i = s_nMain; i < s_nGames; i++)
                     if (strcasecmp(poolStr(s_games[i].file), e.path) == 0)
@@ -1764,16 +1770,18 @@ namespace r8home
                                  ty + r * scale + scale - 1, c);
                 }
         }
-        // UTF-8 wrapped to cols, at most maxLines lines pitch apart; returns the lines drawn
+        // UTF-8 wrapped to cols, at most maxLines lines pitch apart, longer words broken with a
+        // hyphen (wrapText cuts them); returns the lines drawn
         int wrapped(const char *utf8, int x, int ty, int cols, int maxLines, int pitch, C3 c)
         {
-            static uint8_t e[64], lines[4 * 41]; // static: the menu's stack is small
-            int n = r8ui::encodeText(utf8, e, sizeof(e));
+            static uint8_t e[64], hy[80], lines[4 * 41]; // static: the menu's stack is small
+            int breaks;
             if (cols > 40)
                 cols = 40;
             if (maxLines > 4)
                 maxLines = 4;
-            int k = r8ui::wrapText(e, n, cols, maxLines, lines);
+            const int n = hyphenate(e, r8ui::encodeText(utf8, e, sizeof(e)), cols, hy, sizeof(hy), breaks);
+            int k = r8ui::wrapText(hy, n, cols, maxLines, lines);
             for (int i = 0; i < k; i++)
                 etext(lines + i * (cols + 1), (int)strlen((const char *)lines + i * (cols + 1)), x, ty + i * pitch, c, 1);
             return k;
@@ -4194,7 +4202,12 @@ namespace r8home
     // The reader's frame would be the same as the last one: no need to draw it (riga8-games #22)
     bool frameStill()
     {
-        return s_active && s_screen == SCR_READER && r8read::active() && !s_fadeDir && s_fade >= 256 && r8read::still();
+        // the fade the last frame was drawn at: the first one at full brightness is always drawn
+        // (r8read::still() may still remember the same page from before the fade)
+        static int lastFade = 0;
+        const bool full = lastFade >= 256;
+        lastFade = s_fade;
+        return s_active && s_screen == SCR_READER && r8read::active() && !s_fadeDir && s_fade >= 256 && r8read::still() && full;
     }
 
     static void goScreen(Screen s)
@@ -4518,12 +4531,20 @@ namespace r8home
         if (s_readerBook >= 0 && s_readerBook < s_nBooks)
         {
             Book &b = s_books[s_readerBook];
+            const r8read::Place was = b.place;
             if (!strcmp(r8read::lastSlug(), poolStr(b.slug)))
                 b.place = r8read::lastPlace();
             const int32_t key = itemKey({IT_BOOK, (uint16_t)s_readerBook});
             const int hs = heroSlotOf(key);
-            if (hs >= 0 && hs != s_heroCur && hs != s_heroPrev && !(s_job.key >= 0 && s_job.slot == hs))
-                s_hero[hs].key = -1; // the hero shows the plate of the part being read: again
+            // the hero shows the plate of the part being read: again when that is another one. The
+            // old picture stays on screen until tick() has faded it out (freeHeroSlot)
+            if (hs >= 0 && (was.valid != b.place.valid || strcmp(was.plate, b.place.plate) != 0))
+            {
+                if (s_job.key >= 0 && s_job.slot == hs)
+                    s_job.top = s_job.w = s_job.row = 0; // it was still being read: from the start
+                else
+                    s_hero[hs].key = -1;
+            }
             // TURPINĀT opens on the book just read
             s_nav.pos[RK_CONTINUE] = 0;
             s_nav.key[RK_CONTINUE] = (uint32_t)key;
