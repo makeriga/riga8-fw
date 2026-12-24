@@ -46,6 +46,15 @@ struct charCell
 #define AUTOSAVEFILEFORMAT SAVESTATEDIR "/%s/%08X/auto.sta"
 #define RECORDEDSAMPLEFILE "/soundrecorder.wav"
 #define DEFAULTSAMPLEFILEFORMAT "/Metadata/%s/sample.wav"
+// What a load function may answer besides 0 (loaded) and -1 (failed, the game is in pieces):
+// the file is no good and nothing was touched, so the game goes on (state.h)
+#ifndef LOADSTATE_REFUSED
+#define LOADSTATE_REFUSED (-2)
+#endif
+// "<path>.new": the spare copy state.cpp keeps while it replaces a state
+#ifndef STATE_SPARE_EXT
+#define STATE_SPARE_EXT ".new"
+#endif
 enum SaveStateTypes { NONE, SAVE, LOAD, SAVE_AND_EXIT, LOAD_AND_START };
 extern charCell *screenBuffer;
 #define screenbufferSize  (sizeof(charCell) * MAX_SCREEN_COLS * MAX_SCREEN_ROWS)
@@ -66,7 +75,7 @@ enum
     PAUSE_RESULT_HOME = 3,       // UZ SĀKUMU (as showSettingsMenu's "Quit game")
     PAUSE_RESULT_SAVESTATES = 4, // the save slots (SERVISS)
     PAUSE_RESULT_RESTART = 5,    // SĀKT NO JAUNA
-    PAUSE_RESULT_LOAD_FAILED = 6 // IELĀDĒT failed: the game is in pieces, home as before
+    PAUSE_RESULT_LOAD_FAILED = 6 // IELĀDĒT failed half-way: the game is in pieces, home
 };
 namespace riga8v2
 {

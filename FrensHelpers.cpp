@@ -859,6 +859,19 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         snprintf(fstype, fstypeSize, "%s %sSPI %7.2fGB Free:%7.2fGB", base, fatfsUsesPioSpi ? "PIO " : "", totalSpace / 1024.0 / 1024.0, freeSpace / 1024.0 / 1024.0);
     }
 
+    // The card could not be mounted: what the screen says about it. FatFs's number stays after it,
+    // for whoever is asked for help: 1 the card failed, 3 no answer from a card.
+    static void r8MountError([[maybe_unused]] FRESULT fr)
+    {
+#if RIGA8_BRANDING
+        if (fr == FR_NO_FILESYSTEM)
+            R8_ERROR(MSG_SD_FORMAT);
+        else
+            snprintf(ErrorMessage, ERRORMESSAGESIZE, "%s (%d)",
+                     r8lang::G(fr == FR_NOT_READY ? r8lang::MSG_NO_SD : r8lang::MSG_SD_CARD), fr);
+#endif
+    }
+
     // Initialize the SD card
     bool initSDCard()
     {
@@ -898,6 +911,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "SD card mount error: %d", fr);
             printf(" %s\n", ErrorMessage);
+            r8MountError(fr);
             return false;
         }
         printf("\n");
@@ -935,6 +949,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot change dir to / : %d", fr);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_SD_CARD);
             return false;
         }
         // for f_getcwd to work, set
@@ -946,6 +961,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot get current dir: %d", fr);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_SD_CARD);
             return false;
         }
         printf("Current directory: %s\n", str);
@@ -961,6 +977,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             {
                 snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot create dir %s: %d", GAMESAVEDIR, fr);
                 printf("%s\n", ErrorMessage);
+                R8_ERROR(MSG_SD_CARD);
                 return false;
             }
         }
@@ -991,6 +1008,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "SD card mount error: %d", fr);
             printf("%s\n", ErrorMessage);
+            r8MountError(fr);
             return false;
         }
         if (settings.currentDir[0] == 0 || f_chdir(settings.currentDir) != FR_OK)
@@ -1270,6 +1288,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, 40, "Cannot open %s:%d\n", selectdRom, fr);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_ROM_READ);
             selectdRom[0] = 0;
             return nullptr;
         }
@@ -1302,6 +1321,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             {
                 snprintf(ErrorMessage, 40, "Too big: %u KB, %u KB free", (unsigned)(filesize / 1024), availMem / 1024);
                 printf("%s\n", ErrorMessage);
+                R8_ERROR(MSG_TOO_BIG);
                 f_close(&fil);
                 selectdRom[0] = 0;
                 return nullptr;
@@ -1358,6 +1378,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             snprintf(ErrorMessage, 40, "Cannot allocate %llu bytes in PSRAM\n", filesize);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_NO_MEMORY);
             selectdRom[0] = 0;
             f_close(&fil);
             return nullptr;
@@ -1375,6 +1396,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             snprintf(ErrorMessage, 40, "Cannot read %s:%d\n", selectdRom, fr);
             selectdRom[0] = 0;
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_ROM_READ);
             Frens::f_free(pMem);
         }
         else
@@ -1383,6 +1405,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             {
                 snprintf(ErrorMessage, 40, "Read %d bytes, expected %d bytes\n", r, filesize);
                 printf("%s\n", ErrorMessage);
+                R8_ERROR(MSG_ROM_READ);
                 selectdRom[0] = 0;
                 Frens::f_free(pMem);
             }

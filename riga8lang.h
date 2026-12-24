@@ -38,6 +38,7 @@ namespace r8lang
     X(TOAST_NO_SAVE, "VĒL NEKAS NAV SAGLABĀTS", "NOTHING SAVED YET")                                        \
     X(TOAST_SAVE_FAILED, "NEIZDEVĀS SAGLABĀT", "COULD NOT SAVE")                                            \
     X(TOAST_LOAD_FAILED, "NEIZDEVĀS IELĀDĒT", "COULD NOT LOAD")                                             \
+    X(TOAST_LOAD_BAD, "SAGLABĀJUMS IR BOJĀTS", "THIS SAVE IS DAMAGED")                                      \
     /* ---- hint bar */                                                                                     \
     X(HINT_CHOOSE, "IZVĒLĒTIES", "CHOOSE")                                                                 \
     X(HINT_BACK, "ATPAKAĻ", "BACK")                                                                        \
@@ -202,9 +203,14 @@ namespace r8lang
     X(MSG_NOT_A_GAME, "ŠĪ NAV SPĒLE.", "THIS IS NOT A GAME.")                                               \
     X(MSG_LOADING, "IELĀDĒ...", "LOADING...")                                                              \
     X(MSG_SAVE_FOLDER, "NEVAR IZVEIDOT MAPI SAGLABĀŠANAI", "CANNOT MAKE THE SAVE FOLDER")                  \
-    X(MSG_NO_SD, "NAV SD KARTES", "NO SD CARD")                                                            \
+    X(MSG_NO_SD, "SD KARTE NAV ATRASTA", "NO SD CARD FOUND")                                                \
     X(MSG_SD_CARD, "SD KARTE NESTRĀDĀ", "THE SD CARD DOES NOT WORK")                                        \
+    X(MSG_SD_FORMAT, "SD KARTEI VAJAG FAT32 VAI EXFAT", "THE SD CARD MUST BE FAT32 OR EXFAT")               \
     X(MSG_TOO_BIG, "SPĒLE IR PĀRĀK LIELA", "THE GAME IS TOO BIG")                                           \
+    X(MSG_ROM_READ, "NEIZDEVĀS NOLASĪT SPĒLI", "COULD NOT READ THE GAME")                                   \
+    X(MSG_SAVE_READ, "NEIZDEVĀS NOLASĪT SAGLABĀTO", "COULD NOT READ THE SAVE")                              \
+    X(MSG_SAVE_WRITE, "NEIZDEVĀS SAGLABĀT SD KARTĒ", "COULD NOT SAVE TO THE SD CARD")                       \
+    X(MSG_UNSUPPORTED, "ŠIS FAILS TE NEDARBOJAS", "THIS FILE DOES NOT WORK HERE")                           \
     X(MSG_LAGRANGE, "ŠAI SPĒLEI VAJAG VAIRĀK ATMIŅAS", "THIS GAME NEEDS MORE MEMORY")                       \
     /* ---- save and load screen (SERVISS) */                                                               \
     X(SS_TITLE, "SAGLABĀT UN IELĀDĒT", "SAVE AND LOAD")                                                    \
@@ -225,7 +231,9 @@ namespace r8lang
     X(SS_ASK_OVERWRITE_AUTO, "AIZSTĀT AUTOMĀTISKO SAGLABĀJUMU?", "REPLACE THE AUTOMATIC SAVE?")              \
     X(SS_NO_QUICK, "ĀTRĀ SAGLABĀJUMA NAV", "THERE IS NO QUICK SAVE")                                        \
     X(SS_LOAD_FAILED, "NEIZDEVĀS IELĀDĒT. ATPAKAĻ UZ SĀKUMU.", "COULD NOT LOAD. BACK TO HOME.")              \
+    X(SS_LOAD_BAD, "SAGLABĀJUMS IR BOJĀTS.", "THIS SAVE IS DAMAGED.")                                       \
     X(SS_SAVE_FAILED, "NEIZDEVĀS SAGLABĀT.", "COULD NOT SAVE.")                                             \
+    X(SS_DELETE_FAILED, "NEIZDEVĀS IZDZĒST.", "COULD NOT DELETE.")                                          \
     X(SS_SAVED, "SAGLABĀTS.", "SAVED.")                                                                    \
     X(SS_LOADED, "IELĀDĒTS.", "LOADED.")                                                                   \
     X(SS_DELETED, "IZDZĒSTS.", "DELETED.")                                                                 \
@@ -410,7 +418,7 @@ namespace r8lang
     // Latvian letters as the control codes GRID_LATVIAN_FIRST.. (r8ui::gridRow draws them), so
     // strlen() is the width in cells. Valid until the language changes.
     static const int GRID_LATVIAN_FIRST = 14, GRID_LATVIAN_COUNT = 11;
-    static const int GRID_STORE = 6144; // bytes for one language's grid strings
+    static const int GRID_STORE = 7168; // bytes for one language's grid strings
     const char *G(Id id);
     // UTF-8 to the grid's bytes (for text built at run time); returns the length
     int gridEncode(const char *utf8, char *out, int max);

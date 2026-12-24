@@ -125,6 +125,14 @@ extern int maxRomSize;
 // 0, the default, keeps the listing as it was.
 extern int maxOversizeRomSize;
 extern char ErrorMessage[];
+// The error box at home shows ErrorMessage as it is: once the details are in the log, RĪGA-8 puts
+// its own line there, in the console's language (riga8lang.h).
+#if RIGA8_BRANDING
+#include "riga8lang.h"
+#define R8_ERROR(id) snprintf(ErrorMessage, ERRORMESSAGESIZE, "%s", r8lang::G(r8lang::id))
+#else
+#define R8_ERROR(id) ((void)0)
+#endif
 extern bool scaleMode8_7_;
 #if !HSTX
 extern std::unique_ptr<dvi::DVI> dvi_;

@@ -2673,9 +2673,17 @@ namespace riga8v2
                         break;
                     char *path = s_pausePath;
                     getQuickSavePath(path, sizeof(s_pausePath));
-                    const bool ok = loadfn(path) == 0;
-                    printf("PAUZE: load from %s %s\n", path, ok ? "done" : "failed");
-                    // a state that did not load leaves the game in pieces: home, as before
+                    const int loaded = loadfn(path);
+                    const bool ok = loaded == 0;
+                    printf("PAUZE: load from %s %s (%d)\n", path, ok ? "done" : "failed", loaded);
+                    if (loaded == LOADSTATE_REFUSED)
+                    {
+                        // found before the game was touched, so it goes on: a file that is no
+                        // good, or a card that is not there
+                        toast(m, r8lang::T(quickSaveExists() ? r8lang::TOAST_LOAD_BAD : r8lang::TOAST_LOAD_FAILED));
+                        break;
+                    }
+                    // a load that failed half-way leaves the game in pieces: home
                     result = ok ? PAUSE_RESULT_CONTINUE : PAUSE_RESULT_LOAD_FAILED;
                     if (!ok)
                         toast(m, r8lang::T(r8lang::TOAST_LOAD_FAILED));
@@ -3706,6 +3714,7 @@ uint32_t loadRomInPsRam(char *curdir, char *selectedRomOrFolder, char *rompath, 
     {
         snprintf(globalErrorMessage, 40, "Path too long: %s/%s", curdir, selectedRomOrFolder);
         printf("%s\n", globalErrorMessage);
+        R8_ERROR(MSG_ROM_READ);
         errorInSavingRom = true;
     }
     else
@@ -3996,6 +4005,39 @@ static bool ensureSaveStateDirectories(uint32_t crc)
     return true;
 }
 
+// Loads a state for the slot screen. A file that is no good is refused before the running game is
+// touched (LOADSTATE_REFUSED): the message says so and the game goes on. A load that failed
+// half-way: the game cannot go on (gameLost).
+// Returns true when the state was loaded.
+static bool loadStateOrSay(int (*loadstatefunc)(const char *path), const char *path, bool &gameLost)
+{
+    const int rc = loadstatefunc(path);
+    printf("Loading state %s: %d\n", path, rc);
+    if (rc == 0)
+        return true;
+    if (rc == LOADSTATE_REFUSED)
+    {
+        showMessageBox(Frens::fileExists(path) ? R8T(SS_LOAD_BAD, "This save state is damaged.")
+                                               : R8T(TOAST_LOAD_FAILED, "Cannot read the save state."), CRED);
+        return false;
+    }
+    showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
+    gameLost = true;
+    return false;
+}
+
+// Deletes a state, and a spare copy of it left by a power cut. True: it is gone.
+static bool deleteStateFile(const char *path)
+{
+    char spare[48];
+    snprintf(spare, sizeof(spare), "%s%s", path, STATE_SPARE_EXT);
+    f_unlink(spare); // almost never there
+    const FRESULT fr = f_unlink(path);
+    if (fr != FR_OK)
+        printf("Cannot delete %s: %d\n", path, fr);
+    return fr == FR_OK || fr == FR_NO_FILE;
+}
+
 /// @brief Shows the save state menu
 /// @param savestatefunc The function to call to save a state
 /// @param loadstatefunc The function to call to load a state
@@ -4038,18 +4080,9 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 ok = showDialogYesNo(R8T(SS_ASK_LOAD_QUICK, "Load quick save state?"));
                 if (ok)
                 {
-                    printf("Loading quick save from %s\n", tmppath);
-                    if (loadstatefunc(tmppath) == 0)
-                    {
-                        printf("Quick load successful\n");
-                        // showMessageBox("State loaded successfully.", settings.fgcolor);
-                    }
-                    else
-                    {
-                        printf("Quick load failed\n");
-                        showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
-                        saveStateLoadedOK = false;
-                    }
+                    bool gameLost = false;
+                    loadStateOrSay(loadstatefunc, tmppath, gameLost);
+                    saveStateLoadedOK = !gameLost;
                 }
             }
             else
@@ -4093,18 +4126,9 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 ok = showDialogYesNo(R8T(SS_ASK_LOAD_AUTO, "Load auto save state?"));
                 if (ok)
                 {
-                    printf("Loading auto save from %s\n", tmppath);
-                    if (loadstatefunc(tmppath) == 0)
-                    {
-                        printf("Auto load successful\n");
-                        // showMessageBox("State loaded successfully.", settings.fgcolor);
-                    }
-                    else
-                    {
-                        printf("Auto load failed\n");
-                        showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
-                        saveStateLoadedOK = false;
-                    }
+                    bool gameLost = false;
+                    loadStateOrSay(loadstatefunc, tmppath, gameLost);
+                    saveStateLoadedOK = !gameLost;
                 }
             }
         }
@@ -4334,21 +4358,15 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                     continue;
                 }
 
-                printf("Loading state  %s from slot %d\n", tmppath, selected);
-                if (loadstatefunc(tmppath) == 0)
+                bool gameLost = false;
+                if (loadStateOrSay(loadstatefunc, tmppath, gameLost) || gameLost)
                 {
-                    printf("Save state loaded from slot %d: %s\n", selected, tmppath);
-                    // showMessageBox("Loaded state from", CBLUE, tmppath, "Press any button to resume game.");
+                    saveStateLoadedOK = !gameLost;
                     exitMenu = true;
                     break;
                 }
-                else
-                {
-                    showMessageBox(R8T(SS_LOAD_FAILED, "State load failed. Returning to menu."), CRED);
-                    saveStateLoadedOK = false;
-                    exitMenu = true;
-                    break;
-                }
+                waitForNoButtonPress(); // the button that closed the message is not for the list
+                continue;
             }
             else if ((pad & SELECT) && !(pad & START))
             {
@@ -4376,14 +4394,16 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                         if (pad & A) // Confirm delete
                         {
                             printf("Deleting save state file: %s\n", tmppath);
-                            f_unlink(tmppath); // ignore result
-                            if (selected < MAXSAVESTATESLOTS)
-            saveslots[selected] = 0; // AUTOMĀTISKĀ is one past the array
-                            // showMessageBox("Save state deleted.", CBLUE);
-                            if (selected == MAXSAVESTATESLOTS)
+                            if (!deleteStateFile(tmppath))
                             {
-                                autosaveFileExists = false;
+                                showMessageBox(R8T(SS_DELETE_FAILED, "Failed to delete state."), CRED);
+                                waitForNoButtonPress(); // the button that closed the message
+                                break;
                             }
+                            if (selected < MAXSAVESTATESLOTS)
+                                saveslots[selected] = 0; // AUTOMĀTISKĀ is one past the array
+                            else
+                                autosaveFileExists = false;
                             break;
                         }
                         if (pad & B) // Cancel
