@@ -471,6 +471,8 @@ int main(int argc, char **argv)
             count(p[0], (1u << B_A) | (1u << B_LEFT), false);
             press(p[1], B_UP, 1, 23), press(p[1], B_UP, 4, 5), press(p[1], B_A, 6, 2);
             count(p[1], (1u << B_UP) | (1u << B_SELECT), false);
+            p[0].checked = p[1].checked = true; // the wire's error count: none on pad 1, 37 on pad 2
+            p[1].errors = 37;
             shot(out + "/padtest_" + L + ".ppm", padFn, &t);
             t = {{}, 0};
             p[0].connected = true;
