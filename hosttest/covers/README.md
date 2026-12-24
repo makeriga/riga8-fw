@@ -81,7 +81,7 @@ palette too. `--slices N` (default 3) is how many
 slices of file work run per frame; file reads take no time here.
 
 LASĪTAVA and TV run here too: A on a book opens the reader (the shot then describes the
-reader's page), its place goes to `/SAVES/books.txt` on the card (delete it to start over);
+reader's page), its place goes to `/SAVES/books.txt` on the card (delete it and `books.bak` to start over);
 a TV channel played is not added to the recent list. Idle is as on the console: 3 minutes
 without a press start a random channel ("tv watch", the home is begun again), or with no
 channels the screensaver ("screensaver"); `--idle N` makes it N frames. While a book is read

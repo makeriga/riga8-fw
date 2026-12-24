@@ -403,10 +403,12 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
   from its start, B / IZVĒLE back to the page, SĀKT closes), SĀKT a card over the page
   (LASĪTAVA: TURPINĀT LASĪT / SATURS / AIZVĒRT GRĀMATU), B held 1 s home (the top).
 - **The place**: `/SAVES/books.txt` (the firmware's own save folder, not `/books`, so a new
-  `/books` never loses it), one line per book: `slug part offset permille seq plate`. Written
-  when the book is closed and every 5 page turns. A book opens where it was left (the start
-  of the page that holds the saved offset, so a re-layout never skips text); one read to the
-  end opens at its start.
+  `/books` never loses it), one line per book: `slug part offset permille seq plate page`. Written
+  when the book is closed and every 5 page turns, twice: `books.bak` is the same file, written
+  first, and read when a power cut left `books.txt` empty. A book opens where it was left (the
+  start of the page that holds the saved offset, so a re-layout never skips text; the page
+  number tells a picture from the text page after it, which has the same offset); one read to
+  the end opens at its start.
 - **Home**: LASĪTAVA row (one card per `/books/<slug>/book.txt`; none, no row): books being
   read first (latest first), then the others A-Z. The card is `cover.555` (256 x 144, box
   filtered into the card a slice at a time) or a generated cover: the title on cloth in one of
