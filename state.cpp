@@ -829,7 +829,8 @@ int Emulator_LoadState(const char *path)
   // A RĪGA-8 game's records live in $7F00-$7FFF of the battery RAM: IELĀDĒT must not bring back
   // the table as it was when the state was saved (it would then go to the .SAV). Kept as it is
   // now across the load, also when the load fails. Static: PAUZE runs on the game's stack.
-  // (main.cpp nvramRecordsPage(): the SRAM's last page, or 0x1F00 into MMC5's PRG-RAM.)
+  // (main.cpp nvramRecordsPage(): the SRAM's last page, 0x1F00 into MMC5's PRG-RAM, or $6000 for
+  // 12 NOVUSS '86 and 14 ZUPAS MARIS.)
   static BYTE keepPage[256];
   BYTE *const rec = const_cast<BYTE *>(nvramRecordsPage());
   if (rec)

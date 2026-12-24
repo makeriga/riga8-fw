@@ -373,9 +373,9 @@ static uint64_t nvramLastSaveUs = 0;
 // RĪGA-8 games (they read $5FF8) keep their records, options and progress in the last page of
 // the battery RAM, $7F00-$7FFF, and ordinary variables below it, so the whole 8 KB never holds
 // still. That page is watched by itself: a new record reaches the card 1.5 s after it is written
-// (and at most every 10 s), not only at the 5-minute rule, PAUZE or UZ SĀKUMU. Three games keep
-// something that lasts elsewhere: 12 its records at $6000, 37 its song and 18 its life
-// (nvramMore), which are watched too, at longer intervals: they change all the time.
+// (and at most every 10 s), not only at the 5-minute rule, PAUZE or UZ SĀKUMU. 12 and 14 keep
+// their save at $6000 instead of that page (watched the same way). 37 keeps its song and 18 its
+// life elsewhere (nvramMore), watched too, at longer intervals: they change all the time.
 extern BYTE InfoNES_Riga8Game; // InfoNES_Mapper.h
 struct NvramWatch
 {
@@ -384,21 +384,27 @@ struct NvramWatch
 };
 static NvramWatch nvramPage, nvramMorePart;
 // Where the CPU's $7F00 page lives: the end of the 8 KB SRAM, or for MMC5 (06, 35: WRAM bank 0
-// at $6000) 0x1F00 into its PRG-RAM. 12 NOVUSS '86 has its records at $6000 instead.
+// at $6000) 0x1F00 into its PRG-RAM. Two mapper 2 games keep their save at $6000 instead:
+// 12 NOVUSS '86 its records ("N6") and 14 ZUPAS MARIS its 34-byte block ("ZM" $14 $01).
+static bool nvramAt6000()
+{
+    return MapperNo == 2 && (memcmp(SRAM, "N6", 2) == 0 || memcmp(SRAM, "ZM\x14\x01", 4) == 0);
+}
 static const BYTE *nvramLastPage()
 {
     if (!ROM_SRAM || IsNSF || IsFDS)
         return nullptr;
     if (MapperPrgRam)
         return MapperNo == 5 ? MapperPrgRam + 0x1F00 : nullptr;
-    return MapperNo == 2 && memcmp(SRAM, "N6", 2) == 0 ? SRAM : SRAM + SRAM_SIZE - 256;
+    return nvramAt6000() ? SRAM : SRAM + SRAM_SIZE - 256;
 }
 // The records page of a RĪGA-8 game, or nullptr. (13 ORC INVADERS does not read $5FF8: known by
-// its page's own magic.) state.cpp keeps the same page across IELĀDĒT.
+// its page's own magic; 12 and 14 by theirs at $6000, whether or not they read it.) state.cpp
+// keeps the same page across IELĀDĒT.
 const BYTE *nvramRecordsPage()
 {
     const BYTE *page = nvramLastPage();
-    return page && (InfoNES_Riga8Game || memcmp(page, "OI\x0D\x01", 4) == 0) ? page : nullptr;
+    return page && (InfoNES_Riga8Game || memcmp(page, "OI\x0D\x01", 4) == 0 || nvramAt6000()) ? page : nullptr;
 }
 // The song of 37 SKAŅU DARBNĪCA ($7000-$7A8F) or the life of 18 KEBAB (two slots and the
 // memorial, $7A00-$7BFF), and how often at most it goes to the card.
@@ -519,8 +525,8 @@ static void nvramAutoSave()
         nvramMore(moreSize, every);
         page |= nvramWatchDue(nvramMorePart, nvramMoreHash(), every);
         // What lasts is watched, so variables that happen to hold still are not a reason to write
-        // the card (35 did every 25 s, 03 every 12 s). Not for the two mapper 2 games: their
-        // battery RAM holds nothing else, and 14 ZUPAS MARIS keeps its save outside the page.
+        // the card (35 did every 25 s, 03 every 12 s). Not for the mapper 2 games: their
+        // battery RAM holds nothing else.
         if (MapperNo != 2)
             settled = false;
     }
