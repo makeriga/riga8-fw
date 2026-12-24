@@ -3557,24 +3557,15 @@ namespace r8home
     static int s_pageWide = 40;
     static const int PAGE_DESC_Y = 110, PAGE_DESC_LINES = 4, PAGE_LINE_H = 11, PAGE_BTN_Y = 160;
 
-    // The page's buttons: SPĒLĒT and KĀ SPĒLĒT
+    // The page's one button: SPĒLĒT. The games start their own menus whatever is pressed here, so
+    // mode buttons (VIENAM, KOPĀ, PRET DATORU...) only promised something they did not do, and
+    // KĀ SPĒLĒT (the controller page) is in SĀC ŠEIT already: both removed (owner, 24 Dec). The
+    // modes still show in the page's text and in DIVIEM.
     static void pageButtons()
     {
-        // One SPĒLĒT: the games start their own menus whatever is pressed here, so mode buttons
-        // (VIENAM, KOPĀ, PRET DATORU...) only promised something they did not do (owner, 24 Dec).
-        // The modes still show in the page's text and in DIVIEM.
         s_nPageBtn = 0;
         s_pageBtn[s_nPageBtn++] = {R8INFO_MODE_NONE, (int16_t)r8lang::HM_PLAY};
-        // both labels must fit with KĀ SPĒLĒT on the line (292 px): the first button gives up its
-        // extra width, and only then the second one goes
-        int w = 0;
-        for (int k = 0; k < s_nPageBtn; k++)
-            w += buttonWidth(r8lang::T((r8lang::Id)s_pageBtn[k].label), k == 0) + 6;
-        w += buttonWidth(r8lang::T(r8lang::PG_HOW), false);
-        s_pageWide = w + 40 <= 292 ? 40 : 0;
-        if (w > 292 && s_nPageBtn > 1)
-            s_nPageBtn = 1;
-        s_pageBtn[s_nPageBtn++] = {-1, (int16_t)r8lang::PG_HOW};
+        s_pageWide = 40;
     }
 
     // LĪDZĪGAS scrolls as a home row does (rowFirstVisible)
