@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "hardware/pio.h"
 #include "hardware/gpio.h"
 #include "hardware/timer.h"
@@ -30,12 +31,25 @@
 //   Mouse is a microcontroller that needs this time: with the first clock
 //   falling together with the latch and the data sampled 1 uS after the
 //   falling edge, its motion kept being reported after the mouse had stopped.
+// RĪGA-8 (74HC165 pads on 1.2 m cables, CLK next to LATCH): the clock is held LOW through the
+// latch pulse and the 6 us after it. With it high, the dip LATCH's falling edge couples into CLK
+// (held only through the board's 1 k) came back up as a rising edge just after the load: one
+// shift too many, every button read one place early and RIGHT always pressed (the grounded
+// serial input). With CLK low there is no rising edge to make. The first rising edge still comes
+// after A is read. Each step also runs NESPAD_SLOW times slower (see nespad_begin).
+#if defined(RIGA8_BOARD)
+#define NESPAD_LATCH_SIDE 0x0000 // side 0: clock low during the latch
+#define NESPAD_SLOW 4
+#else
+#define NESPAD_LATCH_SIDE 0x1000 // side 1: clock high during the latch
+#define NESPAD_SLOW 1
+#endif
 static const uint16_t nespad_program_instructions[] = {
     //     .wrap_target
     0xD020, //  0: irq    wait 0          side 1
-    0xFA01, //  1: set    pins, 1         side 1 [10]
-    NESPAD_SET_X, //  2: set    x, NESPAD_READ_BITS - 1   side 1
-    0xF500, //  3: set    pins, 0         side 1 [5]
+    (uint16_t)(0xEA01 | NESPAD_LATCH_SIDE), //  1: set    pins, 1         side 1 (RĪGA-8: 0) [10]
+    (uint16_t)((NESPAD_SET_X & ~0x1000) | NESPAD_LATCH_SIDE), //  2: set    x, NESPAD_READ_BITS - 1   side 1 (0)
+    (uint16_t)(0xE500 | NESPAD_LATCH_SIDE), //  3: set    pins, 0         side 1 (RĪGA-8: 0) [5]
             //  bitloop:
     0xA342, //  4: nop                    side 0 [3]
     0x4101, //  5: in     pins, 1         side 0 [1]
@@ -88,6 +102,17 @@ uint8_t nespad_states[2] = {0, 0};
 uint16_t nespad_states_ext[2] = {0, 0};
 uint16_t nespad_raw_ext[2] = {0, 0};
 static uint32_t raw_full[2]; // the whole read, NESPAD_READ_BITS bits, 1 = low on the wire
+// RĪGA-8: the LED data line runs next to the port signals; riga8lights.cpp waits until its last
+// frame has left the wire. Weak: boards without it link to nothing.
+extern void ledsWaitIdle() __attribute__((weak));
+#if defined(RIGA8_BOARD)
+// UART log of the ports (stdio, UART0 on the debug pads: TX GPIO 28, 115200): a line whenever a
+// port's raw word changes (at most 40 lines a second), and every 5 s a summary per port.
+#define NESPAD_LOG 1
+static uint32_t log_last[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+static uint32_t log_reads[2], log_changes[2], log_tailbad[2];
+static uint32_t log_window_us, log_lines, log_summary_us;
+#endif
 uint8_t nespad_padtype[2] = {NESPAD_TYPE_UNKNOWN, NESPAD_TYPE_UNKNOWN};
 nespad_mouse_state nespad_mouse[2] = {};
 uint8_t nespad_state = 0;
@@ -145,13 +170,16 @@ bool nespad_begin(uint8_t padnum, uint32_t cpu_khz, uint8_t clkPin, uint8_t data
                                (1u << clkPin) | (1u << latPin),
                                (1u << clkPin) | (1u << dataPin) | (1u << latPin));
   sm_config_set_in_shift(&c, true, true, NESPAD_READ_BITS);
-  sm_config_set_clkdiv_int_frac(&c, cpu_khz / 1000, 0);
+  sm_config_set_clkdiv_int_frac(&c, (uint16_t)(cpu_khz / 1000 * NESPAD_SLOW), 0); // NESPAD_SLOW us a step
 
   pio_set_irq0_source_enabled(pio[padnum], (pio_interrupt_source)(pis_interrupt0 + sm[padnum]), false);
   pio_sm_clear_fifos(pio[padnum], sm[padnum]);
 
   pio_sm_init(pio[padnum], sm[padnum], offset, &c);
   pio_sm_set_enabled(pio[padnum], sm[padnum], true);
+  printf("PAD%d: clk GPIO %u, data %u, latch %u, PIO %d SM %d, %u us a step, clock %s during latch, %d bits\n",
+         padnum + 1, clkPin, dataPin, latPin, pio_idx, sm[padnum], (unsigned)NESPAD_SLOW,
+         NESPAD_LATCH_SIDE ? "high" : "low", NESPAD_READ_BITS);
   return true;
 }
 
@@ -176,13 +204,15 @@ void nespad_read_start(void)
       continue;
     const uint at = (uint)program_offset[pio_get_index(pio[i])];
     while ((pio_sm_get_pc(pio[i], (uint)sm[i]) != at || !pio_interrupt_get(pio[i], 0)) &&
-           time_us_32() - t0 < 50)
+           time_us_32() - t0 < 50 * NESPAD_SLOW)
       tight_loop_contents();
   }
+  if (ledsWaitIdle)
+    ledsWaitIdle(); // no LED data on the wire during the read
   // Both ports' SMs share pio1's IRQ 0 and may tick up to 1 us apart, and the PC can already show
   // instruction 0 during the last jmp's delay cycles: the test above can then pass while one SM is
-  // still on its way. 12 us after the last read every SM is surely parked (8 cycles of 1 us).
-  while ((uint32_t)(time_us_32() - read_done_us) < 12)
+  // still on its way. 8 steps (NESPAD_SLOW us each) and 4 us after the last read every SM is parked.
+  while ((uint32_t)(time_us_32() - read_done_us) < 8 * NESPAD_SLOW + 4)
     tight_loop_contents();
   pio_interrupt_clear(pio[0], 0);
   if (second_pad)
@@ -329,6 +359,39 @@ void nespad_read_finish(void)
   nespad_states_ext[0] = nespad_decode(0);
   nespad_states_ext[1] = second_pad ? nespad_decode(1) : 0;
   read_done_us = time_us_32();
+#if NESPAD_LOG
+  {
+    const uint32_t now = read_done_us;
+    if (now - log_window_us > 1000000u)
+      log_window_us = now, log_lines = 0;
+    const uint32_t tail = ((NESPAD_READ_BITS >= 32) ? 0xFFFFFFFFu : ((1u << NESPAD_READ_BITS) - 1)) & ~0xFFu;
+    for (int i = 0; i < (second_pad ? 2 : 1); i++)
+    {
+      log_reads[i]++;
+      if (nespad_padtype[i] == NESPAD_TYPE_NES && (raw_full[i] & 0xFFu) != 0xFFu && (raw_full[i] & tail) != tail)
+        log_tailbad[i]++;
+      if (raw_full[i] != log_last[i])
+      {
+        log_changes[i]++;
+        if (log_lines < 40)
+        {
+          log_lines++;
+          // raw: 1 = the line read low (pressed); bits 0-7 A B SEL STA UP DN LT RT, then the tail
+          printf("PAD%d raw=%05lx btn=%02x type=%d t=%lu\n", i + 1, (unsigned long)raw_full[i],
+                 (unsigned)nespad_states[i], (int)nespad_padtype[i], (unsigned long)(now / 1000));
+        }
+        log_last[i] = raw_full[i];
+      }
+    }
+    if (now - log_summary_us > 5000000u)
+    {
+      log_summary_us = now;
+      for (int i = 0; i < (second_pad ? 2 : 1); i++)
+        printf("PAD%d summary: reads=%lu changes=%lu tail_errors=%lu type=%d\n", i + 1, (unsigned long)log_reads[i],
+               (unsigned long)log_changes[i], (unsigned long)log_tailbad[i], (int)nespad_padtype[i]);
+    }
+  }
+#endif
   nespad_states[0] = (uint8_t)nespad_states_ext[0];
   nespad_states[1] = (uint8_t)nespad_states_ext[1];
 #if NESPAD_SNES_MOUSE

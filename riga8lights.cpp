@@ -342,6 +342,16 @@ static void show()
     s_sentValid = true;
 }
 
+// The LED data line runs next to the controller ports' signals: a pad read waits until the last
+// frame has left the wire and latched (nespad_read_start), so the two never overlap.
+void ledsWaitIdle()
+{
+    while ((uint32_t)(time_us_32() - s_lastSendUs) < s_sendGapUs)
+    {
+        tight_loop_contents();
+    }
+}
+
 // Reads the USB-C source's advertised current from CC1/CC2 (whichever is higher).
 // Rd is 5.1 k on the board: Default USB about 0.41 V, 1.5 A about 0.92 V, 3 A about 1.68 V.
 // clk_adc is clk_sys / 8 = 47.25 MHz (FrensHelpers.cpp setClocksAndStartStdio), in spec; the
