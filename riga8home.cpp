@@ -167,7 +167,8 @@ namespace r8home
         uint8_t dirIx;     // main games: which of ROM_DIRS it is in
         int8_t tvIx;       // a TV channel: its s_tvText entry, -1 none
         uint8_t featured;  // `<featured>N</featured>`: its place in IETEICAM, 1 first; 0 not there
-        bool boxNone;      // no box art (or not 160 x 216): the card is drawn, with its title
+        bool boxNone;      // no box art: the card is drawn, with its title
+        uint8_t boxW, boxH; // the box art's size (its first 216 rows), once read
         char title[52];    // UTF-8, as the card shows it
         char tag[2][72];   // tagline: [LV] tagline_lv, [EN] tagline (each falls back to the other)
         char sortKey[24];  // the title folded to ASCII capitals
@@ -1796,10 +1797,11 @@ namespace r8home
                 if (pass == 4 || (breaks <= (pass < 2 ? 0 : (pass == 2 ? 1 : 9)) && k <= (pass == 2 ? 3 : 5)))
                     break;
             }
+            const int lh = k <= 2 ? 44 : (k == 3 ? 40 : 38); // room for the accents between the lines
             for (int i = 0; i < k; i++)
             {
                 const uint8_t *l = lines + i * (cols + 1);
-                const int len = (int)strlen((const char *)l), y0 = ty + i * 38;
+                const int len = (int)strlen((const char *)l), y0 = ty + i * lh;
                 const int x0 = centred ? (x + (w - len * pitch + pitch / 6) / 2) & ~1 : x; // even: sharp at 1/2
                 if (y0 - 8 < top + h && y0 + 40 > top)
                     for (int j = 0; l[j]; j++)
@@ -1811,7 +1813,7 @@ namespace r8home
                                     fill(x0 + (j * 6 + b - 1) * pitch / 6, y0 + r * 4, x0 + (j * 6 + b) * pitch / 6 - 1, y0 + r * 4 + 3, c);
                         }
             }
-            return ty + k * 38 - 10;
+            return ty + (k - 1) * lh + 28;
         }
         // Encoded words longer than cols broken with a hyphen, before a consonant that starts a
         // syllable where there is one; breaks: the most in one word. Returns the new length.
@@ -1956,7 +1958,7 @@ namespace r8home
         case IT_BROWSE:
         {
             // an SD card: latte, the corner cut, the contacts in gold
-            const int s = big ? 2 : 4, x0 = big ? 150 : 40, y0 = big ? 32 : 102;
+            const int s = big ? 2 : 4, x0 = big ? 150 : 40, y0 = big ? 32 : 106;
             for (int y = 0; y < 26 * s; y++)
             {
                 int cut = y < 6 * s ? 6 * s - y : 0;
@@ -2070,9 +2072,9 @@ namespace r8home
         const int k = room ? r8ui::wrapText(e, n, cols, room, lines) : 0;
         const C3 quiet = mix(ink, cloth, 40);
         for (int i = 0; i < k; i++)
-            cv.etext(lines + i * (cols + 1), (int)strlen((const char *)lines + i * (cols + 1)), x, h - 5 - (k - i) * 10, quiet, 1);
+            cv.etext(lines + i * (cols + 1), (int)strlen((const char *)lines + i * (cols + 1)), x, h - 3 - (k - i) * 10, quiet, 1);
         if (k && k < room)
-            cv.fill(x, h - 12 - k * 10, x + 24, h - 11 - k * 10, quiet);
+            cv.fill(x, h - 10 - k * 10, x + 24, h - 9 - k * 10, quiet);
     }
 
     // ------------------------------------------------------------------ pictures: loading
@@ -2331,10 +2333,21 @@ namespace r8home
             foot = drawCover(Canvas{src, BOX_SRC_W, rows, row}, it);
         else
         {
-            uint16_t wh[2] = {BOX_SRC_W, BOX_SRC_H};
-            metaPath(s_games[gi].crc, "images/160", ".555");
-            if ((row == 0 && !readAt(s_sc->path, 0, wh, 4)) || wh[0] != BOX_SRC_W || wh[1] != BOX_SRC_H ||
-                !readAt(s_sc->path, 4 + (uint32_t)row * BOX_SRC_W * 2, src, rows * BOX_SRC_W * 2))
+            Game &g = s_games[gi];
+            uint16_t wh[2];
+            metaPath(g.crc, "images/160", ".555");
+            if (!g.boxW && readAt(s_sc->path, 0, wh, 4) && wh[0] >= 64 && wh[0] <= BOX_SRC_W && wh[1] >= 64 && wh[1] <= 240)
+                g.boxW = (uint8_t)wh[0], g.boxH = (uint8_t)(wh[1] < BOX_SRC_H ? wh[1] : BOX_SRC_H);
+            // art of another size (the upstream packs': 116 x 160) is stretched to 160 x 216: read
+            // into the buffer's end, spread from its start (never past what is still to be read)
+            const int w = g.boxW, h = g.boxH, y0 = row * h / BOX_SRC_H, n = (row + rows - 1) * h / BOX_SRC_H - y0 + 1;
+            uint16_t *raw = src + rows * BOX_SRC_W - n * w;
+            const bool ok = w && readAt(s_sc->path, 4 + (uint32_t)y0 * w * 2, raw, n * w * 2);
+            if (ok && raw != src)
+                for (int y = 0; y < rows; y++)
+                    for (int x = 0; x < BOX_SRC_W; x++)
+                        src[y * BOX_SRC_W + x] = raw[((row + y) * h / BOX_SRC_H - y0) * w + x * w / BOX_SRC_W];
+            if (!ok)
             {
                 s_games[gi].boxNone = true; // its cover is drawn, from the top
                 s_thumbs.row[t] = 0;
@@ -2953,7 +2966,7 @@ namespace r8home
     }
 
     // The hero's text lines (heroText) and how far the picture under them is darkened
-    static const int NAME_Y = 29, DESC_Y = 51, HERO_BTN_Y = 63, TICKER_Y = DESC_Y - 3;
+    static const int NAME_Y = 29, DESC_Y = 51, HERO_BTN_Y = 63, TICKER_Y = DESC_Y - 2;
     // Under the hero's two lines the picture is kept to this share of its brightness, as far as
     // the line's ink reaches and then over a soft 20 px edge, so light lettering in a picture
     // (SKAŅU DARBNĪCA's) never reads through the title (riga8-games #18). Elsewhere the
@@ -3089,10 +3102,10 @@ namespace r8home
             if (!guide && it.kind == IT_GAME && r >= 10 && line < 4)
             {
                 // a game's name, until its picture is there
-                static uint8_t e[64], lines[4 * 13];
+                static uint8_t e[64], lines[4 * 14];
                 const int n = r8ui::encodeText(s_games[it.ref].title, e, sizeof(e));
-                if (line < r8ui::wrapText(e, n, 12, 4, lines))
-                    etext(y, lines + line * 13, px0 + 5, y0 + 13 + line * 12, lit(SILK), 1, 256, false);
+                if (line < r8ui::wrapText(e, n, 13, 4, lines))
+                    etext(y, lines + line * 14, px0 + 2, y0 + 13 + line * 12, lit(SILK), 1, 256, false);
             }
             return;
         }
@@ -4251,7 +4264,8 @@ namespace r8home
                 v.y8 = (rowLabelTarget(r) + 16) * 256, v.open = r == openRow() ? 256 : 0;
             v.y8 = easeTo(v.y8, rowLabelTarget(r) * 256, 4, 256);
             v.open = easeTo(v.open, r == openRow() ? 256 : 0, 4, 2);
-            v.scroll8 = easeTo(v.scroll8, (rowFirstVisible(r) * CARD_PITCH) << 8, 4, 256);
+            // half the way each time: a held button (a card every 40 ms) never pushes the focus off the screen
+            v.scroll8 = easeTo(v.scroll8, (rowFirstVisible(r) * CARD_PITCH) << 8, 2, 256);
             v.fpos8 = easeTo(v.fpos8, clampi(s_nav.pos[rd.kind], 0, rd.count - 1) << 8, 3, 16);
             v.focusW = easeTo(v.focusW, r == f ? 256 : 0, 3, 16);
             if (v.bump)
@@ -4318,7 +4332,7 @@ namespace r8home
             s_pageTarget = clampi(s_pageTarget, 0, maxOff);
             s_pageOff8 = easeTo(s_pageOff8, s_pageTarget << 8, 4, 64);
             const int nb = s_nPageBtn;
-            s_simScroll8 = easeTo(s_simScroll8, (simFirstVisible() * CARD_PITCH) << 8, 4, 256);
+            s_simScroll8 = easeTo(s_simScroll8, (simFirstVisible() * CARD_PITCH) << 8, 2, 256);
             s_pageShift8 = easeTo(s_pageShift8, (s_pageFocus >= nb ? SIM_SHIFT : 0) << 8, 4, 256);
         }
         if (s_screen == SCR_READER && r8read::active())
