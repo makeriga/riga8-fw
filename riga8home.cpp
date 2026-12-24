@@ -3557,47 +3557,14 @@ namespace r8home
     static int s_pageWide = 40;
     static const int PAGE_DESC_Y = 110, PAGE_DESC_LINES = 4, PAGE_LINE_H = 11, PAGE_BTN_Y = 160;
 
-    // The game's modes as buttons, the two-player ones first when two pads are in
+    // The page's buttons: SPĒLĒT and KĀ SPĒLĒT
     static void pageButtons()
     {
-        const Game &g = s_games[s_pageGame];
-        const bool two = (s_pads & 3) == 3;
-        struct Cand
-        {
-            uint8_t bit;
-            int8_t mode;
-            r8lang::Id label;
-        };
-        static const Cand TWO[] = {{MD_VERSUS, R8INFO_MODE_VERSUS, r8lang::PG_MODE_VERSUS},
-                                   {MD_COOP, R8INFO_MODE_COOP, r8lang::PG_MODE_COOP},
-                                   {MD_TURNS, R8INFO_MODE_TURNS, r8lang::PG_MODE_TURNS}};
-        static const Cand ONE[] = {{MD_SOLO, R8INFO_MODE_SOLO, r8lang::PG_MODE_SOLO},
-                                   {MD_CPU, R8INFO_MODE_CPU, r8lang::PG_MODE_CPU}};
+        // One SPĒLĒT: the games start their own menus whatever is pressed here, so mode buttons
+        // (VIENAM, KOPĀ, PRET DATORU...) only promised something they did not do (owner, 24 Dec).
+        // The modes still show in the page's text and in DIVIEM.
         s_nPageBtn = 0;
-        auto add = [&](const Cand &c) {
-            if (s_nPageBtn < 2 && (g.modes & c.bit))
-            {
-                // "SPĒLĒT" alone reads as the default: after a two-player button it says "VIENAM"
-                const r8lang::Id lab = (c.mode == R8INFO_MODE_SOLO && s_nPageBtn > 0) ? r8lang::PG_MODE_SOLO2 : c.label;
-                s_pageBtn[s_nPageBtn++] = {c.mode, (int16_t)lab};
-            }
-        };
-        if (two)
-        {
-            for (auto &c : TWO)
-                add(c);
-            for (auto &c : ONE)
-                add(c);
-        }
-        else
-        {
-            for (auto &c : ONE)
-                add(c);
-            for (auto &c : TWO)
-                add(c);
-        }
-        if (s_nPageBtn == 0)
-            s_pageBtn[s_nPageBtn++] = {R8INFO_MODE_NONE, (int16_t)r8lang::HM_PLAY}; // no modes known
+        s_pageBtn[s_nPageBtn++] = {R8INFO_MODE_NONE, (int16_t)r8lang::HM_PLAY};
         // both labels must fit with KĀ SPĒLĒT on the line (292 px): the first button gives up its
         // extra width, and only then the second one goes
         int w = 0;
