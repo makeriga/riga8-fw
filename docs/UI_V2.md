@@ -134,11 +134,12 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
     (6), ŠAUŠANA (4), SACĪKSTES (5); BALLĪTE (4) loses the tie to ŠAUŠANA. Every game is still
     in VISAS SPĒLES, DIVIEM stays, and the game page's LĪDZĪGAS still goes by shelf.
 - **Game page** (S3): title, pads and info, the description in the current language (22
-  columns, scrolls by itself after 4 s, UP / DOWN scroll), SPĒLĒT, then KĀ SPĒLĒT (the
-  controller page), LĪDZĪGAS (same shelf; DOWN, the page slides up under the top bar). The
-  modes (from `modes`) are in the info line only. Until 24 Dec each mode had its own button
-  (SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ, PRET DATORU...), but no game started in the mode picked, so the
-  owner had them removed; the console-info block's requested mode (section 4) is now always 0.
+  columns, scrolls by itself after 4 s, UP / DOWN scroll), one button SPĒLĒT, then LĪDZĪGAS
+  (same shelf; DOWN, the page slides up under the top bar). The modes (from `modes`) are in
+  the info line only. Until 24 Dec each mode had its own button (SPĒLĒT DIVATĀ, SPĒLĒT KOPĀ,
+  PRET DATORU...) and KĀ SPĒLĒT opened the controller page; no game started in the mode picked
+  and the controller page is in SĀC ŠEIT, so the owner had them removed. The console-info
+  block's requested mode (section 4) is now always 0.
 - **First power-on.** No `/.riga8_welcome` on the card: after the ident (and the video-mode
   probe) the language page (LATVIEŠU / ENGLISH, saved in the settings, then the marker file is
   written), then home with SĀC ŠEIT first in the top row, focused. A on it: the controller page
