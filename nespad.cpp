@@ -31,12 +31,14 @@
 //   Mouse is a microcontroller that needs this time: with the first clock
 //   falling together with the latch and the data sampled 1 uS after the
 //   falling edge, its motion kept being reported after the mouse had stopped.
-// RĪGA-8 (74HC165 pads on 1.2 m cables, CLK next to LATCH): the clock is held LOW through the
-// latch pulse and the 6 us after it. With it high, the dip LATCH's falling edge couples into CLK
-// (held only through the board's 1 k) came back up as a rising edge just after the load: one
-// shift too many, every button read one place early and RIGHT always pressed (the grounded
-// serial input). With CLK low there is no rising edge to make. The first rising edge still comes
-// after A is read. Each step also runs NESPAD_SLOW times slower (see nespad_begin).
+// RĪGA-8 (74HC165 pads on 1.2 m cables): the clock is held LOW through the latch pulse and the 6
+// steps after it, and every step is NESPAD_SLOW us (see nespad_begin). Extra margin only: the R1
+// fault of 24 Dec (every press read as RIGHT, the grounded serial input landing in bit 7) was the
+// main board's 1 k series resistors on CLK and LATCH (R71/R72/R76/R77): the slow CLK edge at the
+// pad let the 74HC165's non-Schmitt clock input shift twice when its output pulled DATA low, and
+// LATCH behind 1 k picked up CLK's edges and reloaded the chip mid-read. They are 150 R now
+// (riga-8 01-main-board/controller-ports-2026-12-24.md). The first rising edge still comes after
+// A is read, so NES and SNES pads read as before.
 #if defined(RIGA8_BOARD)
 #define NESPAD_LATCH_SIDE 0x0000 // side 0: clock low during the latch
 #define NESPAD_SLOW 4
@@ -105,10 +107,17 @@ static uint32_t raw_full[2]; // the whole read, NESPAD_READ_BITS bits, 1 = low o
 // RĪGA-8: the LED data line runs next to the port signals; riga8lights.cpp waits until its last
 // frame has left the wire. Weak: boards without it link to nothing.
 extern void ledsWaitIdle() __attribute__((weak));
-#if defined(RIGA8_BOARD)
-// UART log of the ports (stdio, UART0 on the debug pads: TX GPIO 28, 115200): a line whenever a
-// port's raw word changes (at most 40 lines a second), and every 5 s a summary per port.
-#define NESPAD_LOG 1
+// Debug builds only (-DNESPAD_LOG=1, RĪGA-8): a UART log of the ports (stdio, UART0 on the debug
+// pads: TX GPIO 28, 115200): a line whenever a port's raw word changes (at most 40 lines a
+// second), and every 5 s a summary per port. Off in releases: each line costs ~1.5 ms.
+#ifndef NESPAD_LOG
+#define NESPAD_LOG 0
+#endif
+#if NESPAD_LOG && !defined(RIGA8_BOARD)
+#undef NESPAD_LOG
+#define NESPAD_LOG 0
+#endif
+#if NESPAD_LOG
 static uint32_t log_last[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
 static uint32_t log_reads[2], log_changes[2], log_tailbad[2];
 static uint32_t log_window_us, log_lines, log_summary_us;
