@@ -38,10 +38,11 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 `pico_shared/riga8home.cpp` (`riga8home.h`), its loop `riga8v2::home()` in `menu.cpp`; on a PC
 `hosttest/covers/home_host` renders it (README there).
 
-- **Content.** Every `.nes` / `.fds` / `.nsf` in `/roms/NES` (else `/NES`, `/roms`), keyed by
+- **Content.** Every `.nes` / `.fds` / `.nsf` in the games folders (below), keyed by
   CRC through the cover browser's `/metadata/NES/crc.idx`. Text from `descr` with the RĪGA-8
   tags (`tagline_lv`, `desc_lv`, `modes`, `shelf`, `releasedate`); an English tagline stands in
-  when `tagline_lv` is missing (no game has one yet). Up to 400 games, 160 card pictures and
+  when `tagline_lv` is missing. Up to 368 games from the games folders (400 in all: the rest is
+  kept for the channels and the recently played), 160 card pictures and
   6 heroes, all in PSRAM (about 1.3 MB); without PSRAM, or with no games, the old browser
   comes up as before.
 - **Hero.** `images/hero` 256 x 144; else the `.r8m` preview's first frame (rows 24-95,
@@ -158,8 +159,10 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - **Memory.** On boards with under 4 MB of PSRAM (R1: APS1604M, 2 MB) the home keeps 4 heroes
   and 48 card pictures instead of 6 and 160, so the reader fits on top of it (host peak with a
   book open: 1.53 MB; `R8_MEM=1 R8_PSRAM_MB=2 hosttest/covers/home_host ...`).
-- **Games folders.** Every one of `/roms/NES`, `/NES`, `/roms` and the card's root is listed
-  (the release zip uses the root); each game keeps its folder.
+- **Games folders.** The card's root, `/roms/NES`, `/NES` and `/roms` are all listed, in that
+  order (the release zip uses the root, so a big collection never leaves our games out); each
+  game keeps its folder. What the limit leaves out is still in SD KARTE, and in TURPINĀT once
+  played.
 
 ## 2. Controls (the same on every screen)
 
