@@ -192,6 +192,9 @@ scanlines meanwhile and comes back on leaving).
 - SAGLABĀT / IELĀDĒT use one slot per game (the quick-save slot of the old save menu).
   SAGLABĀT asks before replacing a save. IELĀDĒT is dimmed when there is none and asks
   before loading. The other slots, the automatic save and deleting are in SERVISS.
+  A save that is replaced is written twice (`<slot>.new` first, `state.cpp`), so a power cut
+  never leaves the card without a whole one. A damaged save shows SAGLABĀJUMS IR BOJĀTS and the
+  game goes on; only a card that fails half-way through a load ends the game.
 - UZ SĀKUMU saves battery RAM as leaving did before.
 - IESTATĪJUMI opens the card below, over the game.
 - All SĀKT + button and IZVĒLE + button hotkeys are gone, not only SĀKT + A/B/arrows. What

@@ -44,6 +44,7 @@ FRESULT f_read  (FIL *fp, void *buf, UINT btr, UINT *br);
 FRESULT f_write (FIL *fp, const void *buf, UINT btw, UINT *bw);
 FRESULT f_stat  (const char *path, FILINFO *fno);
 FRESULT f_unlink(const char *path);
+FRESULT f_lseek (FIL *fp, FSIZE_t ofs);
 FRESULT f_mkdir (const char *path);
 
 static inline FSIZE_t f_size(FIL *fp) { return fp ? fp->fsize : 0; }

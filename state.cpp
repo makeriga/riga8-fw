@@ -386,8 +386,116 @@ static void restorePRGBanks(const SaveCore &c)
     ROMBANK[i] = ROM + c.prgBankIndex[i] * 0x2000;
 }
 
+// The open state file, 560 bytes with its sector buffer: not on the stack (3 KB), which PAUZE and
+// the slot screen are already on. One state is open at a time.
+#if PICO_RP2350
+static FIL s_stateFile;
+#define STATE_FIL(name) FIL &name = s_stateFile
+#else // no RAM to spare
+#define STATE_FIL(name) FIL name
+#endif
+
+/* -------- The file as a whole -------- */
+// Opens a state file and checks that all of it is there and that it is this game's, before
+// anything of the running game is touched. FatFs writes a file's size when it is closed, so a
+// file a power cut or a card error cut short is shorter than its contents add up to. On success
+// the file is open, just past the header; otherwise it is closed.
+static bool openWholeState(FIL *fp, const char *path, SaveHeader &hdr, size_t &mapperSize)
+{
+  if (f_open(fp, path, FA_READ) != FR_OK)
+  {
+    printf("State %s: cannot open\n", path);
+    return false;
+  }
+  auto r = [&](void *buf, UINT len) -> bool
+  {
+    UINT br;
+    return f_read(fp, buf, len, &br) == FR_OK && br == len;
+  };
+  auto refuse = [&](const char *why) -> bool
+  {
+    printf("State %s refused: %s\n", path, why);
+    f_close(fp);
+    return false;
+  };
+
+  if (!r(&hdr, sizeof hdr) ||
+      memcmp(hdr.magic, "INFOST\1", 8) != 0 ||
+      hdr.version != SAVESTATEFILE_VERSION ||
+      hdr.mapperNo != MapperNo)
+    return refuse("invalid header");
+
+  // Region must match the running emulator. The save carries region-dependent
+  // APU magic numbers and timing; loading across regions would mix PAL APU
+  // values with NTSC PPU constants (or vice versa) and run at the wrong speed.
+  if ((int)((hdr.flags & SAVESTATE_FLAG_REGION_MASK) >> SAVESTATE_FLAG_REGION_SHIFT) != InfoNES_GetRegion())
+    return refuse("saved in another region (NTSC, PAL, Dendy)");
+
+  // A mapper with PRG RAM of its own (MMC5) needs it in the file, and states
+  // saved before that was added do not have it.
+  if (((hdr.flags & SAVESTATE_FLAG_MAPPER_PRG_RAM) != 0) != (MapperPrgRam != nullptr))
+    return refuse("mapper PRG RAM layout differs from this build");
+
+  // Up to the mapper blob the sizes are the running game's; the blobs carry theirs.
+  FSIZE_t at = sizeof(SaveHeader) + sizeof(SaveCore) + RAM_STATE_SIZE + SPRRAM_SIZE + SRAM_SIZE + PPURAM_SIZE;
+  if (MapperChrRam)
+    at += MapperChrRamSize;
+  if (mapperNtRamNeedsFile())
+    at += MapperNtRamSize;
+  if (MapperPrgRam)
+    at += MapperPrgRamSize;
+  mapperSize = 0;
+  if (at + sizeof mapperSize > f_size(fp) || f_lseek(fp, at) != FR_OK || !r(&mapperSize, sizeof mapperSize))
+    return refuse("cut short");
+  at += sizeof mapperSize;
+  // The blob is a raw struct, so a file written when this mapper's blob had a
+  // different layout cannot be read back. Sizes do change: mapper 30 grew from
+  // one byte to a struct when flash emulation landed, and a mapper that gained
+  // a blob it never had would be handed a buffer smaller than it reads. Without
+  // this the mismatch is an out-of-bounds read on the heap. (The bound: blobs are
+  // small structs, a wild size means a corrupt file.)
+  if (mapperSize && (mapperSize > 0x10000 || !MapperLoadBlob || !MapperBlobSize ||
+                     mapperSize != (size_t)MapperBlobSize()))
+    return refuse("mapper blob of another size");
+  at += mapperSize;
+  size_t apuSize = 0;
+  if (at + sizeof apuSize > f_size(fp) || f_lseek(fp, at) != FR_OK || !r(&apuSize, sizeof apuSize))
+    return refuse("cut short");
+  at += sizeof apuSize;
+  if (apuSize > 0x10000)
+    return refuse("bogus APU blob size");
+  at += apuSize;
+  if (hdr.flags & SAVESTATE_FLAG_DMC_IRQ)
+    at += sizeof(ApuDmcIrq_t);
+  if (at > f_size(fp) || f_lseek(fp, sizeof(SaveHeader)) != FR_OK)
+    return refuse("cut short");
+  return true;
+}
+
+static __attribute__((noinline)) bool wholeStateAt(const char *path)
+{
+  STATE_FIL(fp);
+  SaveHeader hdr{};
+  size_t mapperSize;
+  if (!openWholeState(&fp, path, hdr, mapperSize))
+    return false;
+  f_close(&fp);
+  return true;
+}
+
+// The second copy Emulator_SaveState keeps while it replaces a state, "<path>.new".
+// Static: PAUZE runs on the game's stack. False: the path is too long for one.
+static char s_sparePath[64];
+static bool sparePathOf(const char *path)
+{
+  if (snprintf(s_sparePath, sizeof s_sparePath, "%s%s", path, STATE_SPARE_EXT) < (int)sizeof s_sparePath)
+    return true;
+  s_sparePath[0] = 0;
+  return false;
+}
+
 /* -------- Public API: Save -------- */
-int Emulator_SaveState(const char *path)
+static __attribute__((noinline)) int writeState(const char *path)
 {
   SaveHeader hdr{};
   memcpy(hdr.magic, "INFOST\1", 8);
@@ -401,7 +509,7 @@ int Emulator_SaveState(const char *path)
   hdr.flags |= SAVESTATE_FLAG_DMC_IRQ;
 
   struct SaveCore *coreDyn;
-  coreDyn = (struct SaveCore *)Frens::f_malloc(sizeof(SaveCore));
+  coreDyn = (struct SaveCore *)Frens::f_tryMalloc(sizeof(SaveCore));
   // Use dynamic allocation to avoid stack overflow on constrained systems
   if (!coreDyn) {
     printf("SaveState: out of memory for core data\n");
@@ -534,7 +642,7 @@ int Emulator_SaveState(const char *path)
   void *mapperBlob = nullptr;
   size_t mapperSize = MapperBlobSize ? MapperBlobSize() : 0;
   if (mapperSize > 0 && MapperSaveBlob) {
-    mapperBlob = Frens::f_malloc(mapperSize);
+    mapperBlob = Frens::f_tryMalloc(mapperSize);
     if (!mapperBlob) {
       printf("SaveState: out of memory for mapper blob (%u bytes)\n", (unsigned)mapperSize);
       Frens::f_free(coreDyn);
@@ -549,7 +657,7 @@ int Emulator_SaveState(const char *path)
   pAPU_Save(apuBlob, apuSize);
 
   // Open file (overwrite)
-  FIL fp;
+  STATE_FIL(fp);
   if (f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
     printf("SaveState: failed to open file %s\n", path);
     Frens::f_free(coreDyn);
@@ -663,7 +771,38 @@ int Emulator_SaveState(const char *path)
     return -1;
   }
   if (mapperBlob) Frens::f_free(mapperBlob);
-  f_close(&fp);
+  if (f_close(&fp) != FR_OK) // writes the last sector, the FAT and the size
+  {
+    printf("SaveState: failed to close file %s\n", path);
+    return -1;
+  }
+  return 0;
+}
+
+// Replacing a state never leaves the card without a whole one: the new state is written next to
+// the old one first (<path>.new), then over it, then the spare is removed. Cut short in the first
+// step, <path> is still the old state; in the second, the spare is the new one and
+// Emulator_LoadState takes it. No f_rename: a power cut inside it can leave two names on one
+// cluster chain, and freeing one then breaks the other (as with the .SAV files, main.cpp).
+int Emulator_SaveState(const char *path)
+{
+  const bool canSpare = sparePathOf(path);
+  const bool first = !canSpare || f_stat(path, nullptr) == FR_NO_FILE;
+  // The spare holds the only whole state (cut in the second step last time): write over the other
+  const bool spareOnly = !first && !wholeStateAt(path) && wholeStateAt(s_sparePath);
+  if (!first && !spareOnly && writeState(s_sparePath) != 0)
+  {
+    f_unlink(s_sparePath);
+    return -1; // the old state was not touched
+  }
+  if (writeState(path) != 0)
+  {
+    if (first)
+      f_unlink(path); // half a first save is not a save
+    return -1;        // else the spare stays, for Emulator_LoadState
+  }
+  if (canSpare)
+    f_unlink(s_sparePath); // (not there after a first save)
   return 0;
 }
 
@@ -692,11 +831,14 @@ int Emulator_LoadState(const char *path)
     }
   } restorePage{rec};
 #endif
-  FIL fp;
-  if (f_open(&fp, path, FA_READ) != FR_OK) {
-    printf("LoadState: failed to open file %s\n", path);
-    return -1;
-  }
+  STATE_FIL(fp);
+  SaveHeader hdr{};
+  size_t mapperSize = 0;
+  // Everything that can be wrong with the file is found here, before any live buffer is
+  // overwritten. A save cut short while it replaced the last one left a whole one in the spare.
+  if (!openWholeState(&fp, path, hdr, mapperSize) &&
+      !(sparePathOf(path) && openWholeState(&fp, s_sparePath, hdr, mapperSize)))
+    return LOADSTATE_REFUSED;
 
   auto r = [&](void *buf, UINT len) -> bool
   {
@@ -704,46 +846,19 @@ int Emulator_LoadState(const char *path)
     return f_read(&fp, buf, len, &br) == FR_OK && br == len;
   };
 
-  SaveHeader hdr{};
-  if (!r(&hdr, sizeof hdr) ||
-      memcmp(hdr.magic, "INFOST\1", 8) != 0 ||
-      hdr.version != SAVESTATEFILE_VERSION ||
-      hdr.mapperNo != MapperNo)
-  {
-    printf("LoadState: invalid header\n");
-    f_close(&fp);
-    return -1;
-  }
-
-  // Region must match the running emulator. The save carries region-dependent
-  // APU magic numbers and timing; loading across regions would mix PAL APU
-  // values with NTSC PPU constants (or vice versa) and run at the wrong speed.
-  int savedRegion = (hdr.flags & SAVESTATE_FLAG_REGION_MASK) >> SAVESTATE_FLAG_REGION_SHIFT;
-  if (savedRegion != InfoNES_GetRegion())
-  {
-    static const char *names[] = { "NTSC", "PAL", "Dendy" };
-    printf("LoadState: region mismatch (save=%s, current=%s)\n",
-           names[savedRegion & 3], names[InfoNES_GetRegion() & 3]);
-    f_close(&fp);
-    return -1;
-  }
-
-  // A mapper with PRG RAM of its own (MMC5) needs it in the file, and states
-  // saved before that was added do not have it. Refuse those here, before any
-  // live buffer is overwritten, instead of misreading the rest of the file.
-  if (((hdr.flags & SAVESTATE_FLAG_MAPPER_PRG_RAM) != 0) != (MapperPrgRam != nullptr))
-  {
-    printf("LoadState: mapper PRG RAM layout differs from this build, refusing state\n");
-    f_close(&fp);
-    return -1;
-  }
   struct SaveCore *coreDyn;
-  coreDyn = (struct SaveCore *)Frens::f_malloc(sizeof(SaveCore));
+  coreDyn = (struct SaveCore *)Frens::f_tryMalloc(sizeof(SaveCore));
   // Use dynamic allocation to avoid stack overflow on constrained systems
-  if (!coreDyn) {
+  BYTE *mapperBuf = nullptr;
+  const bool loadBlob = mapperSize != 0; // openWholeState checked that this mapper takes it
+  if (loadBlob)
+    mapperBuf = (BYTE *)Frens::f_tryMalloc(mapperSize);
+  if (!coreDyn || (loadBlob && !mapperBuf)) {
     f_close(&fp);
-    printf("LoadState: out of memory for core data\n");
-    return -1;
+    printf("LoadState: out of memory for core data and mapper blob (%u bytes)\n", (unsigned)mapperSize);
+    Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
+    return LOADSTATE_REFUSED; // nothing touched yet
   }
   SaveCore &core = *coreDyn;
   // The mirror bytes after RAM are skipped by reading them into PPURAM, which
@@ -759,6 +874,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read core data\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
@@ -768,6 +884,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read PPURAM\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
@@ -777,6 +894,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read mapper CHR RAM\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
@@ -786,6 +904,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read mapper name table RAM\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
@@ -795,62 +914,19 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read mapper PRG RAM\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
-  // Mapper blob
-  size_t mapperSize = 0;
-  if (!r(&mapperSize, sizeof mapperSize))
+  // Mapper blob (its size was checked in openWholeState)
+  size_t blobSize = 0;
+  if (!r(&blobSize, sizeof blobSize) || blobSize != mapperSize || (loadBlob && !r(mapperBuf, mapperSize)))
   {
     f_close(&fp);
-    printf("LoadState: failed to read mapper blob size\n");
+    printf("LoadState: failed to read mapper blob\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
-  }
-  // mapper blob buffer
-  // Sanity bound: mapper blobs are small structs. A wild size here means a
-  // stale or corrupt file, and f_malloc panics on an absurd PSRAM request.
-  if (mapperSize > 0x10000)
-  {
-    f_close(&fp);
-    printf("LoadState: bogus mapper blob size %u, refusing state\n", (unsigned)mapperSize);
-    Frens::f_free(coreDyn);
-    return -1;
-  }
-  // The blob is a raw struct, so a file written when this mapper's blob had a
-  // different layout cannot be read back. Sizes do change: mapper 30 grew from
-  // one byte to a struct when flash emulation landed, and a mapper that gained
-  // a blob it never had would be handed a buffer smaller than it reads. Without
-  // this the mismatch is an out-of-bounds read on the heap.
-  if (mapperSize && MapperLoadBlob && MapperBlobSize &&
-      mapperSize != (size_t)MapperBlobSize())
-  {
-    f_close(&fp);
-    printf("LoadState: mapper blob is %u bytes, this build expects %u - refusing state\n",
-           (unsigned)mapperSize, (unsigned)MapperBlobSize());
-    Frens::f_free(coreDyn);
-    return -1;
-  }
-  BYTE  *mapperBuf = nullptr;
-  if (mapperSize && MapperLoadBlob)
-  {
-    mapperBuf = (BYTE *)Frens::f_malloc(mapperSize);
-    if (!mapperBuf)
-    {
-      f_close(&fp);
-      printf("LoadState: out of memory for mapper blob (%u bytes)\n", (unsigned)mapperSize);
-      Frens::f_free(coreDyn);
-      return -1;
-    }
-    if (!r(mapperBuf, mapperSize))
-    {
-      f_close(&fp);
-      printf("LoadState: failed to read mapper blob\n");
-      Frens::f_free(coreDyn);
-      Frens::f_free(mapperBuf);
-      return -1;
-    }
-   
   }
 
   // APU blob
@@ -860,6 +936,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read APU blob size\n");
     Frens::f_free(coreDyn);
+    Frens::f_free(mapperBuf);
     return -1;
   }
   std::unique_ptr<BYTE[]> apuBuf;
@@ -871,6 +948,7 @@ int Emulator_LoadState(const char *path)
       f_close(&fp);
       printf("LoadState: failed to read APU blob\n");
       Frens::f_free(coreDyn);
+      Frens::f_free(mapperBuf);
       return -1;
     }
   }
@@ -883,7 +961,7 @@ int Emulator_LoadState(const char *path)
     f_close(&fp);
     printf("LoadState: failed to read DMC IRQ state\n");
     Frens::f_free(coreDyn);
-    if (mapperBuf) Frens::f_free(mapperBuf);
+    Frens::f_free(mapperBuf);
     return -1;
   }
 
@@ -1036,7 +1114,7 @@ int Emulator_LoadState(const char *path)
   else
     ApuDmcIrqReset();
   // Restore mapper state from blob
-  if (mapperSize && MapperLoadBlob  ) {
+  if (loadBlob) {
     printf("LoadState: calling MapperLoadBlob\n");
     MapperLoadBlob(mapperBuf);
     Frens::f_free(mapperBuf);

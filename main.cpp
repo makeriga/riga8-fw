@@ -220,6 +220,37 @@ uint32_t getCurrentNVRAMAddr()
     return ROM_FILE_ADDR - SRAM_SIZE * (slot + 1);
 }
 
+// A fresh mount after a card error. A card that stopped answering leaves FatFs with a sector it
+// cannot flush, and every later access fails on it. ErrorMessage stays as it was.
+static __attribute__((noinline)) bool remountAfterError() // its buffer stays off PAUZE's stack path
+{
+    char keep[ERRORMESSAGESIZE];
+    strcpy(keep, ErrorMessage);
+    printf("Remounting the SD card after: %s\n", keep);
+    const bool mounted = Frens::remountSDCard();
+    strcpy(ErrorMessage, keep);
+    return mounted;
+}
+
+// PAUZE's SAGLABĀT and IELĀDĒT, and the save slots: once more from a fresh mount when the card
+// failed, as saveNVRAM() does.
+static int saveStateFile(const char *path)
+{
+    if (Emulator_SaveState(path) == 0)
+        return 0;
+    return remountAfterError() ? Emulator_SaveState(path) : -1;
+}
+
+static int loadStateFile(const char *path)
+{
+    const int rc = Emulator_LoadState(path);
+    if (rc == 0 || !remountAfterError())
+        return rc;
+    const int again = Emulator_LoadState(path); // loads all of it, also over a half-done load
+    // refused only means "nothing was touched" if the first try did not touch anything either
+    return again == LOADSTATE_REFUSED ? rc : again;
+}
+
 // A save is written over the old one in place (same size: same clusters, no FAT or directory
 // change but the size and time at close), then cut to size. A power cut mid-write leaves a file
 // of the right size, partly new and partly the last save, never an empty one; the records page
@@ -278,6 +309,7 @@ void saveNVRAM()
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_SAVE_WRITE);
             continue;
         }
         UINT bytesWritten = 0;
@@ -289,12 +321,10 @@ void saveNVRAM()
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Error writing save: %d %d/%d written", fr != FR_OK ? fr : frClose, (int)bytesWritten, (int)saveSize);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_SAVE_WRITE);
             continue;
         }
-        if (attempt > 0)
-        {
-            ErrorMessage[0] = 0; // the first try failed, the second worked: nothing to report
-        }
+        ErrorMessage[0] = 0; // an earlier try or save that failed: it is on the card now, nothing to report
         printf("done\n");
         SRAMwritten = false;
         return;
@@ -529,12 +559,14 @@ bool loadNVRAM()
 #endif
                         snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot read save file: %d %d/%d read", fr, bytesRead, SRAM_SIZE);
                         printf("%s\n", ErrorMessage);
+                        R8_ERROR(MSG_SAVE_READ);
                     }
                 }
                 else
                 {
                     snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
                     printf("%s\n", ErrorMessage);
+                    R8_ERROR(MSG_SAVE_READ);
                 }
                 f_close(&fil);
             }
@@ -542,6 +574,7 @@ bool loadNVRAM()
             {
                 snprintf(ErrorMessage, ERRORMESSAGESIZE, "f_stat() failed on save file: %d", fr);
                 printf("%s\n", ErrorMessage);
+                R8_ERROR(MSG_SAVE_READ);
             }
         }
     }
@@ -579,6 +612,7 @@ bool loadMapperNVRAM()
     {
         snprintf(ErrorMessage, ERRORMESSAGESIZE, "f_stat() failed on save file: %d", fr);
         printf("%s\n", ErrorMessage);
+        R8_ERROR(MSG_SAVE_READ);
         return false;
     }
     if (fno.fsize != MapperPrgRamSize)
@@ -592,6 +626,7 @@ bool loadMapperNVRAM()
     {
         snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot open save file: %d", fr);
         printf("%s\n", ErrorMessage);
+        R8_ERROR(MSG_SAVE_READ);
         return false;
     }
     UINT bytesRead;
@@ -601,6 +636,7 @@ bool loadMapperNVRAM()
     {
         snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot read save file: %d %d/%d read", fr, (int)bytesRead, (int)MapperPrgRamSize);
         printf("%s\n", ErrorMessage);
+        R8_ERROR(MSG_SAVE_READ);
         return false;
     }
     printf("Mapper PRG RAM read from %s\n", pad);
@@ -1025,6 +1061,7 @@ void InfoNES_Error(const char *pszMsg, ...)
     printf("%s", ErrorMessage);
     va_end(args);
     printf("\n");
+    R8_ERROR(MSG_UNSUPPORTED); // an unknown mapper, a disk image that will not do
 }
 bool parseROM(const uint8_t *nesFile)
 {
@@ -1038,6 +1075,7 @@ bool parseROM(const uint8_t *nesFile)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot stat FDS file %s", romName);
             printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_ROM_READ);
             return false;
         }
         if (!fdsParse((BYTE *)nesFile, (size_t)fno.fsize))
@@ -1073,11 +1111,13 @@ bool parseROM(const uint8_t *nesFile)
         if (fileSize == 0)
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot determine NSF file size");
+            R8_ERROR(MSG_ROM_READ);
             return false;
         }
         if (!nsfParse(nesFile, fileSize))
         {
             snprintf(ErrorMessage, ERRORMESSAGESIZE, "NSF parse error");
+            R8_ERROR(MSG_UNSUPPORTED);
             return false;
         }
         ROM = nullptr;
@@ -1514,7 +1554,7 @@ int InfoNES_LoadFrame()
         nvramSaveIfChanged();
 #if RIGA8_BRANDING && HSTX
         // PAUZE (UI v2) instead of the settings list, which is SERVISS now
-        int rval = riga8v2::pauseMenu(romName, Emulator_SaveState, Emulator_LoadState);
+        int rval = riga8v2::pauseMenu(romName, saveStateFile, loadStateFile);
         updateConsoleInfo(); // IESTATĪJUMI may have changed the language or the music
         if (rval == PAUSE_RESULT_LOAD_FAILED)
         {
@@ -1537,9 +1577,16 @@ int InfoNES_LoadFrame()
            
         }
         if (rval == 5) {
-           // SĀKT NO JAUNA reloads the save file: write this session's first
+           // SĀKT NO JAUNA reloads the save file: write this session's first. A card that does not
+           // take it: reloading would drop the records without a word, so home instead, where
+           // saveNVRAM() tries once more and the error box says so if it fails again.
            nvramSaveIfChanged();
-           resetGame = true;
+           const BYTE *battery;
+           size_t batterySize;
+           if (SRAMwritten && batteryRam(battery, batterySize))
+               reset = true;
+           else
+               resetGame = true;
         }
     }
     // A palette chosen in the settings menu (on SAVE) or with START + LEFT/RIGHT
@@ -1579,7 +1626,7 @@ int InfoNES_LoadFrame()
            
             char msg[24];
             snprintf(msg, sizeof(msg), "Mapper %03d CRC %08X", MapperNo, Frens::getCrcOfLoadedRom());
-            if ( showSaveStateMenu(Emulator_SaveState, Emulator_LoadState, msg, quickSaveAction) == false ) {
+            if ( showSaveStateMenu(saveStateFile, loadStateFile, msg, quickSaveAction) == false ) {
                 reset = true;
             };
             loadSaveStateMenu = false;
@@ -2109,7 +2156,19 @@ int main()
             const char *romExtensions = ".nes .fds .nsf";
             menu(MENU_TITLE, ErrorMessage, isFatalError, showSplash, romExtensions, selectedRom); // With no psram this never returns, but reboots upon selecting a game
             printf("Playing selected ROM from menu: %s\n", selectedRom);
-          
+#if RIGA8_BRANDING
+            // The game did not load (too big, no room, the card): back to the home, which shows the
+            // reason flashromtoPsram() gave. Address 0 is not a ROM: running it said "not a game".
+            if (Frens::isPsramEnabled() && !ROM_FILE_ADDR)
+            {
+                if (!ErrorMessage[0])
+                    R8_ERROR(MSG_ROM_READ);
+                selectedRom[0] = 0;
+                showSplash = false;
+                remountAfterError();
+                continue;
+            }
+#endif
         }
         // Lagrange Point
         //  0x743387FF = Lagrange Point (Japan) (Rev A)
@@ -2262,11 +2321,7 @@ int main()
         // is not empty.
         if (ErrorMessage[0] != 0)
         {
-            printf("Remounting the SD card after: %s\n", ErrorMessage);
-            char keep[ERRORMESSAGESIZE];
-            strcpy(keep, ErrorMessage);
-            Frens::remountSDCard();
-            strcpy(ErrorMessage, keep); // still shown in the browser
+            remountAfterError(); // the message is still shown in the browser
         }
 #endif
         showSplash = false;

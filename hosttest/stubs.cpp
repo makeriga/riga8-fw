@@ -34,6 +34,7 @@ namespace Frens
     WORD framebuffer[SCREENWIDTH * SCREENHEIGHT];
 
     void *f_malloc(size_t n) { return malloc(n); }
+    void *f_tryMalloc(size_t n) { return n ? malloc(n) : nullptr; }
     void  f_free(void *p)    { free(p); }
 
     // NES_NO_PSRAM=1 runs FDS the way a board without PSRAM does.
@@ -56,6 +57,7 @@ namespace Frens
     }
 }
 
+#ifndef HOST_REAL_FATFS // state_card_test.cpp links the console's own FatFs instead
 // --- Host-stdio-backed FatFs --------------------------------------------
 // Resolve FatFs paths against $NES_FAT_ROOT (default ".") so paths like
 // "/bios/fds-bios.rom" map to "./bios/fds-bios.rom" on disk.
@@ -132,6 +134,12 @@ extern "C" FRESULT f_close(FIL *fp)
     return FR_OK;
 }
 
+extern "C" FRESULT f_lseek(FIL *fp, FSIZE_t ofs)
+{
+    if (!fp || !fp->fp) return FR_DISK_ERR;
+    return fseek((FILE *)fp->fp, (long)ofs, SEEK_SET) == 0 ? FR_OK : FR_DISK_ERR;
+}
+
 extern "C" FRESULT f_unlink(const char *path)
 {
     return remove(host_path(path).c_str()) == 0 ? FR_OK : FR_NO_FILE;
@@ -142,6 +150,8 @@ extern "C" FRESULT f_mkdir(const char *path)
     if (mkdir(host_path(path).c_str(), 0755) == 0 || errno == EEXIST) return FR_OK;
     return FR_DENIED;
 }
+
+#endif // HOST_REAL_FATFS
 
 // --- Audio callback no-ops (the output side is in host_main.cpp) ---------
 void InfoNES_SoundInit(void) {}

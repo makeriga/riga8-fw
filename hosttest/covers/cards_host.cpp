@@ -370,6 +370,10 @@ int main(int argc, char **argv)
         r8card::pauseCard(m, rows, "ZUPAS MĀRIS", r8card::PAUSE_SAVE, true, 1);
         m.toast = r8lang::T(r8lang::TOAST_SAVED);
         shot(out + "/pause_" + L + "_saved.ppm", cardFn, &c);
+        // IELĀDĒT: the file is no good
+        r8card::pauseCard(m, rows, "ZUPAS MĀRIS", r8card::PAUSE_LOAD, true, 1);
+        m.toast = r8lang::T(r8lang::TOAST_LOAD_BAD);
+        shot(out + "/pause_" + L + "_damaged.ppm", cardFn, &c);
         // IESTATĪJUMI over the game, and in the browser (black), holding for SERVISS
         r8card::settingsCard(m, rows, r8card::SET_LANGUAGE, true, 1);
         shot(out + "/settings_" + L + ".ppm", cardFn, &c);

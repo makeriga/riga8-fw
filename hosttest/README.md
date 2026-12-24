@@ -114,6 +114,11 @@ NES_FAT_ROOT=/ NES_SAVE_STATE=250 NES_FRAME_CRC=1 ./hosttest/nes_host rom.nes 40
 NES_FAT_ROOT=/ NES_LOAD_STATE=300 NES_FRAME_CRC=1 ./hosttest/nes_host rom.nes 400 0 out >b.txt
 ```
 
+`hosttest/state_card_test.sh ROM.nes...` runs `state.cpp` on the console's own FatFs over a RAM
+disk (FAT16, FAT32, exFAT) and cuts the power, or fails the card, at every sector of a save in
+turn: a state that was there before must never be lost, "saved" must be true, and a file that is
+no good must be refused with nothing of the running game changed.
+
 Button mask (per joypad, hex):
 
 | Bit | Value | Button |

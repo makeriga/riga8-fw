@@ -24,6 +24,7 @@ namespace Frens
     extern WORD framebuffer[];   // 320 * 240, defined in stubs.cpp
 
     void *f_malloc(size_t size);
+    void *f_tryMalloc(size_t size);
     void  f_free(void *p);
 
     bool  isPsramEnabled();
