@@ -45,6 +45,8 @@ namespace r8pad
         bool usb;                    // a USB pad counts as this one too
         bool twelve;                 // it has X, Y, L and R
         bool fault;                  // the port reads every button pressed: a broken cable
+        uint16_t errors;             // reads no finger can make (nespad_check_signal)
+        bool checked;                // a wired pad: errors is measured
         uint8_t run[BUTTONS];        // frames the button has been down now (stops at IGNORE)
         uint16_t presses[BUTTONS];   // since the screen opened
         uint16_t oneFrame[BUTTONS];  // those that were down for one frame only
@@ -196,9 +198,12 @@ namespace r8pad
                                                   : (!p.connected ? r8lang::CT_NONE : (p.twelve && !p.usb ? r8lang::CT_SNES : r8lang::CT_NES)));
             if (p.usb && !p.connected)
                 snprintf(s, sizeof(s), "USB");
+            else if (p.checked && !p.fault && !p.usb)
+                // connected, and the wire's reads no finger can make, counted while the screen is open
+                snprintf(s, sizeof(s), r8lang::T(r8lang::CT_ERRORS), (int)p.errors);
             else
                 snprintf(s, sizeof(s), "%s%s", state, p.usb ? " + USB" : "");
-            r8card::textCentred(y, s, cx, y0 + 58, p.fault ? r8card::GOLD : r8card::LATTE);
+            r8card::textCentred(y, s, cx, y0 + 58, p.fault || p.errors ? r8card::GOLD : r8card::LATTE);
         }
     }
 

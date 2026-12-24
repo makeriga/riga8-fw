@@ -60,3 +60,6 @@ extern bool nespad_begin(uint8_t padnum, uint32_t cpu_khz, uint8_t clkPin, uint8
 // nothing (the previous result stays) when none is.
 extern void nespad_read_start(void);
 extern void nespad_read_finish(void);
+// PULTS PĀRBAUDE: three reads back to back; adds to errors[] the reads of each port no finger can
+// make (a lone glitch, or an NES-order pad whose bits after the 8 buttons are not all ones).
+extern void nespad_check_signal(uint16_t errors[2]);

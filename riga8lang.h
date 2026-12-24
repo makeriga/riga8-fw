@@ -338,6 +338,7 @@ namespace r8lang
     X(CT_ONE_FRAME, "1 KADRS", "1 FRAME")                                                                   \
     X(CT_ONE_NOTE, "1 KADRS: PIRKSTAM PAR ĪSU", "1 FRAME: TOO SHORT FOR A FINGER")                          \
     X(CT_FAULT, "BOJĀTS VADS?", "BROKEN WIRE?")                                                             \
+    X(CT_ERRORS, "KĻŪDAS: %d", "ERRORS: %d")                                                                     \
     /* ---- recently played */                                                                              \
     X(RG_TITLE, "NESEN SPĒLĒTĀS", "RECENTLY PLAYED")                                                       \
     X(RG_EMPTY, "VĒL NEKAS NAV SPĒLĒTS", "NOTHING PLAYED YET")                                              \

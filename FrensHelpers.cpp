@@ -2021,15 +2021,18 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         nespad_begin(1, CPUFreqKHz, NES_PIN_CLK_1, NES_PIN_DATA_1, NES_PIN_LAT_1, NES_PIO_1);
 #endif
 #if defined(RIGA8_BOARD)
-        // EMC review (Riga-8 08-firmware/firmware.md): the controller ports' CLK and LATCH
-        // leave the box on the cables, so drive them at 2 mA with slow edges. They see
-        // 1 k series resistors and a 74HC165, which is fine with that at 77 kHz.
+        // The controller ports' CLK and LATCH: full drive, fast edges. The pad's 74HC165 clocks on
+        // CLK's rising edge and its input has no hysteresis (74HC: about 0.3 us/V at most at 3.3 V);
+        // through the board's 1 k, the cable and an ESD diode at each end the edge is already that
+        // slow, and its own output switching on that edge over the cable's ground can clock it
+        // twice (buttons read as their neighbours). Until 24 Dec this was 2 mA with slow edges for
+        // EMC; the 1 k series resistors still limit what goes into the cable.
         {
             const uint portPins[] = {NES_PIN_CLK, NES_PIN_LAT, NES_PIN_CLK_1, NES_PIN_LAT_1};
             for (uint pin : portPins)
             {
-                gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_2MA);
-                gpio_set_slew_rate(pin, GPIO_SLEW_RATE_SLOW);
+                gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_12MA);
+                gpio_set_slew_rate(pin, GPIO_SLEW_RATE_FAST);
             }
         }
 #endif

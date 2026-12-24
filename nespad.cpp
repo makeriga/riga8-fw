@@ -87,6 +87,7 @@ uint8_t nespad_states[2] = {0, 0};
 // for those pads this is identical to nespad_states[].
 uint16_t nespad_states_ext[2] = {0, 0};
 uint16_t nespad_raw_ext[2] = {0, 0};
+static uint32_t raw_full[2]; // the whole read, NESPAD_READ_BITS bits, 1 = low on the wire
 uint8_t nespad_padtype[2] = {NESPAD_TYPE_UNKNOWN, NESPAD_TYPE_UNKNOWN};
 nespad_mouse_state nespad_mouse[2] = {};
 uint8_t nespad_state = 0;
@@ -248,6 +249,7 @@ static uint16_t nespad_decode(int padnum)
   uint32_t raw = (pio_sm_get_blocking(pio[padnum], sm[padnum]) >> (32 - NESPAD_READ_BITS)) ^
                  (0xFFFFFFFFu >> (32 - NESPAD_READ_BITS));
   nespad_raw_ext[padnum] = (uint16_t)raw;
+  raw_full[padnum] = raw;
 #if NESPAD_SNES_MOUSE
   // SNES Mouse: ID nibble 0001, which no pad and no empty port sends. Checked
   // before the SNES test, which its buttons and sensitivity bits (clocks 9-12,
@@ -345,4 +347,34 @@ void nespad_read_finish(void)
     }
   }
 #endif
+}
+
+// PULTS PĀRBAUDE's signal check: three reads back to back (under 1 ms), and per port a count of
+// the reads no finger can make: the middle one differs from the two around it while those two
+// agree (a glitch on the cable), or a pad that sends the NES order has a tail that is not all
+// ones (after its 8 buttons the shift register's grounded serial input: bits 8 on read low).
+// Only the pad test calls it; nothing in a game pays for it.
+void nespad_check_signal(uint16_t errors[2])
+{
+  uint32_t r[3][2];
+  for (int k = 0; k < 3; k++)
+  {
+    nespad_read_start();
+    nespad_read_finish();
+    r[k][0] = raw_full[0];
+    r[k][1] = second_pad ? raw_full[1] : 0;
+  }
+  const uint32_t tail = ((NESPAD_READ_BITS >= 32) ? 0xFFFFFFFFu : ((1u << NESPAD_READ_BITS) - 1)) & ~0xFFu;
+  for (int i = 0; i < (second_pad ? 2 : 1); i++)
+  {
+    int bad = 0;
+    if (r[0][i] == r[2][i] && r[1][i] != r[0][i])
+      bad++;
+    if (nespad_padtype[i] == NESPAD_TYPE_NES)
+      for (int k = 0; k < 3; k++)
+        if ((r[k][i] & 0xFFu) != 0xFFu && (r[k][i] & tail) != tail)
+          bad++;
+    if (bad && errors[i] < 999)
+      errors[i] = (uint16_t)(errors[i] + bad > 999 ? 999 : errors[i] + bad);
+  }
 }

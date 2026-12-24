@@ -1685,6 +1685,14 @@ static bool showOverclockWarning(uint32_t targetMHz, vreg_voltage targetVoltage)
 static uint16_t readTestPads(r8pad::Pad pads[2], bool opening)
 {
     uint16_t merged = 0;
+#if NES_PIN_CLK != -1
+    {
+        uint16_t errors[2] = {pads[0].errors, pads[1].errors};
+        nespad_check_signal(errors); // three more reads (under 1 ms): the wire's errors
+        for (int i = 0; i < 2; i++)
+            pads[i].errors = opening ? 0 : errors[i];
+    }
+#endif
     for (int i = 0; i < 2; i++)
     {
         r8pad::Pad &p = pads[i];
@@ -1711,6 +1719,7 @@ static uint16_t readTestPads(r8pad::Pad pads[2], bool opening)
         // all eight at once is a broken cable (nespad.cpp reads it as nothing): shown, not counted
         p.fault = (nespad_raw_ext[i] & 0xFF) == 0xFF;
         p.connected = type != NESPAD_TYPE_UNKNOWN;
+        p.checked = p.connected;
         p.usb = gp.isConnected();
         p.twelve = type == NESPAD_TYPE_SNES || p.usb;
         r8pad::count(p, p.fault ? (uint16_t)(v | 0xFF) : v, opening);
