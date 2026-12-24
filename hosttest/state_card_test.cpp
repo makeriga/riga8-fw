@@ -6,7 +6,8 @@
 //   2. the same with a card that errors from some write on, with a fresh mount and a second try
 //      as main.cpp does it: "saved" must mean the new one;
 //   3. a file cut short at any length, and reads that fail: refused must mean not a byte of the
-//      game's memory changed.
+//      game's memory changed;
+//   4. a full card: a state that is there is written over in place, a first one is refused.
 // Each on FAT16, FAT32 and exFAT.
 #define main host_main_unused
 #define InfoNES_LoadFrame host_LoadFrame
@@ -310,22 +311,42 @@ static void testFs(const char *name, BYTE type, size_t mb)
     printf("%s: state %ld bytes; read errors at each of %ld sectors: %ld refused, %ld half-way\n",
            name, size, reads, refused, halfway);
 
-    // a full card: the old state stays, and the game is told
-    restore(withA);
-    mountNow();
+    // 4. a full card, with no room at all and with room for a part of the spare: over the old state
+    for (long room : {0L, size / 2})
     {
+        restore(withA);
+        mountNow();
         FIL f;
+        if (room)
+        {
+            f_open(&f, "/room.bin", FA_WRITE | FA_CREATE_ALWAYS);
+            UINT bw;
+            f_write(&f, work, (UINT)room, &bw);
+            f_close(&f);
+        }
         f_open(&f, "/fill.bin", FA_WRITE | FA_CREATE_ALWAYS);
         UINT bw = sizeof work;
         while (bw == sizeof work && f_write(&f, work, sizeof work, &bw) == FR_OK)
             ;
         f_close(&f);
+        f_unlink("/room.bin");
+        fillLive(2);
+        // an error while the spare is written is not a full card: the old state is not touched
+        writesLeft = 1;
+        const int re = Emulator_SaveState(PATH);
+        writesLeft = -1;
+        mountNow();
+        fillLive(9);
+        check(re != 0 && Emulator_LoadState(PATH) == 0 && liveHash() == A, "full card, write error", name, room);
         fillLive(2);
         const int rc = saveAsMain();
         fillLive(9);
         const int rl = Emulator_LoadState(PATH);
-        check(rc != 0 && rl == 0 && liveHash() == A, "full card", name, rc);
-        check(f_stat("/SAVESTATES/NES/1234ABCD/slot5.sta.new", nullptr) == FR_NO_FILE, "full card: no spare left", name, 0);
+        check(rc == 0 && rl == 0 && liveHash() == B, "full card", name, room);
+        check(f_stat("/SAVESTATES/NES/1234ABCD/slot5.sta.new", nullptr) == FR_NO_FILE, "full card: no spare left", name, room);
+        // a first save there finds no room: said so, and nothing left behind
+        const char *other = "/SAVESTATES/NES/1234ABCD/slot1.sta";
+        check(Emulator_SaveState(other) != 0 && f_stat(other, nullptr) == FR_NO_FILE, "full card, first save", name, room);
     }
 }
 

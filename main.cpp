@@ -373,29 +373,71 @@ static uint64_t nvramLastSaveUs = 0;
 // RĪGA-8 games (they read $5FF8) keep their records, options and progress in the last page of
 // the battery RAM, $7F00-$7FFF, and ordinary variables below it, so the whole 8 KB never holds
 // still. That page is watched by itself: a new record reaches the card 1.5 s after it is written
-// (and at most every 10 s), not only at the 5-minute rule, PAUZE or UZ SĀKUMU.
+// (and at most every 10 s), not only at the 5-minute rule, PAUZE or UZ SĀKUMU. Three games keep
+// something that lasts elsewhere: 12 its records at $6000, 37 its song and 18 its life
+// (nvramMore), which are watched too, at longer intervals: they change all the time.
 extern BYTE InfoNES_Riga8Game; // InfoNES_Mapper.h
-static uint32_t nvramPageSaved = 0, nvramPageSeen = 0;
-static int nvramPageStill = 0;
+struct NvramWatch
+{
+    uint32_t saved, seen; // hashes: what the card holds, at the last check
+    int still;            // checks in a row it did not change
+};
+static NvramWatch nvramPage, nvramMorePart;
 // Where the CPU's $7F00 page lives: the end of the 8 KB SRAM, or for MMC5 (06, 35: WRAM bank 0
-// at $6000) 0x1F00 into its PRG-RAM. state.cpp keeps the same page across IELĀDĒT.
+// at $6000) 0x1F00 into its PRG-RAM. 12 NOVUSS '86 has its records at $6000 instead.
+static const BYTE *nvramLastPage()
+{
+    if (!ROM_SRAM || IsNSF || IsFDS)
+        return nullptr;
+    if (MapperPrgRam)
+        return MapperNo == 5 ? MapperPrgRam + 0x1F00 : nullptr;
+    return MapperNo == 2 && memcmp(SRAM, "N6", 2) == 0 ? SRAM : SRAM + SRAM_SIZE - 256;
+}
+// The records page of a RĪGA-8 game, or nullptr. (13 ORC INVADERS does not read $5FF8: known by
+// its page's own magic.) state.cpp keeps the same page across IELĀDĒT.
 const BYTE *nvramRecordsPage()
 {
-    if (!InfoNES_Riga8Game || !ROM_SRAM || IsNSF || IsFDS)
+    const BYTE *page = nvramLastPage();
+    return page && (InfoNES_Riga8Game || memcmp(page, "OI\x0D\x01", 4) == 0) ? page : nullptr;
+}
+// The song of 37 SKAŅU DARBNĪCA ($7000-$7A8F) or the life of 18 KEBAB (two slots and the
+// memorial, $7A00-$7BFF), and how often at most it goes to the card.
+static const BYTE *nvramMore(size_t &n, uint32_t &everyUs)
+{
+    n = 0, everyUs = 60u * 1000000u;
+    if (!ROM_SRAM || IsNSF || IsFDS || MapperPrgRam || MapperNo != 4)
         return nullptr;
-    if (!MapperPrgRam)
-        return SRAM + SRAM_SIZE - 256;
-    return MapperNo == 5 ? MapperPrgRam + 0x1F00 : nullptr;
+    if (memcmp(SRAM + 0x1000, "RG8T", 4) == 0)
+    {
+        n = 0xA90, everyUs = 30u * 1000000u;
+        return SRAM + 0x1000;
+    }
+    if (memcmp(SRAM + 0x1A00, "K\x01", 2) == 0 || memcmp(SRAM + 0x1A80, "K\x01", 2) == 0)
+    {
+        n = 0x200;
+        return SRAM + 0x1A00;
+    }
+    return nullptr;
 }
-static bool nvramPageWatched(const BYTE *p, size_t n)
+// Both hashed whatever game it is: at the start the game has not read $5FF8 yet
+static uint32_t nvramPageHash()
 {
-    (void)p, (void)n;
-    return nvramRecordsPage() != nullptr;
+    const BYTE *page = nvramLastPage();
+    return page ? nvramHash(page, 256) : 0;
 }
-static uint32_t nvramPageHash(const BYTE *p, size_t n)
+static uint32_t nvramMoreHash()
 {
-    const BYTE *pg = nvramRecordsPage();
-    return pg ? nvramHash(pg, 256) : 0;
+    size_t n;
+    uint32_t every;
+    const BYTE *more = nvramMore(n, every);
+    return more ? nvramHash(more, n) : 0;
+}
+// It has changed since the last save, held still for 1.5 s, and the last save is long enough ago
+static bool nvramWatchDue(NvramWatch &w, uint32_t hash, uint32_t everyUs)
+{
+    w.still = hash == w.seen ? w.still + 1 : 0;
+    w.seen = hash;
+    return hash != w.saved && w.still >= 3 && Frens::time_us() - nvramLastSaveUs > everyUs;
 }
 static bool nvramSaveFailed = false; // the last save did not reach the card: retry only at 5 min
 
@@ -407,9 +449,10 @@ static void nvramBaseline()
     if (batteryRam(p, n))
     {
         nvramSavedHash = nvramSeenHash = nvramHash(p, n);
-        nvramPageSaved = nvramPageSeen = nvramPageHash(p, n);
+        nvramPage.saved = nvramPage.seen = nvramPageHash();
+        nvramMorePart.saved = nvramMorePart.seen = nvramMoreHash();
     }
-    nvramStillChecks = nvramPageStill = 0;
+    nvramStillChecks = nvramPage.still = nvramMorePart.still = 0;
     nvramSaveFailed = false;
     nvramLastSaveUs = Frens::time_us();
     SRAMwritten = false;
@@ -439,7 +482,8 @@ static void nvramSaveIfChanged()
     if (!SRAMwritten)
     {
         nvramSavedHash = h;
-        nvramPageSaved = nvramPageHash(p, n);
+        nvramPage.saved = nvramPageHash();
+        nvramMorePart.saved = nvramMoreHash();
     }
     nvramSeenHash = h;
     nvramStillChecks = 0;
@@ -467,12 +511,18 @@ static void nvramAutoSave()
     bool settled = nvramStillChecks >= 3;                                    // 1.5 s without a change
     const bool overdue = Frens::time_us() - nvramLastSaveUs > 300u * 1000000u; // 5 minutes
     bool page = false;
-    if (nvramPageWatched(p, n))
+    if (nvramRecordsPage())
     {
-        const uint32_t hp = nvramPageHash(p, n);
-        nvramPageStill = hp == nvramPageSeen ? nvramPageStill + 1 : 0;
-        nvramPageSeen = hp;
-        page = hp != nvramPageSaved && nvramPageStill >= 3 && Frens::time_us() - nvramLastSaveUs > 10u * 1000000u;
+        page = nvramWatchDue(nvramPage, nvramPageHash(), 10u * 1000000u);
+        size_t moreSize;
+        uint32_t every;
+        nvramMore(moreSize, every);
+        page |= nvramWatchDue(nvramMorePart, nvramMoreHash(), every);
+        // What lasts is watched, so variables that happen to hold still are not a reason to write
+        // the card (35 did every 25 s, 03 every 12 s). Not for the two mapper 2 games: their
+        // battery RAM holds nothing else, and 14 ZUPAS MARIS keeps its save outside the page.
+        if (MapperNo != 2)
+            settled = false;
     }
     if (nvramSaveFailed)
         settled = page = false; // a card that fails: not every 1.5 s in play
@@ -529,9 +579,9 @@ bool loadNVRAM()
 #if RIGA8_BRANDING
             // A first start: battery RAM starts as zeros. (The flash slot this used to copy lies,
             // with the ROM in PSRAM, in whatever the heap held just before it: random bytes.)
+            // (Cleared above already, with the trainer put back.)
             (void)addr;
             printf("Save file not found, SRAM cleared\n");
-            memset(SRAM, 0, SRAM_SIZE);
 #else
             printf("Save file not found, load SRAM from flash %x\n", addr);
             memcpy(SRAM, reinterpret_cast<void *>(addr), SRAM_SIZE);
@@ -788,7 +838,8 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
         // until both are let go; SELECT held longer goes through; a SELECT tap let go sooner is
         // sent as a 2-frame tap. (The combo used to reach the game for a frame or more first.)
         // SELECT as a held modifier (SKAŅU DARBNĪCA: SELECT+A, +B, +direction) is not delayed:
-        // A, B or a direction newly pressed (or already down) lets the SELECT through at once.
+        // A, B or a direction newly pressed lets the SELECT through at once. (One already down does
+        // not: with the gas held, IZVĒLE + SĀKT restarted 33's stage under PAUZE.)
         static uint8_t selWait[2], selTap[2];
         static bool selPass[2], comboHide[2];
         bool openPause = false;
@@ -806,8 +857,7 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
                     openPause = true;
                 else if (selPass[i] && (v & START) && !(prevButtons[i] & START))
                     openPause = true; // SELECT held long, then START: PAUZE as before
-                else if (!selPass[i] && (v & (A | B | UP | DOWN | LEFT | RIGHT)) &&
-                         (selWait[i] == 0 || (v & ~prevButtons[i] & (A | B | UP | DOWN | LEFT | RIGHT))))
+                else if (!selPass[i] && (v & ~prevButtons[i] & (A | B | UP | DOWN | LEFT | RIGHT)))
                     selPass[i] = true; // a modifier: with the other button, in the same frame
                 else if (!selPass[i] && ++selWait[i] > 8)
                     selPass[i] = true;
@@ -1656,7 +1706,11 @@ int InfoNES_LoadFrame()
         if (framesbeforeAutoStateIsLoaded == 0) {
            
             char msg[24];
+#if RIGA8_BRANDING
+            snprintf(msg, sizeof(msg), "CRC %08X", (unsigned)Frens::getCrcOfLoadedRom());
+#else
             snprintf(msg, sizeof(msg), "Mapper %03d CRC %08X", MapperNo, Frens::getCrcOfLoadedRom());
+#endif
             if ( showSaveStateMenu(saveStateFile, loadStateFile, msg, quickSaveAction) == false ) {
                 reset = true;
             };
@@ -1789,7 +1843,12 @@ static void nsfRenderLine(WORD *buf, int line)
         int totalSec = NsfFrameCounter / 60;
         int mm = totalSec / 60;
         int ss = totalSec % 60;
-        snprintf(trackStr, sizeof(trackStr), "Track %d / %d  %d:%02d %s",
+#if RIGA8_BRANDING
+        const char *const track = r8lang::T(r8lang::HM_SONG); // plain ASCII in both languages
+#else
+        const char *const track = "Track";
+#endif
+        snprintf(trackStr, sizeof(trackStr), "%s %d / %d  %d:%02d %s", track,
                  NsfCurrentTrack + 1, NsfHeader.byTotalSongs,
                  mm, ss, NsfIsPlaying ? ">" : "||");
         int textRow = line - 72;
@@ -2238,6 +2297,7 @@ int main()
         }
 #endif
         reset = resetGame = loadSaveStateMenu = false;
+        showSettings = false; // IZVĒLE + SĀKT can leave a TV channel in watch mode with PAUZE still asked for
         applyNesPalette(); // the settings menu in the rom browser may have changed it
         showPaletteMessage = false;
         paletteMessageRequested = !RIGA8_BRANDING; // name the palette in use as the game starts (not on RĪGA-8: nothing technical on screen)

@@ -483,6 +483,9 @@ static __attribute__((noinline)) bool wholeStateAt(const char *path)
   return true;
 }
 
+// The last writeState() stopped because the card is full, not on a card error
+static bool s_cardFull = false;
+
 // The second copy Emulator_SaveState keeps while it replaces a state, "<path>.new".
 // Static: PAUZE runs on the game's stack. False: the path is too long for one.
 static char s_sparePath[64];
@@ -658,7 +661,9 @@ static __attribute__((noinline)) int writeState(const char *path)
 
   // Open file (overwrite)
   STATE_FIL(fp);
-  if (f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+  const FRESULT opened = f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS);
+  s_cardFull = opened == FR_DENIED; // no room for its name
+  if (opened != FR_OK) {
     printf("SaveState: failed to open file %s\n", path);
     Frens::f_free(coreDyn);
     if (mapperBlob) Frens::f_free(mapperBlob);
@@ -667,8 +672,11 @@ static __attribute__((noinline)) int writeState(const char *path)
 
   auto w = [&](const void *buf, UINT len) -> bool
   {
-    UINT bw;
-    return f_write(&fp, buf, len, &bw) == FR_OK && bw == len;
+    UINT bw = 0;
+    if (f_write(&fp, buf, len, &bw) != FR_OK)
+      return false;
+    s_cardFull = bw < len;
+    return !s_cardFull;
   };
   // RAM followed by its mirrors, filling the RAM_STATE_SIZE window.
   auto wRam = [&]() -> bool
@@ -784,6 +792,8 @@ static __attribute__((noinline)) int writeState(const char *path)
 // step, <path> is still the old state; in the second, the spare is the new one and
 // Emulator_LoadState takes it. No f_rename: a power cut inside it can leave two names on one
 // cluster chain, and freeing one then breaks the other (as with the .SAV files, main.cpp).
+// A card with no room for the second copy: straight over the old one, which gives its own room
+// back (a whole state of this game is as long as the new one).
 int Emulator_SaveState(const char *path)
 {
   const bool canSpare = sparePathOf(path);
@@ -792,8 +802,11 @@ int Emulator_SaveState(const char *path)
   const bool spareOnly = !first && !wholeStateAt(path) && wholeStateAt(s_sparePath);
   if (!first && !spareOnly && writeState(s_sparePath) != 0)
   {
+    const bool full = s_cardFull;
     f_unlink(s_sparePath);
-    return -1; // the old state was not touched
+    if (!full)
+      return -1; // the old state was not touched
+    printf("SaveState: no room for a second copy, writing over %s\n", path);
   }
   if (writeState(path) != 0)
   {

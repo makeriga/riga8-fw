@@ -218,7 +218,7 @@ const char *const NesPaletteNames[NES_PALETTE_COUNT] = {
     "Composite Direct (FBX)",
     R8TEXT("Mini (FBX)", "NES Classic (FBX)"),
     R8TEXT("Arcade", "PC-10"),
-    R8TEXT("Studio Monitor D93 (FBX)", "PVM Style D93 (FBX)"),
+    R8TEXT("Studio Monitor", "PVM Style D93 (FBX)"),
     "Smooth (FBX)",
     R8TEXT("TV Decoder", "Sony CXA"),
     "Wavebeam",

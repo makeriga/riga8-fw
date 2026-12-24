@@ -437,6 +437,7 @@ int main(int argc, char **argv)
         r8card::pauseCard(m, rows, "ZUPAS MĀRIS", r8card::PAUSE_HOME, true, 1);
         m.question = r8lang::T(r8lang::ASK_HOME);
         m.question2 = r8lang::T(r8lang::ASK_LOSE);
+        m.hints[1] = {'B', r8lang::T(r8lang::HINT_BACK)}; // as ask() in menu.cpp
         m.yes = r8lang::T(r8lang::YES);
         m.no = r8lang::T(r8lang::NO);
         m.answer = 1;

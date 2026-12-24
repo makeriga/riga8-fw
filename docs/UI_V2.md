@@ -141,6 +141,7 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   controller page), LĪDZĪGAS (same shelf; DOWN, the page slides up under the top bar). The
   mode picked reaches the game in the console-info block (section 4): a game that reads it
   starts in that mode; one that does not shows its own menu as usual. SĀKT plays the first.
+  Up to two modes; the first button is wider only when all three fit in 292 px.
 - **First power-on.** No `/.riga8_welcome` on the card: after the ident (and the video-mode
   probe) the language page (LATVIEŠU / ENGLISH, saved in the settings, then the marker file is
   written), then home with SĀC ŠEIT first in the top row, focused. A on it: the controller page
@@ -161,7 +162,8 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   book open: 1.53 MB; `R8_MEM=1 R8_PSRAM_MB=2 hosttest/covers/home_host ...`).
 - **Games folders.** The card's root, `/roms/NES`, `/NES` and `/roms` are all listed, in that
   order (the release zip uses the root, so a big collection never leaves our games out); each
-  game keeps its folder. What the limit leaves out is still in SD KARTE, and in TURPINĀT once
+  game keeps its folder. File and folder names are UTF-8 (`FF_LFN_UNICODE` 2), so Latvian letters
+  in them work on every card format; cards may be partitioned MBR or GPT. What the limit leaves out is still in SD KARTE, and in TURPINĀT once
   played.
 
 ## 2. Controls (the same on every screen)
@@ -196,9 +198,15 @@ scanlines meanwhile and comes back on leaving).
   SAGLABĀT asks before replacing a save. IELĀDĒT is dimmed when there is none and asks
   before loading. The other slots, the automatic save and deleting are in SERVISS.
   A save that is replaced is written twice (`<slot>.new` first, `state.cpp`), so a power cut
-  never leaves the card without a whole one. A damaged save shows SAGLABĀJUMS IR BOJĀTS and the
+  never leaves the card without a whole one (a card with no room for the second copy is written
+  over in place). A damaged save shows SAGLABĀJUMS IR BOJĀTS and the
   game goes on; only a card that fails half-way through a load ends the game.
-- UZ SĀKUMU saves battery RAM as leaving did before.
+- UZ SĀKUMU saves battery RAM as leaving did before. In play (`nvramAutoSave`, main.cpp) the
+  card gets it when something that lasts has changed and held still for 1.5 s: the records page
+  ($7F00-$7FFF; 12 NOVUSS '86: $6000) at most every 10 s, the song of SKAŅU DARBNĪCA every 30 s,
+  KEBAB's life every 60 s; anything else at the latest after 5 minutes, at PAUZE and on the way out.
+- A new IZVĒLE is kept from the game for up to 8 frames, so IZVĒLE + SĀKT never reaches it, also
+  with the gas held; A, B or a direction pressed after IZVĒLE lets it through at once.
 - IESTATĪJUMI opens the card below, over the game.
 - All SĀKT + button and IZVĒLE + button hotkeys are gone, not only SĀKT + A/B/arrows. What
   is left in a game:
@@ -393,7 +401,7 @@ Sound bugs found while checking the sting, which affect every game (`infones/Inf
   before a plate went from about 10 of 17 lines to 16). A plate that is not on the card
   (missing or not 256 x 144) is left out, its part opens with the heading. Pages
   are laid out a part at a time, the parts next to the one read ahead of time, so a page turn
-  never waits for the card; the text (up to 2 MB) is read into PSRAM in 16 KB slices when the
+  never waits for the card; the text (up to 2 MB; about 750 KB on R1's 2 MB PSRAM) is read into PSRAM in 16 KB slices when the
   book opens, the plates near the page (this one, the next, the last) 16 rows a slice.
 - **Screen**: the book's title (dim, left) and the part (right) on top; at the foot the page
   in the whole book ("37 / 185", once every part is laid out: the rest of the book is laid out
