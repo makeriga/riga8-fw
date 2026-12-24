@@ -22,8 +22,7 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   the hero instead of the still.
 - Rows of 66 x 42 cards (the hero scaled down: 256 x 144 is exactly 4x 64 x 36), the focused
   one with a 2 px light-line ring, others dimmed to ~78 %; the next card peeks at the right
-  edge. Rows: TURPINĀT (recent games with progress, and books being read), IETEICAM (the
-  featured games), VISAS SPĒLES, DIVIEM (`modes` has coop / versus / turns), a row for each of
+  edge. Rows: TURPINĀT (recent games with progress, and books being read), VISAS SPĒLES, DIVIEM (`modes` has coop / versus / turns), a row for each of
   the biggest `shelf`s (labels in docs/CONSOLE.md), LASĪTAVA, TV, RĪKI, MŪZIKA (only with WAVs
   on the card).
 - Hint bar: the controller's round A / B caps and white IZVĒLE / SĀKT pills with this
@@ -50,8 +49,7 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   speedlines, the game's initials). Never an empty hole. Cross-fades when the focus moves.
   The preview does not play in the hero yet.
 - **Rows** (each remembers its position): TURPINĀT (SĀC ŠEIT, the recent list, 10, and the
-  book being read; called SĀKUMS until something has been played), IETEICAM (OUR PICKS: the
-  games whose `descr` has `<featured>N</featured>`, rank 1 first), VISAS SPĒLES (A-Z,
+  book being read; called SĀKUMS until something has been played), VISAS SPĒLES (A-Z,
   every ROM, with or without metadata, but not the apps), DIVIEM (the games for two: a filter
   of VISAS SPĒLES, so after it, with one pad or two; riga8-games #23, where with two pads it
   came first and testers took it for the whole list), at most 3 `shelf` rows (below) in
@@ -63,7 +61,7 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
   shown, so MŪZIKA is there only when the card has WAVs (the shipped card has none). There is
   no JAUNUMI row: the console has no internet and the card's games do not change, so the
   "newest" never were news. The featured hero (focus on the hero) is the last game played,
-  else IETEICAM's first, else the newest by `releasedate`. Rows are built once the catalog is
+  else the best-ranked `<featured>` game, else the newest by `releasedate`. Rows are built once the catalog is
   read (at most 1.5 s, then rebuilt when idle).
 - **Controls** (CONSOLE.md). UP / DOWN rows, LEFT / RIGHT along; A and SĀKT play the
   focused game, IZVĒLE opens its page, B goes up a row (held 1 s: to the hero, every row back
@@ -123,7 +121,8 @@ Content stays on the SD card, all of it built by riga8-games: `/roms/NES`, `/met
 - **Flagships and fewer shelves (2026-12-23, the owner's playtest).** Two games up front,
   and fewer rows that show the same games again ("a Netflix thing where you see the same list
   in different formats").
-  - IETEICAM / OUR PICKS comes right after the top row, before VISAS SPĒLES: the games with
+  - There is no IETEICAM / OUR PICKS row any more (removed at the owner's request, 24 Dec);
+    `<featured>` only picks the hero before anything has been played. It was: the games with
     `<featured>N</featured>` in their `descr` (riga8-games writes it from `featured: N` in
     `metadata.txt`; N is the rank, 1 first, ties A-Z; apps and TV channels never), with their
     box art. The tag goes with the other RĪGA-8 tags, before `<desc>`: only the first 6 KB of

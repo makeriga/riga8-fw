@@ -2170,16 +2170,23 @@ static void bootselAtPowerOn()
     int steady = 0, missed = 0;
     for (int k = 0; k < 60 && steady < 20; k++)
     {
+        if (k)
+            sleep_ms(10); // never two reads back to back (see nespad_read_start)
         if (comboOnAPad())
             steady++, missed = 0;
         else
             steady = 0, missed++;
         if (missed >= 4)
-            return; // not held (40 ms): a normal start, about 40 ms later than before
-        sleep_ms(10);
+        {
+            sleep_ms(1); // the next read (the video probe's) not right after this one
+            return;      // not held (40 ms): a normal start, about 40 ms later than before
+        }
     }
     if (steady < 20)
+    {
+        sleep_ms(1);
         return;
+    }
     printf("IZVELE + SAKT at power-on: rebooting to BOOTSEL\n");
 #if ENABLE_VU_METER
     static const uint8_t blue[8][3] = {{0, 70, 255}, {0, 70, 255}, {0, 70, 255}, {0, 70, 255},
