@@ -190,26 +190,41 @@ namespace r8card
         fill(y, 0, W - 1, BLACK, a > 256 ? 256 : a);
         if (padsMask >= 0)
             padIcons(y, 12, 230, padsMask);
+        // left to right as on the pad (02-controller-board/layout.md): B left of A, IZVĒLE left
+        // of SĀKT, whatever order the caller listed them in
+        if (n > 4)
+            n = 4;
+        int ord[4] = {0, 1, 2, 3}, at[128];
+        for (int k = 0; k < 128; k++)
+            at[k] = -1;
+        for (int k = 0; k < n; k++)
+            at[(uint8_t)hints[k].key & 127] = k;
+        if (at['A'] >= 0 && at['B'] > at['A'])
+            ord[at['A']] = at['B'], ord[at['B']] = at['A'];
+        if (at['S'] >= 0 && at['I'] > at['S'])
+            ord[at['S']] = at['I'], ord[at['I']] = at['S'];
         int widths[4], total = 0;
-        for (int k = 0; k < n && k < 4; k++)
+        for (int k = 0; k < n; k++)
         {
-            bool round = hints[k].key == 'A' || hints[k].key == 'B';
-            widths[k] = (round ? 13 : 16) + textWidth(hints[k].label) + 12;
+            const Hint &h = hints[ord[k]];
+            bool round = h.key == 'A' || h.key == 'B';
+            widths[k] = (round ? 13 : 16) + textWidth(h.label) + 12;
             total += widths[k];
         }
         int x = W - 8 - total;
-        for (int k = 0; k < n && k < 4; k++)
+        for (int k = 0; k < n; k++)
         {
-            bool round = hints[k].key == 'A' || hints[k].key == 'B';
+            const Hint &h = hints[ord[k]];
+            bool round = h.key == 'A' || h.key == 'B';
             if (round)
             {
-                cap(y, x, 226, hints[k].key);
-                text(y, hints[k].label, x + 14, 229, SILK, 1, true);
+                cap(y, x, 226, h.key);
+                text(y, h.label, x + 14, 229, SILK, 1, true);
             }
             else
             {
                 pill(y, x, 226);
-                text(y, hints[k].label, x + 16, 228, SILK, 1, true);
+                text(y, h.label, x + 16, 228, SILK, 1, true);
             }
             x += widths[k];
         }

@@ -82,9 +82,9 @@ namespace r8lang
     X(CB_MUSIC, "MŪZIKA", "MUSIC")                                                                         \
     X(CB_SD_CARD, "SD KARTE", "SD CARD")                                                                   \
     X(CB_NO_PREVIEW, "NAV ATTĒLA", "NO PREVIEW")                                                           \
-    X(CB_HINTS, "%s SPĒLĒT  %s ATPAKAĻ  SĀKT VAIRĀK  IZVĒLE IESTATĪJUMI",                                  \
-      "%s PLAY  %s BACK  START INFO  SELECT MENU")                                                          \
-    X(CB_DHINTS, "%s SPĒLĒT  %s ATPAKAĻ  AUGŠUP/LEJUP RITINĀT", "%s PLAY  %s BACK  UP/DOWN SCROLL")          \
+    X(CB_HINTS, "%s ATPAKAĻ  %s SPĒLĒT  IZVĒLE IESTATĪJUMI  SĀKT VAIRĀK",                                  \
+      "%s BACK  %s PLAY  SELECT MENU  START INFO")                                                          \
+    X(CB_DHINTS, "%s ATPAKAĻ  %s SPĒLĒT  AUGŠUP/LEJUP RITINĀT", "%s BACK  %s PLAY  UP/DOWN SCROLL")          \
     /* ---- home screen: the section map, rows and shelves (docs/CONSOLE.md) */                           \
     X(HM_SEC_HOME, "SĀKUMS", "HOME")                                                                       \
     X(HM_SEC_READING, "LASĪTAVA", "READING")                                                               \
@@ -329,7 +329,7 @@ namespace r8lang
     /* ---- recently played */                                                                              \
     X(RG_TITLE, "NESEN SPĒLĒTĀS", "RECENTLY PLAYED")                                                       \
     X(RG_EMPTY, "VĒL NEKAS NAV SPĒLĒTS", "NOTHING PLAYED YET")                                              \
-    X(RG_HINT, "%s: SPĒLĒT  %s: ATPAKAĻ", "%s: PLAY  %s: BACK")                                            \
+    X(RG_HINT, "%s: ATPAKAĻ  %s: SPĒLĒT", "%s: BACK  %s: PLAY") /* unused; B first if used */                                            \
     /* ---- more (save slots, recent games, pad test, USB drive, palettes) */                            \
     X(RG_MISSING, "ŠĪS SPĒLES VAIRS NAV SD KARTĒ.", "THE GAME IS NO LONGER ON THE SD CARD.") \
     X(RG_USE_SELECT, "AR IZVĒLE TO VAR IZŅEMT NO SARAKSTA.", "SELECT REMOVES IT FROM THE LIST.") \
@@ -337,7 +337,7 @@ namespace r8lang
     X(RG_READY_NOTE, "___[GATAVA]:JAU ATMIŅĀ", "___[READY]:ALREADY IN FLASH") \
     X(RG_READY_TAG, "_[GATAVA]", "_[READY]") \
     X(RG_ASK_REMOVE, "IZŅEMT ŠO SPĒLI NO SARAKSTA?", "REMOVE THIS GAME FROM THE LIST?") \
-    X(RG_I_REMOVE_CANCEL, "%s:IZŅEMT__%s:ATCELT", "%s:REMOVE__%s:CANCEL") \
+    X(RG_I_REMOVE_CANCEL, "%s:ATCELT__%s:IZŅEMT", "%s:CANCEL__%s:REMOVE") \
     X(RG_I_START, "%s_____:SPĒLĒT", "%s_____:START GAME") \
     X(RG_I_REMOVE, "IZVĒLE:IZŅEMT NO SARAKSTA", "SELECT:REMOVE FROM LIST") \
     X(RG_I_INFO, "SĀKT__:APRAKSTS", "START_:INFO") \
@@ -345,13 +345,13 @@ namespace r8lang
     X(MSG_NO_MEMORY, "NEPIETIEK ATMIŅAS.", "OUT OF MEMORY.") \
     X(MSG_PRESS_ANY, "NOSPIED JEBKURU POGU.", "PRESS ANY BUTTON.") \
     X(MSG_RESTARTING, "PĀRSTARTĒ", "RESTARTING") \
-    X(DLG_YESNO, "%s JĀ  %s NĒ", "%s YES  %s NO") \
+    X(DLG_YESNO, "%s NĒ  %s JĀ", "%s NO  %s YES") \
     X(SS_LINE_SLOT, "VIETA %d____: %s%s", "SLOT %d_____: %s%s") \
     X(SS_LINE_QUICK, "ĀTRĀ VIETA_: %s%s", "QUICK SLOT__: %s%s") \
     X(SS_LINE_AUTO, "AUTOMĀTISKĀ: %s - %s%s", "AUTO SAVE___: %s - %s%s") \
     X(SS_JUST_SAVED, " SAGLABĀTS", " SAVED") \
-    X(SS_BTN_OVERWRITE, "%s:AIZSTĀT  %s:ATCELT", "%s:REPLACE  %s:CANCEL") \
-    X(SS_BTN_DELETE, "%s:DZĒST  %s:ATCELT", "%s:DELETE  %s:CANCEL") \
+    X(SS_BTN_OVERWRITE, "%s:ATCELT  %s:AIZSTĀT", "%s:CANCEL  %s:REPLACE") \
+    X(SS_BTN_DELETE, "%s:ATCELT  %s:DZĒST", "%s:CANCEL  %s:DELETE") \
     X(SS_I_TOGGLE, "KREISI/LABI: IESLĒGT/IZSLĒGT", "LEFT/RIGHT: AUTO SAVE ON/OFF") \
     X(SS_I_SAVE, "%s_____:SAGLABĀT", "%s_____:SAVE") \
     X(SS_I_DELETE, "IZVĒLE:DZĒST", "SELECT:DELETE") \

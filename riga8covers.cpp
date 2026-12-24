@@ -1226,9 +1226,10 @@ namespace r8covers
             }
         }
         char s[96];
-        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_HINTS), a, b);
+        // B first: left to right as on the pad
+        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_HINTS), b, a);
         hintEncode(s, s_hint, sizeof(s_hint));
-        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_DHINTS), a, b);
+        snprintf(s, sizeof(s), r8lang::T(r8lang::CB_DHINTS), b, a);
         hintEncode(s, s_dhint, sizeof(s_dhint));
     }
 

@@ -1170,13 +1170,14 @@ void displayRoms(Frens::RomLister &romlister, int startIndex)
             putText((SCREEN_COLS - (int)strlen(l1)) / 2, STARTROW + 2, l1, CAMBER, settings.bgcolor);
             putText((SCREEN_COLS - (int)strlen(l2)) / 2, STARTROW + 4, l2, settings.fgcolor, settings.bgcolor);
         }
-        // footer: "A PLAY  B BACK  SELECT SETTINGS" in the language in use, button names as accents
+        // footer: "B BACK  A PLAY  SELECT SETTINGS" in the language in use, button names as accents
         char b1[2], b2[2];
         getButtonLabels(b1, b2);
         const int hy = ENDROW + 2;
         {
-            const char *keys[3] = {b1, b2, R8T(PG_SELECT_KEY, "SELECT")};
-            const char *words[3] = {R8T(CB_PLAY, "PLAY"), R8T(HINT_BACK, "BACK"), R8T(BR_SETTINGS, "SETTINGS")};
+            // B left, A right, as on the pad
+            const char *keys[3] = {b2, b1, R8T(PG_SELECT_KEY, "SELECT")};
+            const char *words[3] = {R8T(HINT_BACK, "BACK"), R8T(CB_PLAY, "PLAY"), R8T(BR_SETTINGS, "SETTINGS")};
             int w = 0;
             for (int k = 0; k < 3; k++)
                 w += (int)strlen(keys[k]) + 1 + (int)strlen(words[k]) + (k < 2 ? 2 : 0);
@@ -1393,7 +1394,7 @@ static bool showDialogYesNo(const char *message)
     getButtonLabels(buttonLabel1, buttonLabel2);
 #if RIGA8_BRANDING && HSTX
     menuCard(row - 1, row + 3);
-    snprintf(tmpMsg, sizeof(tmpMsg), R8T(DLG_YESNO, "%s YES  %s NO"), buttonLabel1, buttonLabel2);
+    snprintf(tmpMsg, sizeof(tmpMsg), R8T(DLG_YESNO, "%s NO  %s YES"), buttonLabel2, buttonLabel1); // B left, A right, as on the pad
     putHints(row + 2, tmpMsg, settings.fgcolor, settings.bgcolor);
 #else
     snprintf(tmpMsg, sizeof(tmpMsg), "%s:Yes", buttonLabel1);
@@ -4222,12 +4223,12 @@ bool showSaveStateMenu(int (*savestatefunc)(const char *path), int (*loadstatefu
                 if (confirmType == 1)
                 {
                     putText(0, ENDROW - 4, R8T(SS_ASK_OVERWRITE, "Overwrite existing state?"), settings.fgcolor, settings.bgcolor);
-                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_OVERWRITE, "%s:Overwrite  %s:Cancel"), buttonLabel1, buttonLabel2);
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_OVERWRITE, "%s:Cancel  %s:Overwrite"), buttonLabel2, buttonLabel1);
                 }
                 else
                 {
                     putText(0, ENDROW - 4, R8T(SS_ASK_DELETE, "Delete this save state?"), settings.fgcolor, settings.bgcolor);
-                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_DELETE, "%s:Delete  %s:Cancel"), buttonLabel1, buttonLabel2);
+                    snprintf(linebuf, sizeof(linebuf), R8T(SS_BTN_DELETE, "%s:Cancel  %s:Delete"), buttonLabel2, buttonLabel1);
                 }
                 putText(0, ENDROW - 3, linebuf, settings.fgcolor, settings.bgcolor);
             }
@@ -4633,7 +4634,7 @@ static int showRecentGamesMenu(char *outPath, size_t outPathSize)
         if (confirmIndex >= 0)
         {
             putText(0, ENDROW + 1, R8T(RG_ASK_REMOVE, "Remove this game from the list?"), settings.fgcolor, settings.bgcolor);
-            snprintf(linebuf, sizeof(linebuf), R8T(RG_I_REMOVE_CANCEL, "%s:Remove__%s:Cancel"), buttonLabel1, buttonLabel2);
+            snprintf(linebuf, sizeof(linebuf), R8T(RG_I_REMOVE_CANCEL, "%s:Cancel__%s:Remove"), buttonLabel2, buttonLabel1);
             putText(0, ENDROW + 2, linebuf, settings.fgcolor, settings.bgcolor);
         }
         else
