@@ -70,6 +70,7 @@ static PIO pio[2];
 static int8_t sm[2] = {-1, -1};
 static bool second_pad = false;
 static bool read_pending = false;
+static uint32_t read_done_us = 0; // time_us_32() when the last read came out of the FIFOs
 #if NESPAD_SNES_MOUSE
 static uint8_t clk_pin[2];
 static uint8_t lat_pin[2];
@@ -177,6 +178,11 @@ void nespad_read_start(void)
            time_us_32() - t0 < 50)
       tight_loop_contents();
   }
+  // Both ports' SMs share pio1's IRQ 0 and may tick up to 1 us apart, and the PC can already show
+  // instruction 0 during the last jmp's delay cycles: the test above can then pass while one SM is
+  // still on its way. 12 us after the last read every SM is surely parked (8 cycles of 1 us).
+  while ((uint32_t)(time_us_32() - read_done_us) < 12)
+    tight_loop_contents();
   pio_interrupt_clear(pio[0], 0);
   if (second_pad)
   {
@@ -320,6 +326,7 @@ void nespad_read_finish(void)
   read_pending = false;
   nespad_states_ext[0] = nespad_decode(0);
   nespad_states_ext[1] = second_pad ? nespad_decode(1) : 0;
+  read_done_us = time_us_32();
   nespad_states[0] = (uint8_t)nespad_states_ext[0];
   nespad_states[1] = (uint8_t)nespad_states_ext[1];
 #if NESPAD_SNES_MOUSE
