@@ -5,8 +5,8 @@
 // "## N. TITLE" parts, "@plate NAME" lines and paragraphs) with plates/NAME.555 (256 x 144
 // RGB555) beside it. The reader loads the whole text into memory (PSRAM), lays it out in pages
 // a part at a time in the reading font (riga8_read_font.h, tools/make_read_font.py) and keeps
-// the place in each book in /SAVES/books.txt: in the firmware's own save folder, so updating
-// /books never loses a place.
+// the place in each book in /SAVES/books.txt (and a copy, books.bak, for a power cut during a
+// save): in the firmware's own save folder, so updating /books never loses a place.
 //
 // Screens (320 x 240, drawn a scanline at a time into r8ui::R/G/B like the home):
 //   PAGE      17 lines of text, or a plate on a page of its own (a part's opening plate with
@@ -30,6 +30,7 @@ namespace r8read
         int permille;      // how much of the book is read, 0..1000
         uint32_t seq;      // larger: read more recently
         char plate[40];    // the opening plate of the part being read ("" if none)
+        int page;          // in the part, for pages with the same offset; -1: not known
     };
     // Every place in /SAVES/books.txt, one call each (slug, place). Returns how many.
     int forEachPlace(void (*fn)(const char *slug, const Place &p, void *ctx), void *ctx);

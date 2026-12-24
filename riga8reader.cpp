@@ -16,11 +16,14 @@
 // again from its first letter to the next page's (the same breaks, so the same lines).
 //
 // The place is the part and the offset of the page's first letter in that part's text, so it
-// survives changes to the layout (and to other parts of the book).
+// survives changes to the layout (and to other parts of the book). Pictures in the text have the
+// offset of the text page after them, so the page number is kept too, used while it still has
+// that offset.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <initializer_list>
 #include "ff.h"
 #include "FrensHelpers.h"
 #include "riga8ui.h"
@@ -53,6 +56,7 @@ namespace r8read
     static const char *BOOKS = "/books";
     static const char *SAVE_DIR = "/SAVES";
     static const char *PLACES = "/SAVES/books.txt";
+    static const char *PLACES_COPY = "/SAVES/books.bak"; // the same lines (savePlace)
     static const uint32_t MAX_BOOK = 2u * 1024 * 1024; // bytes of book.txt
     static const int MAX_PARTS = 256;
     static const int MAX_PLATES = 1024;
@@ -186,6 +190,8 @@ namespace r8read
     static int s_now = 0, s_openedAt = 0, s_hintsUntil = 0;
     static int s_turns = 0;
     static bool s_saveDue = false;
+    static const char *s_copyTo = nullptr; // the places file still to be written from s_sc->io
+    static UINT s_copyLen = 0;             // (0: none), see savePlace
     static int s_bHeld = 0;
     static int s_bPart = -1, s_bPage = 0; // the page before B was pressed (B held leaves from there)
     static int s_cFocus = 0, s_cTop8 = 0; // contents: the part in focus, the list's scroll (8.8 rows)
@@ -289,6 +295,7 @@ namespace r8read
         s_plates = nullptr;
         s_pool = nullptr;
         s_pages = nullptr;
+        s_copyLen = 0;
         s_phase = PH_IDLE;
     }
 
@@ -304,14 +311,15 @@ namespace r8read
     }
 
     // ------------------------------------------------------------------ the places file
-    // "slug part offset permille seq plate", one line per book; '#' lines are comments
+    // "slug part offset permille seq plate page", one line per book; '#' lines are comments
+    // (no page in files from before it was kept)
     static bool parsePlace(char *line, char *slug, int cap, Place &p)
     {
-        char sl[64], plate[64];
-        int part, per;
+        static char sl[64], plate[64]; // static: the menu's stack is small
+        int part, per, page;
         unsigned long off, seq;
         plate[0] = 0;
-        int n = sscanf(line, "%63s %d %lu %d %lu %63s", sl, &part, &off, &per, &seq, plate);
+        int n = sscanf(line, "%63s %d %lu %d %lu %63s %d", sl, &part, &off, &per, &seq, plate, &page);
         if (n < 5 || sl[0] == '#')
             return false;
         snprintf(slug, cap, "%s", sl);
@@ -320,29 +328,56 @@ namespace r8read
         p.offset = (uint32_t)off;
         p.permille = clampi(per, 0, 1000);
         p.seq = (uint32_t)seq;
+        p.page = n >= 7 ? page : -1;
         snprintf(p.plate, sizeof(p.plate), "%s", (n >= 6 && strcmp(plate, "-") != 0) ? plate : "");
         return true;
     }
 
-    // Read the places file into buf (cap bytes); returns its length
-    static int readPlaces(Scratch *sc, char *buf, int cap)
+    // Read the places file into buf (cap bytes); returns its length. books.txt, or its copy when
+    // books.txt has no place in it (power cut while it was written). *from: the one read
+    static int readPlaces(Scratch *sc, char *buf, int cap, const char **from)
     {
-        UINT got = 0;
-        if (f_open(&sc->fil, PLACES, FA_READ) != FR_OK)
-            return 0;
-        if (f_read(&sc->fil, buf, cap, &got) != FR_OK)
-            got = 0;
-        f_close(&sc->fil);
-        buf[got] = 0;
-        return (int)got;
+        s_copyLen = 0; // buf is about to change
+        for (const char *path : {PLACES, PLACES_COPY})
+        {
+            UINT got = 0;
+            if (f_open(&sc->fil, path, FA_READ) != FR_OK)
+                continue;
+            if (f_read(&sc->fil, buf, cap, &got) != FR_OK)
+                got = 0;
+            f_close(&sc->fil);
+            buf[got] = 0;
+            for (char *line = buf, *eol; *line; line = eol + 1)
+            {
+                eol = strchr(line, '\n');
+                if (eol)
+                    *eol = 0;
+                static char slug[64];
+                static Place p;
+                const bool ok = parsePlace(line, slug, sizeof(slug), p);
+                if (eol)
+                    *eol = '\n';
+                if (ok)
+                {
+                    *from = path;
+                    return (int)got;
+                }
+                if (!eol)
+                    break;
+            }
+        }
+        *from = nullptr;
+        return 0;
     }
 
     int forEachPlace(void (*fn)(const char *slug, const Place &p, void *ctx), void *ctx)
     {
-        Scratch *sc = (Scratch *)Frens::f_malloc(sizeof(Scratch));
+        // a book opening has one: no memory needed, and its place is always found
+        Scratch *sc = s_sc ? s_sc : (Scratch *)Frens::f_tryMalloc(sizeof(Scratch));
         if (!sc)
             return 0;
-        int n = readPlaces(sc, sc->io, IO_BYTES);
+        const char *from;
+        int n = readPlaces(sc, sc->io, IO_BYTES, &from);
         int count = 0;
         for (char *line = sc->io; n > 0 && *line;)
         {
@@ -361,7 +396,8 @@ namespace r8read
             }
             line = next;
         }
-        Frens::f_free(sc);
+        if (sc != s_sc)
+            Frens::f_free(sc);
         return count;
     }
 
@@ -382,6 +418,7 @@ namespace r8read
             p.part = -1;
             p.offset = 0;
             p.permille = 1000;
+            p.page = -1;
         }
         else
         {
@@ -390,6 +427,7 @@ namespace r8read
             p.part = s_part;
             p.offset = off;
             p.permille = permilleOf(s_part, off);
+            p.page = s_page;
             if (pt.opener >= 0 && s_plates[pt.opener].state != PL_MISSING)
                 snprintf(p.plate, sizeof(p.plate), "%s", s_pool + s_plates[pt.opener].name);
         }
@@ -397,7 +435,42 @@ namespace r8read
         return p;
     }
 
-    // Write this book's place into the places file (the other books' lines kept)
+    // Write the places (len bytes in s_sc->io) to path
+    static FRESULT writePlaces(const char *path, UINT len)
+    {
+        static const char HEAD[] = "# RIGA-8 LASITAVA: the place in each book (slug part offset permille seq plate page)\n";
+        FRESULT r = f_open(&s_sc->fil, path, FA_WRITE | FA_CREATE_ALWAYS);
+        if (r != FR_OK)
+        {
+            printf("Reader: cannot open %s to write: %d\n", path, r);
+            return r;
+        }
+        UINT bw = 0;
+        r = f_write(&s_sc->fil, HEAD, sizeof(HEAD) - 1, &bw);
+        if (r == FR_OK && bw == sizeof(HEAD) - 1)
+        {
+            r = f_write(&s_sc->fil, s_sc->io, len, &bw);
+            if (r == FR_OK && bw != len)
+                r = FR_DENIED; // the card is full
+        }
+        else if (r == FR_OK)
+            r = FR_DENIED;
+        const FRESULT rc = f_close(&s_sc->fil);
+        if (r == FR_OK)
+            r = rc;
+        if (r != FR_OK)
+        {
+            printf("Reader: cannot write %s: %d\n", path, r);
+            f_unlink(path); // half a file must not be read in place of the whole one
+        }
+        return r;
+    }
+
+    // Write this book's place into the places file (the other books' lines kept). The file is
+    // kept twice and the one that was not read is written first, so the power can go at any
+    // moment: one of the two is whole. (No temporary name and f_rename: a cut inside it can leave
+    // both names on one cluster chain; see saveNVRAM in main.cpp.) The second one is left for
+    // saveCopy, so that a slow card does not hold the page for both at once.
     static void savePlace()
     {
         if (s_phase != PH_READY || !s_sc)
@@ -408,37 +481,45 @@ namespace r8read
         s_last = p;
         snprintf(s_lastSlug, sizeof(s_lastSlug), "%s", s_slug);
         char *buf = s_sc->io;
-        int n = readPlaces(s_sc, buf, IO_BYTES - 160);
-        f_mkdir(SAVE_DIR);
-        if (f_open(&s_sc->fil, PLACES, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+        const char *from;
+        int n = readPlaces(s_sc, buf, IO_BYTES - 160, &from);
+        // the other books' lines, moved up in buf, then this book's
+        char *out = buf;
+        for (char *line = buf, *eol; n > 0 && *line; line = eol + 1)
         {
-            printf("Reader: cannot write %s\n", PLACES);
-            return;
-        }
-        UINT bw;
-        static const char HEAD[] = "# RIGA-8 LASITAVA: the place in each book (slug part offset permille seq plate)\n";
-        f_write(&s_sc->fil, HEAD, sizeof(HEAD) - 1, &bw);
-        for (char *line = buf; n > 0 && *line;)
-        {
-            char *eol = strchr(line, '\n');
-            char *next = eol ? eol + 1 : line + strlen(line);
+            eol = strchr(line, '\n');
             if (eol)
                 *eol = 0;
-            char slug[64];
-            Place q = {};
+            static char slug[64];
+            static Place q;
             if (parsePlace(line, slug, sizeof(slug), q) && strcmp(slug, s_slug) != 0)
             {
-                f_write(&s_sc->fil, line, (UINT)strlen(line), &bw);
-                f_write(&s_sc->fil, "\n", 1, &bw);
+                const size_t l = strlen(line);
+                memmove(out, line, l);
+                out[l] = '\n';
+                out += l + 1;
             }
-            line = next;
+            if (!eol)
+                break;
         }
-        char mine[160];
-        int l = snprintf(mine, sizeof(mine), "%s %d %lu %d %lu %s\n", s_slug, p.part, (unsigned long)p.offset, p.permille,
-                         (unsigned long)p.seq, p.plate[0] ? p.plate : "-");
-        f_write(&s_sc->fil, mine, (UINT)l, &bw);
-        f_close(&s_sc->fil);
+        out += snprintf(out, 160, "%s %d %lu %d %lu %s %d\n", s_slug, p.part, (unsigned long)p.offset, p.permille,
+                        (unsigned long)p.seq, p.plate[0] ? p.plate : "-", p.page);
+        f_mkdir(SAVE_DIR);
+        const char *first = from == PLACES_COPY ? PLACES : PLACES_COPY;
+        const FRESULT r = writePlaces(first, (UINT)(out - buf));
+        if (r == FR_OK || r == FR_DENIED) // denied: no room for a second file, so over the old one
+        {
+            s_copyTo = first == PLACES ? PLACES_COPY : PLACES;
+            s_copyLen = (UINT)(out - buf);
+        }
         printf("Reader: %s at part %d, %d per mille\n", s_slug, p.part, p.permille);
+    }
+
+    static void saveCopy()
+    {
+        if (s_copyLen)
+            writePlaces(s_copyTo, s_copyLen);
+        s_copyLen = 0;
     }
 
     // ------------------------------------------------------------------ parsing
@@ -982,6 +1063,9 @@ namespace r8read
         {
             s_part = p.part;
             s_page = pageOfOffset(p.part, p.offset);
+            const Part &pt = s_parts[p.part];
+            if (p.page >= 0 && p.page < pt.nPages && s_pages[pt.first + p.page].off - pt.start == p.offset)
+                s_page = p.page; // a picture before the text page with the same offset
         }
         // a book read to the end opens at its start
     }
@@ -1061,7 +1145,10 @@ namespace r8read
         if (s_phase == PH_IDLE)
             return;
         if (s_phase == PH_READY)
+        {
             savePlace();
+            saveCopy();
+        }
         freeAll();
     }
 
@@ -1168,6 +1255,11 @@ namespace r8read
         if (s_saveDue && s_slide == 0)
         {
             savePlace();
+            return true;
+        }
+        if (s_copyLen)
+        {
+            saveCopy();
             return true;
         }
         // the plates: this page's, then the next's and the last's
@@ -1485,7 +1577,7 @@ namespace r8read
                     continue;
                 const bool f = k == s_cFocus;
                 if (f)
-                    lightBar(y, 14, ry - 4, W - 60, ry + 10);
+                    lightBar(y, 14, ry - 4, W - 14, ry + 10); // the longest part titles pass W - 60
                 char lab[96];
                 partLabel(k, lab, sizeof(lab));
                 // a mark at the part being read
