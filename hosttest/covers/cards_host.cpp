@@ -4,6 +4,7 @@
 //
 //   cards_host OUTDIR [GAME.ppm]   render the scenes (GAME: a 256 x 240 game frame for PAUZE)
 //   cards_host --check-strings     list strings with letters the font does not have
+//   cards_host --check-padtest     the press counters of PULTS PĀRBAUDE
 //   cards_host --ident-wav OUT.wav decode the ident's sound as the console plays it (44.1 kHz)
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 #include "settings.h"
 #include "riga8ui.h"
 #include "riga8cards.h"
+#include "riga8padtest.h"
 #include "riga8lang.h"
 
 HostSettings settings = {{0}};
@@ -306,8 +308,81 @@ static int identWav(const char *path)
     return 0;
 }
 
+// PULTS PĀRBAUDE (riga8padtest.h): the console's own counting and drawing
+struct PadCtx
+{
+    r8pad::Pad pads[2];
+    int hold;
+};
+static void padFn(int y, const void *c)
+{
+    const PadCtx *t = (const PadCtx *)c;
+    r8pad::row(y, t->pads, t->hold);
+}
+
+// Presses of button b on p: n of them, each `frames` long, with gaps of 3 frames
+static void press(r8pad::Pad &p, int b, int frames, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        for (int f = 0; f < frames; f++)
+            r8pad::count(p, (uint16_t)(1u << b), false);
+        for (int f = 0; f < 3; f++)
+            r8pad::count(p, 0, false);
+    }
+}
+
+static int checkPadtest()
+{
+    using namespace r8pad;
+    int bad = 0;
+    auto expect = [&](const char *what, int got, int want) {
+        if (got != want)
+            bad++;
+        printf("%-52s %d%s\n", what, got, got == want ? "" : "  WRONG");
+    };
+    static Pad p;
+    p = Pad{};
+    // A is down as the screen opens (it opened it) and is let go one frame later
+    count(p, 1u << B_A, true);
+    count(p, 1u << B_A, false);
+    count(p, 0, false);
+    expect("the press that opened the screen: presses", p.presses[B_A], 0);
+    expect("the press that opened the screen: one frame", p.oneFrame[B_A], 0);
+    press(p, B_A, 6, 4);
+    expect("A 4 x 6 frames: presses", p.presses[B_A], 4);
+    expect("A 4 x 6 frames: one frame", p.oneFrame[B_A], 0);
+    press(p, B_UP, 1, 7);
+    press(p, B_UP, 2, 2);
+    expect("UP 7 x 1 frame, 2 x 2 frames: presses", p.presses[B_UP], 9);
+    expect("UP 7 x 1 frame, 2 x 2 frames: one frame", p.oneFrame[B_UP], 7);
+    press(p, B_START, 1000, 1);
+    expect("SAKT held 1000 frames: presses", p.presses[B_START], 1);
+    expect("SAKT held 1000 frames: one frame", p.oneFrame[B_START], 0);
+    // B held while UP flickers: B is one press
+    for (int f = 0; f < 60; f++)
+        count(p, (uint16_t)((1u << B_B) | ((f % 4) == 0 ? 1u << B_UP : 0)), false);
+    count(p, 0, false);
+    expect("B held 60 frames, UP flickering: B presses", p.presses[B_B], 1);
+    expect("B held 60 frames, UP flickering: UP one frame", p.oneFrame[B_UP], 7 + 15);
+    // a broken cable: all eight for a while, not counted, and nothing left when it ends
+    p.fault = true;
+    count(p, 0xFF, false);
+    p.fault = false;
+    count(p, 0, false);
+    expect("all eight at once (a broken cable): LEFT presses", p.presses[B_LEFT], 0);
+    expect("all eight at once (a broken cable): LEFT one frame", p.oneFrame[B_LEFT], 0);
+    press(p, B_DOWN, 1, 1500);
+    expect("DOWN 1500 x 1 frame: presses stop at", p.presses[B_DOWN], COUNT_MAX);
+    expect("DOWN 1500 x 1 frame: one frame stops at", p.oneFrame[B_DOWN], COUNT_MAX);
+    printf("pad test counters: %d wrong\n", bad);
+    return bad ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc >= 2 && !strcmp(argv[1], "--check-padtest"))
+        return checkPadtest();
     if (argc >= 2 && !strcmp(argv[1], "--check-strings"))
         return checkStrings();
     if (argc >= 3 && !strcmp(argv[1], "--ident-wav"))
@@ -384,6 +459,34 @@ int main(int argc, char **argv)
         r8card::settingsCard(m, rows, r8card::SET_CRT, false, 3, 1, 2);
         m.holdProgress = 150;
         shot(out + "/settings_" + L + "_browser_hold.ppm", cardFn, &c);
+        // PULTS PĀRBAUDE: one pad pressed, one whose UP fires by itself; one pad only, just
+        // opened; a broken cable beside a 12-button pad, leaving
+        {
+            using namespace r8pad;
+            PadCtx t = {{}, 0};
+            Pad *p = t.pads;
+            p[0].connected = p[1].connected = true;
+            press(p[0], B_A, 5, 12), press(p[0], B_B, 7, 8), press(p[0], B_LEFT, 9, 3), press(p[0], B_START, 4, 1);
+            count(p[0], (1u << B_A) | (1u << B_LEFT), false);
+            press(p[1], B_UP, 1, 23), press(p[1], B_UP, 4, 5), press(p[1], B_A, 6, 2);
+            count(p[1], (1u << B_UP) | (1u << B_SELECT), false);
+            shot(out + "/padtest_" + L + ".ppm", padFn, &t);
+            t = {{}, 0};
+            p[0].connected = true;
+            shot(out + "/padtest_" + L + "_open.ppm", padFn, &t);
+            for (int b = 0; b < BUTTONS; b++)
+            {
+                press(p[0], b, 1, 1200);
+                p[0].now |= 1u << b;
+            }
+            shot(out + "/padtest_" + L + "_all.ppm", padFn, &t);
+            t = {{}, 150};
+            p[0].connected = p[0].fault = true;
+            count(p[0], 0xFF, false);
+            p[1].connected = p[1].twelve = true;
+            count(p[1], (1u << B_X) | (1u << B_R) | (1u << B_SELECT) | (1u << B_UP), false);
+            shot(out + "/padtest_" + L + "_fault.ppm", padFn, &t);
+        }
         // SERVISS (the old full list), on the picture mode row and on an action row
         servissScreen(3);
         shot(out + "/serviss_" + L + ".ppm", gridFn, nullptr);

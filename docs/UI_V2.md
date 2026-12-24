@@ -200,7 +200,9 @@ scanlines meanwhile and comes back on leaving).
 - All SĀKT + button and IZVĒLE + button hotkeys are gone, not only SĀKT + A/B/arrows. What
   is left in a game:
   - IZVĒLE + SĀKT: PAUZE.
-  - IZVĒLE + SĀKT + AUGŠUP + A held 2 s: BOOTSEL, for reflashing.
+  - IZVĒLE + SĀKT + AUGŠUP + A kept down: BOOTSEL, for reflashing. PAUZE opens first; with all
+    four still held it closes again after 2 s, and 2 s later in the game the battery RAM is saved
+    and the console restarts into BOOTSEL.
   - In the NSF player, IZVĒLE + SĀKT still goes back to the list.
 - No palette message at game start.
 
@@ -219,7 +221,13 @@ game and from the game list (IZVĒLE):
   silence in play; VISUR everywhere; IZSLĒGTA none. Sound effects always play. The console does
   not touch the sound: the games read the setting in the console info block (section 4), and a
   choice made inside a game wins for that game. Games that do not read it play as before.
-- PULTS PĀRBAUDE (the controller test).
+- PULTS PĀRBAUDE (the controller test, `riga8padtest.h`): both pads drawn as they are built, the
+  buttons that are down lit, and under each pad how often every button was pressed since the
+  screen opened and how many of those presses lasted one frame only. A finger needs several
+  frames: one-frame presses (gold), or a count that goes up while nobody touches the pad, show a
+  pad that fires by itself. A port that reads all eight buttons at once shows BOJĀTS VADS?; the
+  menus and the games read such a port as nothing pressed, so the other pad still works
+  (`nespad.cpp`). IZVĒLE + AUGŠUP held 2 s leaves.
 
 Each change is saved at once. `ledLevel` (4 bits) and `gameMusic` (2 bits) share what was the
 padding byte before `flags`, so the settings file keeps its size and layout, and older files,

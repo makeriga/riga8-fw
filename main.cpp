@@ -849,6 +849,8 @@ void InfoNES_PadState(DWORD *pdwPad1, DWORD *pdwPad2, DWORD *pdwSystem)
             bootselHoldFrames = (combo && !impossible) ? bootselHoldFrames + 1 : 0;
             if (bootselHoldFrames >= 120)
             {
+                if (!IsNSF)
+                    nvramSaveIfChanged(); // nothing runs after this: the records to the card first
                 reset_usb_boot(0, 0);
             }
         }

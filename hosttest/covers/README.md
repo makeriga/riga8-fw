@@ -47,7 +47,8 @@ in Latvian and English. Most of them are drawn by the console's own code:
 - the first-boot video mode probe;
 - PAUZE (as it opens, the language switch, the dimmed IELĀDĒT, the UZ SĀKUMU question, the
   saved toast);
-- IESTATĪJUMI over a game and in the browser, holding for SERVISS.
+- IESTATĪJUMI over a game and in the browser, holding for SERVISS;
+- PULTS PĀRBAUDE (`pico_shared/riga8padtest.h`).
 
 SERVISS is a replica: the console's grid skin draws it, with the strings and layout of
 `showSettingsMenu` and a fixed list of rows.
@@ -55,6 +56,7 @@ SERVISS is a replica: the console's grid skin draws it, with the strings and lay
 ```sh
 hosttest/covers/cards_host /tmp/cards game.ppm   # PPM files; game.ppm: a 256 x 240 frame for PAUZE
 hosttest/covers/cards_host --check-strings       # every table string has glyphs and fits the grid store
+hosttest/covers/cards_host --check-padtest        # its press counters
 hosttest/covers/cards_host --ident-wav /tmp/i.wav # the ident's sound as the console decodes it
 ```
 
