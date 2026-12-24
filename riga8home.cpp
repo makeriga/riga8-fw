@@ -1542,11 +1542,11 @@ namespace r8home
         // the book being read goes into TURPINĀT too, after the last game played
         sortBooks();
         const int readingBook = s_nBooks && reading(s_books[s_bookOrder[0]]) ? s_bookOrder[0] : -1;
-        // SĀC ŠEIT: until there is something to continue it opens IETEICAM (one row shows at a
-        // time: a row of its own would be all there is to see), then it goes into TURPINĀT
+        // SĀC ŠEIT lives in TURPINĀT: first until something has been played or read, then last.
+        // (There is no IETEICAM row any more, at the owner's request; `<featured>` still picks the
+        // hero before anything has been played.)
         const bool nothingYet = !s_nRecent && readingBook < 0;
-        const bool startInPicks = nothingYet && nPicks, startHereFirst = s_firstBoot || nothingYet;
-        if (!startInPicks)
+        const bool startHereFirst = s_firstBoot || nothingYet;
         {
             // first until something has been played or read, then last
             beginRow(RK_CONTINUE);
@@ -1564,12 +1564,6 @@ namespace r8home
                 addItem(IT_START_HERE, 0);
             endRow();
         }
-        beginRow(RK_PICKS);
-        if (startInPicks)
-            addItem(IT_START_HERE, 0);
-        for (int k = 0; k < nPicks; k++)
-            addItem(IT_GAME, picks[k]);
-        endRow();
         beginRow(RK_ALL);
         for (int k = 0; k < s_nOrder; k++)
             addItem(IT_GAME, s_order[k]);

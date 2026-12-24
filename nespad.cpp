@@ -162,6 +162,21 @@ void nespad_read_start(void)
   if (read_pending)
     return;
   read_pending = true;
+  // The trigger is clearing IRQ 0, which the SM sets with "irq wait 0" and then waits on. After a
+  // read the SM still runs about 8 cycles (1 us each: clkdiv = clk_sys in MHz) before it gets
+  // there: a clear in that gap is lost, the SM then waits for good, and nespad_read_finish()
+  // blocks forever (a black screen at power-on when two reads came back to back). Wait, at most
+  // 50 us, until every SM is at the "irq wait" (instruction 0) and the flag is set: then it waits.
+  const uint32_t t0 = time_us_32();
+  for (int i = 0; i < (second_pad ? 2 : 1); i++)
+  {
+    if (sm[i] < 0)
+      continue;
+    const uint at = (uint)program_offset[pio_get_index(pio[i])];
+    while ((pio_sm_get_pc(pio[i], (uint)sm[i]) != at || !pio_interrupt_get(pio[i], 0)) &&
+           time_us_32() - t0 < 50)
+      tight_loop_contents();
+  }
   pio_interrupt_clear(pio[0], 0);
   if (second_pad)
   {
