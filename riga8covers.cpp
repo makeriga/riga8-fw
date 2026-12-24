@@ -378,7 +378,7 @@ namespace r8covers
                         for (int i = 0; i < s_count; i++)
                         {
                             Entry &e = s_ent[i];
-                            if (e.state == CRC_UNKNOWN && isFile(i) && e.size == sz && e.stamp == stamp &&
+                            if (e.state == CRC_UNKNOWN && isFile(i) && e.size == sz && r8ui::stampMatch(e.stamp, (uint32_t)stamp) &&
                                 strcmp(entryAt(i)->Path, name) == 0)
                             {
                                 e.crc = (uint32_t)crc;

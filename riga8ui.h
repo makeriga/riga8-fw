@@ -122,5 +122,27 @@ namespace r8ui
     void gridRow(int y, int rowTop, const GridCell *cells, int cols, int x0);
     // A glass card behind a centred message: darker than the screen, pink edge, cut corners.
     void cardRow(int y, int x0, int x1, int y0, int y1);
+
+    // crc.idx stamps (FAT date << 16 | time): equal, or apart by whole hours, at most 14, with the
+    // same minutes and seconds. An unzip on Linux often writes FAT times in the kernel's time zone
+    // (UTC) while the zip's times are local, which moves every file by the zone's hours; name and
+    // size must match as well (riga8home / riga8covers loadIndex).
+    inline long stampSeconds(uint32_t s)
+    {
+        long y = 1980 + (long)((s >> 25) & 127), m = (long)((s >> 21) & 15), d = (long)((s >> 16) & 31);
+        y -= m <= 2;
+        long era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        long days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy; // days from civil
+        return days * 86400 + (long)((s >> 11) & 31) * 3600 + (long)((s >> 5) & 63) * 60 + (long)(s & 31) * 2;
+    }
+    inline bool stampMatch(uint32_t a, uint32_t b)
+    {
+        if (a == b)
+            return true;
+        if ((a & 0x7FF) != (b & 0x7FF)) // minutes and seconds
+            return false;
+        long d = stampSeconds(a) - stampSeconds(b);
+        return d >= -14L * 3600 && d <= 14L * 3600;
+    }
 }
 #endif

@@ -590,18 +590,37 @@ namespace r8home
     }
 
     // ------------------------------------------------------------------ files
+    // The file read last stays open in s_sc->fil (s_openPath): the next slice of the same
+    // picture or ROM goes on from there instead of walking its path again (an open is about
+    // 12 single-sector reads on the release card, two thirds of a box-art slice's time).
+    static char s_openPath[FF_MAX_LFN + 64] = "";
+    static void closeCached()
+    {
+        if (s_openPath[0])
+            f_close(&s_sc->fil);
+        s_openPath[0] = 0;
+    }
     static bool readAt(const char *path, uint32_t off, void *dst, UINT len, UINT *got = nullptr)
     {
-        if (f_open(&s_sc->fil, path, FA_READ) != FR_OK)
-            return false;
-        UINT n = 0;
-        bool ok = f_lseek(&s_sc->fil, off) == FR_OK && f_read(&s_sc->fil, dst, len, &n) == FR_OK;
-        f_close(&s_sc->fil);
-        if (got)
-            *got = n;
-        else
-            ok = ok && n == len;
-        return ok;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (strcmp(path, s_openPath) != 0)
+            {
+                closeCached();
+                if (f_open(&s_sc->fil, path, FA_READ) != FR_OK)
+                    return false;
+                snprintf(s_openPath, sizeof(s_openPath), "%s", path);
+            }
+            UINT n = 0;
+            if (f_lseek(&s_sc->fil, off) == FR_OK && f_read(&s_sc->fil, dst, len, &n) == FR_OK)
+            {
+                if (got)
+                    *got = n;
+                return got || n == len;
+            }
+            closeCached(); // a handle gone stale: open the file again, once
+        }
+        return false;
     }
 
     static void metaPath(uint32_t crc, const char *kind, const char *ext)
@@ -772,6 +791,7 @@ namespace r8home
     // crc.idx lines: "CRC SIZE STAMP /full/path" (riga8covers.cpp writes the same file)
     static void loadIndex()
     {
+        closeCached(); // s_sc->fil is ours now
         if (f_open(&s_sc->fil, IDX_PATH, FA_READ) != FR_OK)
             return;
         UINT size = (UINT)f_size(&s_sc->fil);
@@ -802,7 +822,7 @@ namespace r8home
                         for (int i = s_nMain; i < s_nGames; i++)
                         {
                             Game &g = s_games[i];
-                            if (g.tv && g.state == ST_NEW && g.size == sz && g.stamp == stamp &&
+                            if (g.tv && g.state == ST_NEW && g.size == sz && r8ui::stampMatch(g.stamp, (uint32_t)stamp) &&
                                 strcmp(poolStr(g.file), path) == 0)
                             {
                                 g.crc = (uint32_t)crc;
@@ -816,7 +836,7 @@ namespace r8home
                         for (int i = 0; i < s_nMain; i++)
                         {
                             Game &g = s_games[i];
-                            if (g.dirIx == d && g.state == ST_NEW && g.size == sz && g.stamp == stamp &&
+                            if (g.dirIx == d && g.state == ST_NEW && g.size == sz && r8ui::stampMatch(g.stamp, (uint32_t)stamp) &&
                                 strcmp(poolStr(g.file), slash + 1) == 0)
                             {
                                 g.crc = (uint32_t)crc;
@@ -840,6 +860,7 @@ namespace r8home
         if (!s_idxDirty)
             return;
         s_idxDirty = false;
+        closeCached(); // s_sc->fil is ours now
         char *old = nullptr;
         UINT got = 0;
         if (f_open(&s_sc->fil, IDX_PATH, FA_READ) == FR_OK)
@@ -4033,7 +4054,10 @@ namespace r8home
         if (s_screen == SCR_READER)
             s_screen = SCR_HOME;
         if (s_sc)
+        {
             saveIndex();
+            closeCached();
+        }
         freeAll();
         s_active = false;
     }
