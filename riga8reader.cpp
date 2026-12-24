@@ -322,6 +322,9 @@ namespace r8read
         int n = sscanf(line, "%63s %d %lu %d %lu %63s %d", sl, &part, &off, &per, &seq, plate, &page);
         if (n < 5 || sl[0] == '#')
             return false;
+        for (char *c = sl; *c; c++)
+            if (*c == '/')
+                *c = ' '; // a folder name with spaces (savePlace)
         snprintf(slug, cap, "%s", sl);
         p.valid = true;
         p.part = part;
@@ -502,8 +505,12 @@ namespace r8read
             if (!eol)
                 break;
         }
+        char *const at = out;
         out += snprintf(out, 160, "%s %d %lu %d %lu %s %d\n", s_slug, p.part, (unsigned long)p.offset, p.permille,
                         (unsigned long)p.seq, p.plate[0] ? p.plate : "-", p.page);
+        for (size_t i = 0; s_slug[i]; i++)
+            if (at[i] == ' ')
+                at[i] = '/'; // the fields are parted by spaces
         f_mkdir(SAVE_DIR);
         const char *first = from == PLACES_COPY ? PLACES : PLACES_COPY;
         const FRESULT r = writePlaces(first, (UINT)(out - buf));

@@ -133,7 +133,9 @@ namespace Frens
             }
 
             bool ok = false;
-            FRESULT fr = f_open(fil, fname, FA_WRITE | FA_CREATE_ALWAYS);
+            // Over the old list and then cut to length: emptied first, a power cut lost all of it
+            // (loading skips a line that is half old, half new).
+            FRESULT fr = f_open(fil, fname, FA_WRITE | FA_OPEN_ALWAYS);
             if (fr == FR_OK)
             {
                 UINT bw;
@@ -146,6 +148,8 @@ namespace Frens
                                    e.emu, (unsigned)e.crc, (unsigned)e.size, e.path);
                     ok = (f_write(fil, line, len, &bw) == FR_OK && bw == (UINT)len);
                 }
+                if (ok)
+                    f_truncate(fil);
                 f_close(fil);
                 if (!ok)
                 {

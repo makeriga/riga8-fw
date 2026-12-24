@@ -36,6 +36,7 @@ static pico_fatfs_spi_config_t _config = {
 #define CMD10   (10)        /* SEND_CID */
 #define CMD12   (12)        /* STOP_TRANSMISSION */
 #define ACMD13  (0x80+13)   /* SD_STATUS (SDC) */
+#define CMD13   (13)        /* SEND_STATUS */
 #define CMD16   (16)        /* SET_BLOCKLEN */
 #define CMD17   (17)        /* READ_SINGLE_BLOCK */
 #define CMD18   (18)        /* READ_MULTIPLE_BLOCK */
@@ -468,7 +469,20 @@ DSTATUS disk_initialize (
     for (n = 10; n; n--) xchg_spi(0xFF);    /* Send 80 dummy clocks */
 
     ty = 0;
-    if (send_cmd(CMD0, 0) == 1) {           /* Put the card SPI/Idle state */
+    BYTE idle = send_cmd(CMD0, 0);          /* Put the card SPI/Idle state */
+    for (cmd = 0; cmd < 2 && idle != 1; cmd++) {
+        /* A restart while the card kept its power can leave it inside a transfer: clock a
+           whole block out of (or into) it, end a multi-block write, and ask again. */
+        FCLK_FAST();
+        CS_LOW();
+        send_cmd(CMD12, 0);
+        for (UINT k = 0; k < 520; k++) xchg_spi(0xFF);
+        wait_ready(BUSY_TIMEOUT_MS);
+        xchg_spi(0xFD);
+        FCLK_SLOW();
+        idle = send_cmd(CMD0, 0);
+    }
+    if (idle == 1) {
         t = _millis();
         if (send_cmd(CMD8, 0x1AA) == 1) {   /* SDv2? */
             for (n = 0; n < 4; n++) ocr[n] = xchg_spi(0xFF);    /* Get 32 bit return value of R7 resp */
@@ -543,6 +557,18 @@ int card_recover (
     xchg_spi(0xFD);                 /* STOP_TRAN token; an idle card ignores it */
     wait_ready(BUSY_TIMEOUT_MS);
     deselect();
+
+    /* A card that lost its power (taken out and put back, or another one) does not know SPI
+       mode any more. FatFs still holds the old card's layout and a cached sector: not ready,
+       so that the next path operation mounts what is there now instead of writing onto it. */
+    BYTE r = send_cmd(CMD13, 0);
+    xchg_spi(0xFF);                 /* R2: the second byte */
+    deselect();
+    if (r & 0x81) {
+        printf("SD: the card was taken out\n");
+        Stat |= STA_NOINIT;
+        return 0;
+    }
 
     if (_recoveries >= 2 && _config.clk_fast > 8 * MHZ) {
         _config.clk_fast /= 2;

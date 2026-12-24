@@ -975,10 +975,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             }
             else
             {
-                snprintf(ErrorMessage, ERRORMESSAGESIZE, "Cannot create dir %s: %d", GAMESAVEDIR, fr);
-                printf("%s\n", ErrorMessage);
-                R8_ERROR(MSG_SD_CARD);
-                return false;
+                // A full card, or a FAT16 one with its 512 root entries used up: the games on it
+                // still play, and a save that finds no room says so itself.
+                printf("Cannot create dir %s: %d\n", GAMESAVEDIR, fr);
             }
         }
         return true;
@@ -1293,6 +1292,18 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             return nullptr;
         }
         FSIZE_t filesize = f_size(&fil);
+#if RIGA8_BRANDING
+        if (filesize == 0)
+        {
+            // a copy cut short: not a matter of memory, which is what asking for 0 bytes would say
+            snprintf(ErrorMessage, 40, "Empty file");
+            printf("%s\n", ErrorMessage);
+            R8_ERROR(MSG_ROM_READ);
+            f_close(&fil);
+            selectdRom[0] = 0;
+            return nullptr;
+        }
+#endif
 
         // Large-disc-image fast path: when the file is bigger than what fits
         // in available PSRAM (the .chd images for CD games can be hundreds

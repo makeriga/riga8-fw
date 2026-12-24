@@ -213,10 +213,12 @@ namespace FrensSettings
         UINT bw;
         FRESULT fr;
         printf("Saving settings to %s\n", getSettingsFileName());
-        fr = f_open(fil, getSettingsFileName(), FA_WRITE | FA_CREATE_ALWAYS);
+        fr = f_open(fil, getSettingsFileName(), FA_WRITE | FA_OPEN_ALWAYS); // over the old one, in one sector: a power cut leaves the old or the new
         if (fr == FR_OK)
         {
             fr = f_write(fil, &settings, sizeof(settings), &bw);
+            if (fr == FR_OK && bw == sizeof(settings))
+                fr = f_truncate(fil); // a longer file from another version
             if (fr)
             {
                 printf("Error writing %s: %d\n", getSettingsFileName(), fr);
