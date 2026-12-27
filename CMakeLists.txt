@@ -207,7 +207,20 @@ if(EMBED_NES_ROM)
 endif()
 
 pico_set_program_name(${projectname} "${projectname}")
-pico_set_program_version(${projectname} "0.8")
+# The firmware version: VERSION (MAJOR.MINOR.PATCH, docs/VERSIONING.md) for picotool, and
+# riga8_version.h with the version and the git build, written on every build.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" RIGA8_VERSION LIMIT_COUNT 1)
+string(STRIP "${RIGA8_VERSION}" RIGA8_VERSION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
+pico_set_program_version(${projectname} "${RIGA8_VERSION}")
+set(RIGA8_VERSION_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/riga8")
+add_custom_target(riga8_version ALL
+    COMMAND ${CMAKE_COMMAND} -DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${RIGA8_VERSION_DIR}/riga8_version.h
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/riga8_version.cmake
+    BYPRODUCTS ${RIGA8_VERSION_DIR}/riga8_version.h
+    COMMENT "Firmware version")
+add_dependencies(${projectname} riga8_version)
+target_include_directories(${projectname} PRIVATE ${RIGA8_VERSION_DIR})
 
 # ---------------------------------------------------------------------------
 # stdio routing

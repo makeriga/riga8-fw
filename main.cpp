@@ -25,6 +25,12 @@
 #include "state.h"
 #include "soundrecorder.h"
 #include "pico/bootrom.h"
+#include "pico/binary_info.h"
+#if __has_include("riga8_version.h")
+#include "riga8_version.h" // the firmware version and git build (cmake/riga8_version.cmake)
+// picotool info shows it: the version (pico_set_program_version) and this build
+bi_decl(bi_program_build_attribute("build " RIGA8_FW_BUILD))
+#endif
 #include "InfoNES_FDS.h"
 #include "InfoNES_NSF.h"
 #include "zapper.h"
@@ -2231,7 +2237,11 @@ int main()
     Frens::setClocksAndStartStdio(CPUFreqKHz, voltage);
 
     printf("==========================================================================================\n");
+#ifdef RIGA8_FW_VERSION_FULL
+    printf("RIGA-8 firmware %s\n", RIGA8_FW_VERSION_FULL);
+#else
     printf("Pico-InfoNES+ %s\n", SWVERSION);
+#endif
     printf("Build date: %s\n", __DATE__);
     printf("Build time: %s\n", __TIME__);
     printf("CPU freq: %d kHz\n", clock_get_hz(clk_sys) / 1000);

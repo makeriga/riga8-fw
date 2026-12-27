@@ -451,13 +451,13 @@ int main(int argc, char **argv)
         m.toast = r8lang::T(r8lang::TOAST_LOAD_BAD);
         shot(out + "/pause_" + L + "_damaged.ppm", cardFn, &c);
         // IESTATĪJUMI over the game, and in the browser (black), holding for SERVISS
-        r8card::settingsCard(m, rows, r8card::SET_LANGUAGE, true, 1);
+        r8card::settingsCard(m, rows, r8card::SET_LANGUAGE, true, 1, 0, 0, "V1.0.0 EBD99C2");
         shot(out + "/settings_" + L + ".ppm", cardFn, &c);
         // MŪZIKA SPĒLĒS on its longest value
-        r8card::settingsCard(m, rows, r8card::SET_MUSIC, true, 1, 4, 1);
+        r8card::settingsCard(m, rows, r8card::SET_MUSIC, true, 1, 4, 1, "V1.0.0 EBD99C2");
         shot(out + "/settings_" + L + "_music.ppm", cardFn, &c);
         c.overGame = false;
-        r8card::settingsCard(m, rows, r8card::SET_CRT, false, 3, 1, 2);
+        r8card::settingsCard(m, rows, r8card::SET_CRT, false, 3, 1, 2, "V1.0.0 EBD99C2-DIRTY");
         m.holdProgress = 150;
         shot(out + "/settings_" + L + "_browser_hold.ppm", cardFn, &c);
         // PULTS PĀRBAUDE: one pad pressed, one whose UP fires by itself; one pad only, just
