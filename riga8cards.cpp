@@ -232,7 +232,7 @@ namespace r8card
 
     // ------------------------------------------------------------------ card menus
     static int rowsTop(const Menu &m) { return m.y0 + (m.subtitle ? 56 : 48); }
-    static bool hasFooter(const Menu &m) { return m.langFooter || m.padsMask >= 0; }
+    static bool hasFooter(const Menu &m) { return m.langFooter || m.padsMask >= 0 || m.footnote; }
     static int footerLine(const Menu &m) { return rowsTop(m) + m.nRows * 20 - 6; }
 
     int menuHeight(const Menu &m)
@@ -321,6 +321,8 @@ namespace r8card
                         }
                     }
                 }
+                if (m.footnote && !m.langFooter)
+                    text(y, m.footnote, x0 + 12, ly + 6, DIM);
                 if (m.padsMask >= 0)
                     padIcons(y, x1 - 36, ly + 7, m.padsMask);
             }
@@ -407,10 +409,12 @@ namespace r8card
         m.nHints = 2;
     }
 
-    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel, int gameMusic)
+    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel, int gameMusic,
+                      const char *footnote)
     {
         using namespace r8lang;
         clearMenu(m);
+        m.footnote = footnote;
         rows[SET_LANGUAGE] = {T(r8lang::SET_LANGUAGE), nullptr, true, false};
         rows[SET_CRT] = {T(r8lang::SET_CRT), T(crtOn ? SET_ON : SET_OFF), false, false};
         static const Id LEVELS[5] = {SET_LIGHTS_MID, SET_LIGHTS_OFF, SET_LIGHTS_LOW, SET_LIGHTS_MID, SET_LIGHTS_HIGH};

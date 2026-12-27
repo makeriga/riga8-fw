@@ -72,6 +72,7 @@ namespace r8card
         const char *yes, *no;
         int answer;
         const char *toast;   // a short message over the card (nullptr: none)
+        const char *footnote; // quiet text at the foot's left (IESTATĪJUMI: the firmware version)
         Hint hints[3];
         int nHints;
     };
@@ -107,7 +108,8 @@ namespace r8card
         SET_PADTEST,
         SET_ITEMS
     };
-    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel = 0, int gameMusic = 0);
+    void settingsCard(Menu &m, Row *rows, int focus, bool crtOn, int padsMask, int ledLevel = 0, int gameMusic = 0,
+                      const char *footnote = nullptr);
 
     // ---------------------------------------------------------------- the ident
     // Power-on ident, 7.5 s on the "Rīga dimd!" sound: the speedlines run in, the eight

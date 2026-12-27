@@ -31,6 +31,12 @@
 #include "riga8home.h"
 #include "riga8cards.h"
 #include "riga8padtest.h"
+#if __has_include("riga8_version.h")
+#include "riga8_version.h" // the firmware version (riga8-fw cmake/riga8_version.cmake)
+#endif
+#ifndef RIGA8_FW_DISPLAY
+#define RIGA8_FW_DISPLAY nullptr
+#endif
 #include "riga8lang.h"
 #include "DefaultSS.h"
 #include <stdint.h>
@@ -1105,6 +1111,11 @@ char *menutitle = nullptr;
 // Returns SWVERSION, or build date/time as "DD/MM[/YY] HH:MM" when SWVERSION is "VX.X".
 static const char *getVersionString(char *buf, size_t bufsize, bool showYear = false)
 {
+#ifdef RIGA8_FW_VERSION
+    (void)showYear;
+    snprintf(buf, bufsize, "v%s", RIGA8_FW_VERSION);
+    return buf;
+#endif
     if (strcmp(SWVERSION, "VX.X") == 0) {
         const char *months = "JanFebMarAprMayJunJulAugSepOctNovDec";
         const char *d = __DATE__;
@@ -2579,11 +2590,11 @@ namespace riga8v2
         Row rows[SET_ITEMS];
         int focus = SET_LANGUAGE;
         int hold = 0;
-        settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic);
+        settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic, RIGA8_FW_DISPLAY);
         releaseAll(m);
         while (true)
         {
-            settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic);
+            settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic, RIGA8_FW_DISPLAY);
             m.holdProgress = hold > 60 ? (hold - 60) * 256 / (SERVICE_HOLD - 60) : 0;
             DWORD pad = cardFrame(m);
             // SERVISS: IZVĒLE and B held together, on purpose, for 3 s
@@ -2639,7 +2650,7 @@ namespace riga8v2
                 else if (focus == SET_PADTEST && (pad & A))
                 {
                     showControllerTestScreen();
-                    settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic);
+                    settingsCard(m, rows, focus, crtOn(), padsMask(), settings.ledLevel, settings.gameMusic, RIGA8_FW_DISPLAY);
                     releaseAll(m);
                 }
             }
