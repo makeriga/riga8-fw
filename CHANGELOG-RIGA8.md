@@ -4,7 +4,7 @@ Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). 
 
 ## 1.0.0 (2026-12-28)
 
-The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers soldered on 1.2 m cables. **The controller ports need the 150 Ω rework** (R71, R72, R76, R77; riga-8 `01-main-board/controller-ports-2026-12-24.md`).
+The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers soldered on 1.2 m cables. **The controller ports need the 100 Ω rework** (R71, R72, R76, R77: 1 k → 100 Ω; riga-8 `01-main-board/eco-r2.md`, ECO 1).
 
 - **Home:**
   - big box-art cards;
@@ -23,4 +23,4 @@ The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers so
 - **TITRI:** the Make Riga team under KONSOLE UN SPĒLES: Rihards, Reinis, Ronijs, Lauma.
 - **LASĪTAVA:** book text with more room: 15 px lines (13 per page) and 6 px between words. A saved place opens on the page that holds it.
 
-Tested with the games card f92cc57.
+Tested on a console with the games card f92cc57. The card planned to ship with it, bbd9db7, has been tested in the emulator only.
