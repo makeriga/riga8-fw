@@ -36,8 +36,8 @@
 // fault of 24 Dec (every press read as RIGHT, the grounded serial input landing in bit 7) was the
 // main board's 1 k series resistors on CLK and LATCH (R71/R72/R76/R77): the slow CLK edge at the
 // pad let the 74HC165's non-Schmitt clock input shift twice when its output pulled DATA low, and
-// LATCH behind 1 k picked up CLK's edges and reloaded the chip mid-read. They are 150 R now
-// (riga-8 01-main-board/controller-ports-2026-12-24.md). The first rising edge still comes after
+// LATCH behind 1 k picked up CLK's edges and reloaded the chip mid-read. They are 100 R now
+// (riga-8 01-main-board/eco-r2.md, ECO 1). The first rising edge still comes after
 // A is read, so NES and SNES pads read as before.
 #if defined(RIGA8_BOARD)
 #define NESPAD_LATCH_SIDE 0x0000 // side 0: clock low during the latch

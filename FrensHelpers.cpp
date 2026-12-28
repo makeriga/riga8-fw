@@ -2026,7 +2026,8 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         // through the board's 1 k, the cable and an ESD diode at each end the edge is already that
         // slow, and its own output switching on that edge over the cable's ground can clock it
         // twice (buttons read as their neighbours). Until 24 Dec this was 2 mA with slow edges for
-        // EMC; the 1 k series resistors still limit what goes into the cable.
+        // EMC, behind 1 k series resistors; those are 100 R since the R1 rework (riga-8
+        // 01-main-board/eco-r2.md), which leaves this drive and the cables to the EMC pre-scan.
         {
             const uint portPins[] = {NES_PIN_CLK, NES_PIN_LAT, NES_PIN_CLK_1, NES_PIN_LAT_1};
             for (uint pin : portPins)
