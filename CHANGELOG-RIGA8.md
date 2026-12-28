@@ -20,5 +20,6 @@ The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers so
 - **Firmware update:** hold IZVĒLE + SĀKT while plugging in the power, and the console starts as a USB drive.
 - **SD cards:** FAT16, FAT32 and exFAT, GPT, Latvian letters in file names, and a card swapped while the console is on.
 - **Version:** shown at the foot of IESTATĪJUMI, in the boot log and in `picotool info`.
+- **TITRI:** the Make Riga team under KONSOLE UN SPĒLES: Rihards, Reinis, Ronijs, Lauma.
 
 Tested with the games card f92cc57.
