@@ -32,11 +32,12 @@ Every build also carries the short git hash of the commit it was built from, for
 1. Set `VERSION`, add the release to `CHANGELOG-RIGA8.md`, and commit. Commit pico_shared first if it changed.
 2. Build from a clean tree with `PICO_SDK_PATH=… ./bld.sh -c 16`. Check that the name has no `-dirty`.
 3. The owner tests that file on an R1.
-4. After the owner's OK: push riga8-fw `main` and `riga8`, and `pico_shared-riga8`. Then tag the commit and push the tag:
-   ```
-   git tag -a v1.0.0 -m "RĪGA-8 firmware 1.0.0"
-   git push origin v1.0.0
-   ```
-5. Give the games repo the new commit for `qa/harness/infones/build.sh`, and note in the changelog which SD card build the release was tested with.
+4. After the owner's OK, push riga8-fw `main` and `riga8`, and `pico_shared-riga8`.
+5. On GitHub: **Releases → Draft a new release → tag `vX.Y.Z` on `main` → Publish.** Paste the version's section of `CHANGELOG-RIGA8.md` as the text.
+   - The **RĪGA-8 firmware release** workflow (`.github/workflows/release.yml`) runs only then. It builds the firmware from the tag on GitHub's own Ubuntu 24.04 with the same compiler and SDK, then attaches `RIGA8-vX.Y.Z-<hash>.uf2` and its `.sha256` to the release.
+   - It stops with an error if the tag doesn't match `VERSION`, or if the build isn't clean.
+   - Nothing else (pushes, pull requests, tags made without a release) starts a build.
+   - The workflow that runs is the one in the tagged commit, so the tag must be on a commit that has it (1.0.0 or later).
+6. Give the games repo the new commit for `qa/harness/infones/build.sh`, and note in the changelog which SD card build the release was tested with.
 
 The SD card (games, books, metadata) is versioned separately, in the games repo. The two are matched in the changelog, not by number.

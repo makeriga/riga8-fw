@@ -2,7 +2,7 @@
 
 Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). `CHANGELOG.md` is the upstream emulator's (pico-infonesPlus) and stays as it is.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2026-12-28)
 
 The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers soldered on 1.2 m cables. **The controller ports need the 150 Ω rework** (R71, R72, R76, R77; riga-8 `01-main-board/controller-ports-2026-12-24.md`).
 
