@@ -21,5 +21,6 @@ The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers so
 - **SD cards:** FAT16, FAT32 and exFAT, GPT, Latvian letters in file names, and a card swapped while the console is on.
 - **Version:** shown at the foot of IESTATĪJUMI, in the boot log and in `picotool info`.
 - **TITRI:** the Make Riga team under KONSOLE UN SPĒLES: Rihards, Reinis, Ronijs, Lauma.
+- **LASĪTAVA:** book text with more room: 15 px lines (13 per page) and 6 px between words. A saved place opens on the page that holds it.
 
 Tested with the games card f92cc57.
