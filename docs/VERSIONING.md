@@ -16,6 +16,8 @@ Every build also carries the short git hash of the commit it was built from, for
 - `-dirty` is added when tracked files, `pico_shared` included, differ from that commit. A shipped file must never say `-dirty`.
 - `nogit` means git wasn't available. A shipped file must never say that either.
 
+Builds are reproducible: `bld.sh` sets `SOURCE_DATE_EPOCH` to the commit's time, so the build date in the firmware is the commit's. Any clean build of a commit, local or on GitHub, gives a byte-identical `.uf2` with the same sha256. Anyone can check a file against the release by building the tag.
+
 `cmake/riga8_version.cmake` writes `build/generated/riga8/riga8_version.h` on every build, not only when CMake configures. That way the hash can't go stale.
 
 ## Where it shows
