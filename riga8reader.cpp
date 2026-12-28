@@ -71,7 +71,9 @@ namespace r8read
 
     // the page (stream.py's margins: 16 px at the sides)
     static const int TEXT_X = 16, TEXT_W = 288;
-    static const int TEXT_Y = 18, LINE_H = 12, LINES = 17;
+    // 15 px a line (the glyphs are 12 rows: 8 px capitals, then descenders) and 13 lines: until
+    // 28 Dec 12 px and 17 lines, which read as squeezed together on a TV
+    static const int TEXT_Y = 18, LINE_H = 15, LINES = 13;
     static const int INDENT = 10;
     static const int CPLATE_X = 180, CPLATE_Y = 12; // contents: the plate (half size)
     static const int CLIST_Y = 96, CLIST_ROWS = 7;  // contents: the list
@@ -209,8 +211,13 @@ namespace r8read
     }
 
     // ------------------------------------------------------------------ the font
+    // The gap between words: 6 px, so a word stands apart from the 2 px between its letters (the
+    // font's own space is 4, which ran the words together)
+    static const int SPACE_W = R8R_SPACE + 2;
     static inline int adv(uint8_t c)
     {
+        if (c == ' ')
+            return SPACE_W;
         return (c >= R8R_FIRST && c < R8R_FIRST + R8R_COUNT) ? r8r_advance[c - R8R_FIRST] : 0;
     }
 
@@ -262,6 +269,8 @@ namespace r8read
     // A line of the reading font into r8ui::R/G/B: s[0..n) at x, glyph row r
     static void fontRow(const uint8_t *s, int n, int x, int r, C3 c)
     {
+        if (r < 0 || r >= R8R_ROWS)
+            return; // the space between lines (LINE_H is taller than the glyphs)
         for (int i = 0; i < n; i++)
         {
             const uint8_t ch = s[i];
@@ -271,7 +280,7 @@ namespace r8read
             for (int b = 0; bits; b++, bits >>= 1)
                 if ((bits & 1) && x + b >= 0 && x + b < W)
                     r8ui::R[x + b] = (uint8_t)c.r, r8ui::G[x + b] = (uint8_t)c.g, r8ui::B[x + b] = (uint8_t)c.b;
-            x += r8r_advance[ch - R8R_FIRST];
+            x += ch == ' ' ? SPACE_W : r8r_advance[ch - R8R_FIRST];
         }
     }
 
@@ -774,7 +783,7 @@ namespace r8read
             int ww = 0;
             while (q < pe && t[q] != ' ')
                 ww += adv(t[q++]);
-            const int start = words ? x + R8R_SPACE : 0;
+            const int start = words ? x + SPACE_W : 0;
             if (start + ww - R8R_TRACK > w)
             {
                 if (!words)
@@ -819,7 +828,7 @@ namespace r8read
                 int lw = 0;
                 for (uint32_t k = s; k < end; k++)
                     lw += adv(t[k]);
-                if (s > pos && lw + R8R_SPACE + rw - R8R_TRACK <= wNext)
+                if (s > pos && lw + SPACE_W + rw - R8R_TRACK <= wNext)
                 {
                     *next = s;
                     return s - 1;
