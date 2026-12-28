@@ -3030,6 +3030,10 @@ namespace riga8splash
         add(K_GAP, "");
         add(K_HEAD, r8lang::T(r8lang::CR_MAKERS));
         add(K_LINE, "MAKE RIGA 2026");
+        add(K_LINE, "RIHARDS");
+        add(K_LINE, "REINIS");
+        add(K_LINE, "RONIJS");
+        add(K_LINE, "LAUMA");
         add(K_GAP, "");
         if (s_nBackers)
         {
