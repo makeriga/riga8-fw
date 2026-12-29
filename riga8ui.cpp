@@ -64,19 +64,24 @@ namespace r8ui
         }
     }
 
+    void (*rowHook)(uint16_t *line) = nullptr;
     void outputRow(uint16_t *line, int a, int x0)
     {
         if (a >= 256)
         {
             for (int x = x0; x < W; x++)
                 line[x] = (uint16_t)(((R[x] >> 3) << 10) | ((G[x] >> 3) << 5) | (B[x] >> 3));
-            return;
         }
-        for (int x = x0; x < W; x++)
+        else
         {
-            int r = (R[x] * a) >> 8, g = (G[x] * a) >> 8, b = (B[x] * a) >> 8;
-            line[x] = (uint16_t)(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+            for (int x = x0; x < W; x++)
+            {
+                int r = (R[x] * a) >> 8, g = (G[x] * a) >> 8, b = (B[x] * a) >> 8;
+                line[x] = (uint16_t)(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+            }
         }
+        if (rowHook)
+            rowHook(line);
     }
 
     // ------------------------------------------------------------------ scene

@@ -182,6 +182,7 @@ namespace FrensSettings
         settings.flags.language = 0; // Latvian
         settings.ledLevel = 0;       // default: medium lights
         settings.gameMusic = 0;      // default: the games' music in their menus only
+        settings.diagLine = 0;       // default: no diagnostics line
 #if RIGA8_BRANDING
         // RĪGA-8 (owner's choice): the CRT look (8:7, scanlines of the CRT type: the
         // scanlines and glow of a picture tube, hstx_crt.h) and video with sound.

@@ -36,6 +36,9 @@ namespace r8ui
     }
     void scaleRow(int a, int x0 = 0, int x1 = W);
     void outputRow(uint16_t *line, int a, int x0 = 0);
+    // Called with each line outputRow writes (nullptr: none). The firmware's diagnostics line
+    // (riga8diag.h) draws itself into the top lines through it; the PC tools leave it empty.
+    extern void (*rowHook)(uint16_t *line);
 
     // Scene
     void initStars(int maxY);

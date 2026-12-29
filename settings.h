@@ -33,7 +33,10 @@ struct settings
     // ($5FFF bits 2-3, R8INFO_MUSIC_*): 0 = in menus only (the default), 1 everywhere, 2 off.
     uint8_t ledLevel : 4;
     uint8_t gameMusic : 2;
-    uint8_t : 2;
+    // diagLine: SERVISS > DIAGNOSTIKA (riga8diag.h): the reset cause, temperature and voltage on
+    // the top line of every screen. A spare bit: 0 (off) in older files.
+    uint8_t diagLine : 1;
+    uint8_t : 1;
     // 32-bit bitfield container: keeps the bits packed into a single storage
     // unit so adding new flags doesn't change layout per-bit. 16 bits used,
     // 16 spare. Bumping SETTINGS_VERSION above invalidates older saved files

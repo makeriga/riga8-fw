@@ -23,6 +23,7 @@ riga8covers.cpp # RIGA-8 cover browser (box art, preview, info card)
 riga8home.cpp # RIGA-8 UI v2 home screen: hero, rows of cards, game page (riga8home.h)
 riga8reader.cpp # RIGA-8 UI v2 LASĪTAVA: the book reader (riga8reader.h)
 riga8cards.cpp # RIGA-8 UI v2 cards: ident, PAUZE, IESTATĪJUMI (riga8cards.h)
+riga8diag.cpp # RIGA-8 diagnostics line: reset cause, temperature, voltage (riga8diag.h)
 riga8lang.cpp # RIGA-8 on-screen text, LV and EN (riga8lang.h)
 soundrecorder.cpp
 samplesound.c

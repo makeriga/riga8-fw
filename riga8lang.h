@@ -273,6 +273,7 @@ namespace r8lang
     X(SV_SL_LCD, "REŽĢIS", "GRILLE")                                                                       \
     X(SV_SL_CRT, "KINESKOPS", "CRT")                                                                       \
     X(SV_FPS, "KADRU ĀTRUMS", "FRAME RATE")                                                                \
+    X(SV_DIAG, "DIAGNOSTIKA", "DIAGNOSTICS")                                                               \
     X(SV_DISPLAY_MODE, "VIDEO SIGNĀLS", "VIDEO SIGNAL")                                                     \
     X(SV_DVI_A, "DVI+A (AR SKAŅU)", "DVI+A (SOUND)")                                                       \
     X(SV_DVI, "DVI (BEZ SKAŅAS)", "DVI (NO SOUND)")                                                        \
@@ -306,6 +307,7 @@ namespace r8lang
     X(SVD_SCREENMODE, "PROPORCIJAS UN LĪNIJAS", "ASPECT AND SCANLINES")                                     \
     X(SVD_SCANLINE_TYPE, "LĪNIJAS VAI KINESKOPA MIRDZUMS", "LINES, OR A CRT WITH ITS GLOW")                 \
     X(SVD_FPS, "RĀDĪT KADRU ĀTRUMU", "SHOW THE FRAME RATE")                                                 \
+    X(SVD_DIAG, "AUGŠĀ: RESTARTA IEMESLS (POR IESLĒGTS, BOR SPRIEGUMA KRITUMS, RUN RESET LĪNIJA, SWR PROGRAMMA), TEMPERATŪRA, LAIKS, SPRIEGUMS", "TOP LINE: LAST RESET (POR POWER-ON, BOR SUPPLY DIP, RUN RESET LINE, SWR SOFTWARE), TEMPERATURE, TIME, VOLTAGE") \
     X(SVD_DISPLAY_MODE, "DVI+A: AR SKAŅU, DVI: BEZ", "DVI+A: WITH SOUND, DVI: NONE")                        \
     X(SVD_LIGHTS, "MŪZIKA: GAISMAS DEJO LĪDZI", "MUSIC: THE LIGHTS DANCE ALONG")                             \
     X(SVD_RAPID, "POGA ŠAUJ PATI, KAMĒR TURI", "THE BUTTON FIRES WHILE HELD")                               \
