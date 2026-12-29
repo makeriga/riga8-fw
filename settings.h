@@ -8,7 +8,7 @@
 extern struct settings settings;
 // 116: the last spare flag became `language` (RĪGA-8). A 115 file is the same size and layout
 // and is taken over by loadsettings() (migrateSettings), not reset.
-#define SETTINGS_VERSION 116
+#define SETTINGS_VERSION 117
 
 struct settings
 {
@@ -69,10 +69,17 @@ struct settings
         uint32_t tateMode : 2;         // Vertical arcade games: 0 = Off, picture turned upright for a normal monitor; 1 = Bottom left, tate for a monitor turned clockwise (its bottom edge on the left); 2 = Bottom right, tate for a monitor turned counter-clockwise. The spare bits (0) of older saved files select 0.
         uint32_t language : 1;         // RĪGA-8 screens: 0 = Latvian, 1 = English (riga8lang.h). Was the spare bit (0 in older files: Latvian).
     } flags; // 32 bits used: the container is full, a new flag needs a new field and a SETTINGS_VERSION bump
+    // RĪGA-8 (riga8diag.cpp): how many times the console came back from each kind of unexpected
+    // reset, shown in SERVISS > DIAGNOSTIKA. Counted whether or not the line is on; cleared only
+    // with the settings. Saturate at 65535.
+    uint16_t resetsBOR;  // brown-out: the supply dipped
+    uint16_t resetsRUN;  // the reset line (RUN) went low
+    uint16_t resetsGLT;  // the glitch detector
+    uint16_t resetsWDT;  // watchdog or software restart (also after every saved video mode)
 
 };
 // ledLevel and gameMusic sit in what was padding: the saved file must keep its size (a different size is a reset)
-static_assert(sizeof(struct settings) == 280, "struct settings changed size: bump SETTINGS_VERSION");
+static_assert(sizeof(struct settings) == 288, "struct settings changed size: bump SETTINGS_VERSION");
 namespace FrensSettings
 {
    

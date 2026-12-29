@@ -7,9 +7,13 @@
 
 namespace r8diag
 {
-    // At boot, once: reads why the chip last reset and prints it on the UART.
+    // At boot, once, after the settings are loaded: reads why the chip last reset, prints it on
+    // the UART and, for an unexpected one (anything but power-on), counts it in the settings.
     void begin();
-    // Once a frame, in menus and games: refreshes the line every second while it is on.
+    // SERVISS > DIAGNOSTIKA's description, with the counts.
+    const char *description();
+    // Once a frame, in menus and games: refreshes the line every second while it is on, and lets
+    // the LEDs finish a ramp (riga8lights.cpp ledsRampTick).
     void tick();
     // Whether the line is on (settings).
     bool on();

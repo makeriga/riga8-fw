@@ -111,7 +111,15 @@ static uint32_t s_sent[LED_COUNT]; // GRB words last sent (logical order)
 static bool s_sentValid = false;
 static uint32_t s_lastSendUs = 0;         // when the last frame's last put returned
 static uint32_t s_sendGapUs = LATCH_US;   // from then to the next frame: its words still queued, and the latch
-static uint32_t s_budgetmA = 150;
+static uint32_t s_budgetmA = 100;
+// Brown-out guard: the LEDs are the console's biggest and fastest-changing load. Their estimated
+// current may rise by at most RAMP_MA per frame sent (60 a second: 0 to 300 mA in a quarter of a
+// second), so a strike, a flash or a VU peak becomes a slope instead of a step the 5 V input and
+// the 3.3 V regulator must catch at once. Falls are not limited. s_outmA is the estimate of what
+// the LEDs show now; s_rampPending says a frame was held back (ledsRampTick finishes it).
+static const uint32_t RAMP_MA = 25;
+static uint32_t s_outmA = 0;
+static bool s_rampPending = false;
 
 // VU state
 static long s_sampleSum = 0;
@@ -288,13 +296,22 @@ static void show()
         lin[i][2] = gammaOf(s_frame[i].b);
         sum += lin[i][0] + lin[i][1] + lin[i][2];
     }
-    uint32_t mA = sum * RIGA8_LED_MA_PER_CHANNEL / 255;
+    const uint32_t fullmA = sum * RIGA8_LED_MA_PER_CHANNEL / 255;
     // the user's level first, then the supply's budget on what is left
-    mA = mA * s_levelScale / 256;
+    uint32_t mA = fullmA * s_levelScale / 256;
     uint32_t scale = s_levelScale;
     if (mA > s_budgetmA)
     {
         scale = s_levelScale * s_budgetmA / mA;
+        mA = s_budgetmA;
+    }
+    // then the ramp (RAMP_MA): never more than a step above what the LEDs show now
+    s_rampPending = false;
+    if (mA > s_outmA + RAMP_MA)
+    {
+        scale = scale * (s_outmA + RAMP_MA) / mA;
+        mA = fullmA * scale / 256;
+        s_rampPending = true;
     }
     uint32_t out[LED_COUNT];
     for (int i = 0; i < LED_COUNT; i++)
@@ -340,6 +357,17 @@ static void show()
     s_sendGapUs = (queued + 1) * 30 + LATCH_US;
     memcpy(s_sent, out, sizeof(out));
     s_sentValid = true;
+    s_outmA = mA;
+}
+
+// Once a frame (menus and games): sends the frame again while the ramp still holds it back, so
+// a frame set once (ledsMenuIdle, ledsStartPlay) still arrives in full, a step at a time.
+void ledsRampTick()
+{
+    if (s_rampPending)
+    {
+        show();
+    }
 }
 
 // The LED data line runs next to the controller ports' signals: a pad read waits until the last
@@ -376,7 +404,9 @@ static uint32_t readSourceBudgetmA()
         }
     }
     uint32_t mV = (best / 16) * 3300 / 4096;
-    uint32_t budget = mV < 660 ? 150 : (mV < 1230 ? 600 : 1000);
+    // Kept well under what the source advertises (Default USB 500 mA, 1.5 A, 3 A), so the rest of
+    // the console always has headroom: 1.1.0 lowered them from 150, 600 and 1000 mA.
+    uint32_t budget = mV < 660 ? 100 : (mV < 1230 ? 400 : 600);
     printf("LEDs: CC %lu mV, budget %lu mA\n", (unsigned long)mV, (unsigned long)budget);
     return budget;
 }

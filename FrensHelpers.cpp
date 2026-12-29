@@ -2352,9 +2352,17 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             marginTop = marginBottom = 0; // ignore margins when using framebuffer
         }
 #endif // DVI
+#if defined(RIGA8_BOARD)
+        // Brown-out guard: the SD card's start-up current and the video output's are not drawn
+        // in the same instant, nor the video's and the USB/controllers'/LEDs' after it.
+        sleep_ms(20);
+#endif
         dumpHeapStats("initAll/preDVandAudio");
         initDVandAudio(marginTop, marginBottom, audiobufferSize);
         dumpHeapStats("initAll/postDVandAudio");
+#if defined(RIGA8_BOARD)
+        sleep_ms(20);
+#endif
         // init USB driver
         // USB driver is initalized after display driver to prevent the display driver
         // from using the PIO state machines already claimed by the USB driver.

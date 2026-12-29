@@ -15,6 +15,9 @@
 #include "FrensFonts.h"
 #include "settings.h"
 #include "hstx.h"
+#include "riga8lang.h"
+
+extern void ledsRampTick() __attribute__((weak)); // riga8lights.cpp, RIGA-8 boards
 
 namespace r8diag
 {
@@ -22,7 +25,7 @@ namespace r8diag
     // POR power-on, BOR brown-out (a supply dip), RUN the reset line, SWR a software restart,
     // WDT the watchdog, GLT the glitch detector, DBG the debug port, RSC rescue, OTH other.
     static const char *s_cause = "---";
-    static char s_text[40];
+    static char s_text[64];
     static int s_len = 0;
     static uint32_t s_frames = 0;
 
@@ -41,6 +44,29 @@ namespace r8diag
         printf("Reset cause: %s (chip_reset=%08lx watchdog_reason=%lx)\n", s_cause, (unsigned long)r,
                (unsigned long)w);
         s_len = snprintf(s_text, sizeof(s_text), "%s", s_cause);
+        // Count the unexpected ones. Power-on is every normal start and is not written, so a
+        // healthy console never writes the card here.
+        uint16_t *count = s_cause[0] == 'B' ? &settings.resetsBOR
+                          : s_cause[0] == 'R' && s_cause[1] == 'U' ? &settings.resetsRUN
+                          : s_cause[0] == 'G' ? &settings.resetsGLT
+                          : (s_cause[0] == 'W' || s_cause[0] == 'S') ? &settings.resetsWDT
+                          : nullptr;
+        if (count)
+        {
+            if (*count < 0xFFFF)
+                ++*count;
+            FrensSettings::savesettings();
+            printf("Resets so far: BOR %u RUN %u GLT %u WDT %u\n", settings.resetsBOR, settings.resetsRUN,
+                   settings.resetsGLT, settings.resetsWDT);
+        }
+    }
+
+    const char *description()
+    {
+        static char buf[200];
+        snprintf(buf, sizeof(buf), r8lang::G(r8lang::SVD_DIAG), settings.resetsBOR, settings.resetsRUN,
+                 settings.resetsWDT, settings.resetsGLT);
+        return buf;
     }
 
     bool on() { return settings.diagLine; }
@@ -64,14 +90,17 @@ namespace r8diag
 
     void tick()
     {
+        if (ledsRampTick)
+            ledsRampTick();
         if (!settings.diagLine || ++s_frames % 60 != 0)
             return;
         static const char *const VOLTS[] = {"1.10", "1.15", "1.20", "1.25", "1.30", "1.35", "1.40", "1.50", "1.60"};
         const uint32_t vs = (powman_hw->vreg & POWMAN_VREG_VSEL_BITS) >> POWMAN_VREG_VSEL_LSB;
         const char *volts = vs >= VREG_VOLTAGE_1_10 && vs <= VREG_VOLTAGE_1_60 ? VOLTS[vs - VREG_VOLTAGE_1_10] : "?";
         const bool ok = (powman_hw->vreg_sts & POWMAN_VREG_STS_VOUT_OK_BITS) != 0;
-        const int n = snprintf(s_text, sizeof(s_text), "%s %dC %luS %sV%s", s_cause, (int)(tempC() + 0.5f),
-                               (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000), volts, ok ? "" : " !");
+        const int n = snprintf(s_text, sizeof(s_text), "%s %dC %luS %sV%s B%u R%u W%u", s_cause,
+                               (int)(tempC() + 0.5f), (unsigned long)(to_ms_since_boot(get_absolute_time()) / 1000),
+                               volts, ok ? "" : " !", settings.resetsBOR, settings.resetsRUN, settings.resetsWDT);
         s_len = n < (int)sizeof(s_text) ? n : (int)sizeof(s_text) - 1;
     }
 
@@ -108,6 +137,7 @@ namespace r8diag
     void begin() {}
     void tick() {}
     bool on() { return false; }
+    const char *description() { return ""; }
     int drawRow(uint16_t *, int, int) { return 0; }
     void menuRowHook(uint16_t *) {}
 }

@@ -5368,7 +5368,7 @@ static const char *r8OptionDescription(int opt, bool calledFromGame)
     case MOPT_SCREENMODE: return G(SVD_SCREENMODE);
     case MOPT_SCANLINE_TYPE: return G(SVD_SCANLINE_TYPE);
     case MOPT_FPS_OVERLAY: return G(SVD_FPS);
-    case MOPT_DIAGNOSTICS: return G(SVD_DIAG);
+    case MOPT_DIAGNOSTICS: return r8diag::description();
     case MOPT_DISPLAY_MODE: return G(SVD_DISPLAY_MODE);
     case MOPT_EXTERNAL_AUDIO: return G(SVD_EXT_AUDIO);
     case MOPT_FRUITJAM_VUMETER: return G(SVD_LIGHTS);

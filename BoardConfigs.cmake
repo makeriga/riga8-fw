@@ -695,7 +695,7 @@ elseif ( HW_CONFIG EQUAL 16 )
     # upstream blocking boot comet is off.
     set(LED_BOOT_ANIMATION 0 CACHE BOOL "Play a short LED animation at boot")
     set(RIGA8_BRANDING 1 CACHE BOOL "RIGA-8 on-screen branding")
-    # One hardware, one firmware: always at the overclock (378 MHz, 1.50 V), no
+    # One hardware, one firmware: always at the overclock (378 MHz, 1.40 V since 1.1.0; 1.50 V before), no
     # Overclock setting. HSTX always clocked from PLL_USB (126 MHz for 640x480,
     # 135 MHz for 720x480p / 720x576p), which keeps clk_sys jitter out of the TMDS
     # clock at 378 MHz (dots on some displays) and is the only way to the 135 MHz

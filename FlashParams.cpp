@@ -21,7 +21,12 @@
 #define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_30
 #endif
 #elif HW_CONFIG == 16
-// RIGA-8 console: stays at 378 MHz, 1.50 V, the clock it was qualified at.
+// RIGA-8 console: stays at 378 MHz, the clock it was qualified at, with the core at 1.40 V
+// since 1.1.0 (1.50 V before). The margin test of 29 Dec (a diagnostic build lowering the core one
+// step a minute in 06 JŪRMALAS ŠOSEJA 3D) ran fine down to 1.25 V and failed at 1.20 V; 1.40 V
+// keeps 0.15 V above that, draws about 13 % less core power (less load on the core regulator in a
+// supply dip, less heat) and stays nearer the chip's ratings. FlashParams written at 1.50 V no
+// longer validate and are ignored (the video mode in them is still read, getFlashParamsOptions).
 // Upstream moved HSTX boards to 384 MHz so that USB can be divided from PLL_SYS
 // and PLL_USB is free for HSTX at 126 MHz. RIGA-8 does not need that: it has no
 // USB gamepads and no USB drive mode, always clocks HSTX from PLL_USB
@@ -30,7 +35,7 @@
 // clocks where they were tested. No FLASHPARAM_LEGACY_MAX_FREQ_KHZ: FlashParams
 // at 378 MHz are current here and must not be moved to 384 MHz.
 #define FLASHPARAM_MAX_FREQ_KHZ 378000
-#define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_50
+#define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_40
 #else
 // 8 x 48 MHz: USB is divided from PLL_SYS, so PLL_USB can be the HSTX clock
 // without costing the built-in USB port (see setClocksAndStartStdio()).
