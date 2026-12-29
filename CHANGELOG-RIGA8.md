@@ -2,7 +2,7 @@
 
 Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). `CHANGELOG.md` is the upstream emulator's (pico-infonesPlus) and stays as it is.
 
-## 1.1.0 (not released yet; test builds 1.1.0-rc.1, rc.2)
+## 1.1.0 (2026-12-29)
 
 - **Diagnostics line** (SERVISS > DIAGNOSTIKA, or hold A + B while plugging in the power): the top line of every screen and game shows:
   - why the console last reset: POR power-on, BOR a supply dip (brown-out), RUN the reset line, SWR a software restart, WDT the watchdog;
@@ -17,10 +17,11 @@ Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). 
 
   Power-on is not counted, so a healthy console never writes the card for this. The counters clear with the settings.
 - **Brown-out guards:**
-  - the core runs at **1.40 V instead of 1.50 V**, at the same 378 MHz. The margin test (29 Dec, one console, 06 JŪRMALAS ŠOSEJA 3D) passed at 1.25 V and failed at 1.20 V. Less core current, less heat. Needs more consoles measured and a long soak test before release;
+  - the core runs at **1.40 V instead of 1.50 V**, at the same 378 MHz. The margin test (29 Dec, one console, 06 JŪRMALAS ŠOSEJA 3D) passed at 1.25 V and failed at 1.20 V. Less core current, less heat;
   - the LEDs' current may rise by at most about 25 mA a frame, so strikes, flashes and VU peaks become slopes instead of steps;
   - the LED current budgets are lower: 100 / 400 / 600 mA for Default USB / 1.5 A / 3 A sources, from 150 / 600 / 1000;
   - at power-on, the SD card, the video output and the rest start about 20 ms apart.
+- **Tested:** the console that reset with BOR (brown-out), first at random and then during the intro, ran 1.1.0-rc.2 for about 4400 s with no reset. The same code as 1.1.0, only the version differs. The 1.40 V margin is measured on that one console only.
 - **Settings are reset once** (settings format 117, for the counters): language, LED level, music and the other IESTATĪJUMI go back to their defaults. Saves, records and the video mode are kept.
 - The 1.0.0 changelog named bbd9db7 as the card to ship; the card the owner has now is 916b2b3, bbd9db7 without the preview videos and `.444` box art. Checked with 1.0.0 in the 2 MB simulation and on a FAT32 image; not yet on a console.
 
