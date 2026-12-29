@@ -25,6 +25,10 @@
 #include "state.h"
 #include "soundrecorder.h"
 #include "pico/bootrom.h"
+#if RIGA8_BRANDING
+#include "riga8diag.h"
+#include "riga8ui.h"
+#endif
 #include "pico/binary_info.h"
 #if __has_include("riga8_version.h")
 #include "riga8_version.h" // the firmware version and git build (cmake/riga8_version.cmake)
@@ -139,6 +143,9 @@ int8_t g_settings_visibility_nes[MOPT_COUNT] = {
     [MOPT_GENESIS_PAD]             = 0,                    // Genesis pad type (Genesis only)
     [MOPT_NES_PALETTE]             = 1,                    // Color palette (menu.cpp lists it after Scanline Type)
     [MOPT_BUTTON_LAYOUT]           = 1,                    // Button layout NES/SNES (menu.cpp lists it before Rapid Fire on A)
+    [MOPT_TATE_MODE]               = 0,                    // Tate mode (vertical arcade games only)
+    [MOPT_DISABLE_PSRAM]           = 0,                    // Run without PSRAM (testing aid; not offered on RIGA-8)
+    [MOPT_DIAGNOSTICS]             = RIGA8_BRANDING,       // RIGA-8: the diagnostics line (SERVISS)
 };
 // #if defined(__riscv)
 // const uint8_t g_available_screen_modes[] = {
@@ -1564,6 +1571,9 @@ static void updateConsoleInfo()
 
 int InfoNES_LoadFrame()
 {
+#if RIGA8_BRANDING
+    r8diag::tick(); // the diagnostics line, when it is on (riga8diag.h)
+#endif
 //      if (pendingLoadState) {         // perform at frame start
 //         pendingLoadState = false;
 //         printf("Loading state...\n");
@@ -1995,6 +2005,14 @@ void __not_in_flash_func(InfoNES_PostDrawLine)(int line)
         nsfRenderLine(buf, line);
     }
 
+#if RIGA8_BRANDING
+    if (settings.diagLine && line >= 8 && line < 16)
+    {
+        WORD *buf = overlayLine(40);
+        r8diag::drawRow(buf, line % 8, 256);
+    }
+    else
+#endif
     // Display frame rate
     if (settings.flags.displayFrameRate && line >= 8 && line < 16)
     {
@@ -2206,6 +2224,42 @@ static void bootselAtPowerOn()
 }
 #endif
 
+#if RIGA8_BRANDING
+// A + B held (on either pad) while the power comes on: SERVISS > DIAGNOSTIKA on, and saved. For a
+// console that resets before SERVISS can be reached. Read after the IZVĒLE + SĀKT check, about
+// 0.2 s steady; a port reading impossible presses never counts.
+static void diagAtPowerOn()
+{
+#if NES_PIN_CLK != -1
+    int steady = 0;
+    for (int k = 0; k < 30 && steady < 15; k++)
+    {
+        sleep_ms(10); // never two reads back to back (nespad_read_start)
+        nespad_read_start();
+        sleep_us(200);
+        nespad_read_finish();
+        bool held = false;
+        for (int i = 0; i < 2; i++)
+        {
+            const uint32_t p = nespad_states[i];
+            const bool impossible = (p & 0x30) == 0x30 || (p & 0xC0) == 0xC0;
+            held |= !impossible && (p & 0x03) == 0x03; // 0x01 A, 0x02 B
+        }
+        steady = held ? steady + 1 : 0;
+        if (k >= 3 && steady == 0)
+            break;
+    }
+    sleep_ms(1);
+    if (steady >= 15 && !settings.diagLine)
+    {
+        settings.diagLine = 1;
+        FrensSettings::savesettings();
+        printf("A + B at power-on: diagnostics line on\n");
+    }
+#endif
+}
+#endif
+
 int main()
 {
     char selectedRom[FF_MAX_LFN];
@@ -2276,6 +2330,9 @@ int main()
     isFatalError = !Frens::initAll(selectedRom, CPUFreqKHz, 4, 4, AUDIOBUFFERSIZE, false, true);
 #if RIGA8_BRANDING
     bootselAtPowerOn(); // IZVĒLE + SĀKT held while the power comes on: firmware update mode
+    r8diag::begin();    // why the chip last reset, on the UART
+    diagAtPowerOn();    // A + B held while the power comes on: the diagnostics line on
+    r8ui::rowHook = r8diag::menuRowHook;
 #endif
 #if FIXED_OVERCLOCK
     // Games that ask for Overclock ON (Lagrange Point) find it on.

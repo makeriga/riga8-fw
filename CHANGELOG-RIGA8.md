@@ -2,6 +2,16 @@
 
 Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). `CHANGELOG.md` is the upstream emulator's (pico-infonesPlus) and stays as it is.
 
+## 1.1.0 (not released yet)
+
+- **Diagnostics line** (SERVISS > DIAGNOSTIKA, or hold A + B while plugging in the power): the top line of every screen and game shows:
+  - why the console last reset: POR power-on, BOR a supply dip (brown-out), RUN the reset line, SWR a software restart, WDT the watchdog;
+  - the chip's temperature, the seconds since power-on and the core voltage;
+  - `!` when the core regulator is out of regulation.
+- The reset cause also goes to the UART at every boot.
+- A spare bit in the settings file holds the switch: existing settings are kept, and it is off.
+- The 1.0.0 changelog named bbd9db7 as the card to ship; the card the owner has now is 916b2b3, bbd9db7 without the preview videos and `.444` box art. Checked with 1.0.0 in the 2 MB simulation and on a FAT32 image; not yet on a console.
+
 ## 1.0.0 (2026-12-28)
 
 The first release for the R1 consoles: 2 MB PSRAM, 14 lights, and controllers soldered on 1.2 m cables. **The controller ports need the 100 Ω rework** (R71, R72, R76, R77: 1 k → 100 Ω; riga-8 `01-main-board/eco-r2.md`, ECO 1).
