@@ -2,6 +2,15 @@
 
 Versions and the release steps are in [docs/VERSIONING.md](docs/VERSIONING.md). `CHANGELOG.md` is the upstream emulator's (pico-infonesPlus) and stays as it is.
 
+## 1.1.1 (2026-12-30)
+
+- Both controller ports now use 4 mA drive and slow slew on CLK and LATCH to reduce false button presses on R1 boards with 100 Ω series resistors. The controller clock stays at 20.83 kHz. Invalid controller 2 reads are ignored during play and remain visible in the controller test.
+- PSRAM now runs at 75.6 MHz with 256-byte transaction boundaries. A startup check tests both ends of the chip before use.
+- Game loading closes failed reads and retries once after remounting the SD card on a transient open error, failed read or short read. UART logs include the failed operation and retry result.
+- Settings, saves and SD card layout are unchanged.
+
+R1 testing used diagnostic firmware on a previously affected unit. The first run recorded 18 incorrect B reads out of 160 with both ports at 4 mA slow. The repeat recorded zero out of 640 at that setting. The exact SD card revision was not recorded.
+
 ## 1.1.0 (2026-12-29)
 
 - **Diagnostics line** (SERVISS > DIAGNOSTIKA, or hold A + B while plugging in the power): the top line of every screen and game shows:
