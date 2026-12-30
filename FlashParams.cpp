@@ -31,8 +31,8 @@
 // and PLL_USB is free for HSTX at 126 MHz. RIGA-8 does not need that: it has no
 // USB gamepads and no USB drive mode, always clocks HSTX from PLL_USB
 // (HSTX_ALWAYS_ON_PLL_USB) and needs PLL_USB at 135 MHz for its 720x480p60 /
-// 720x576p50 TV modes. 378 MHz also keeps the PSRAM (/4 = 94.5 MHz) and flash
-// clocks where they were tested. No FLASHPARAM_LEGACY_MAX_FREQ_KHZ: FlashParams
+// 720x576p50 TV modes. 378 MHz also keeps the PSRAM (/5 = 75.6 MHz) and flash
+// (/4 = 94.5 MHz) within their limits. No FLASHPARAM_LEGACY_MAX_FREQ_KHZ: FlashParams
 // at 378 MHz are current here and must not be moved to 384 MHz.
 #define FLASHPARAM_MAX_FREQ_KHZ 378000
 #define FLASHPARAM_MAX_VOLTAGE vreg_voltage::VREG_VOLTAGE_1_40

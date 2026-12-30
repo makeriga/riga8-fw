@@ -271,6 +271,14 @@ static void nespad_mouse_speed_pulse(int padnum)
 }
 #endif
 
+#if defined(RIGA8_BOARD)
+bool r8InspectPad = false;
+static bool r8ValidPad(uint32_t raw)
+{
+  return (raw & 0x3ff00u) == 0x3ff00u && (raw & 255) != 255;
+}
+#endif
+
 // Finish nespad read. Ideally should be called ~235 uS after
 // nespad_read_start(), but can be sooner (will block until ready), or later
 // (will introduce latency). Does nothing when no read is pending. Sets
@@ -289,6 +297,15 @@ static uint16_t nespad_decode(int padnum)
                  (0xFFFFFFFFu >> (32 - NESPAD_READ_BITS));
   nespad_raw_ext[padnum] = (uint16_t)raw;
   raw_full[padnum] = raw;
+#if defined(RIGA8_BOARD)
+  // Port B on the soldered R1: DS on the 165 is grounded. Preserve the
+  // raw word for diagnosis, but never turn a broken tail into SNES buttons.
+  if (padnum == 1 && !r8InspectPad && !r8ValidPad(raw))
+  {
+    nespad_padtype[padnum] = raw ? NESPAD_TYPE_NES : NESPAD_TYPE_UNKNOWN;
+    return 0;
+  }
+#endif
 #if NESPAD_SNES_MOUSE
   // SNES Mouse: ID nibble 0001, which no pad and no empty port sends. Checked
   // before the SNES test, which its buttons and sensitivity bits (clocks 9-12,
@@ -442,6 +459,14 @@ void nespad_check_signal(uint16_t errors[2])
     int bad = 0;
     if (r[0][i] == r[2][i] && r[1][i] != r[0][i])
       bad++;
+#if defined(RIGA8_BOARD)
+    if (i == 1)
+    {
+      for (int k = 0; k < 3; ++k)
+        if (!r8ValidPad(r[k][i])) bad++;
+    }
+    else
+#endif
     if (nespad_padtype[i] == NESPAD_TYPE_NES)
       for (int k = 0; k < 3; k++)
         if ((r[k][i] & 0xFFu) != 0xFFu && (r[k][i] & tail) != tail)

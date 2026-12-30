@@ -1745,6 +1745,10 @@ static uint16_t readTestPads(r8pad::Pad pads[2], bool opening)
 
 static void showControllerTestScreen()
 {
+#if defined(RIGA8_BOARD)
+    extern bool r8InspectPad;
+    r8InspectPad = true; // expose malformed port B reads in the tester
+#endif
     constexpr int exitHoldFrames = 120; // 2 s at 60 fps
     constexpr uint16_t selectUp = (1u << r8pad::B_SELECT) | (1u << r8pad::B_UP);
     static r8pad::Pad pads[2]; // static: from PAUZE this runs on the game's stack
@@ -1763,6 +1767,9 @@ static void showControllerTestScreen()
             r8ui::outputRow(hstx_getlineFromFramebuffer(y), 256);
         }
     }
+#if defined(RIGA8_BOARD)
+    r8InspectPad = false;
+#endif
     // The buttons that left the screen are let go before the menu sees them; not for ever, a
     // pad with a button stuck down must not keep the console here.
     for (int i = 0; i < 180; i++)

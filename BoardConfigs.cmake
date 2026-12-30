@@ -683,9 +683,9 @@ elseif ( HW_CONFIG EQUAL 16 )
         set(GPIOHSTXINVERTED 1 CACHE STRING "Set to 1 if HSTX pins are inverted: D- = D+ - 1, not inverted (default): D- = D+ + 1")
     endif()
     set(PSRAM_CS_PIN 0 CACHE STRING "Select the GPIO pin for PSRAM chip select")
-    # APS6404L at 3.3 V: keep the PSRAM clock at or below 109 MHz
-    # (252 MHz -> /3 = 84 MHz, 378 MHz -> /4 = 94.5 MHz).
-    set(PSRAM_MAX_FREQ_HZ 109000000 CACHE STRING "Highest PSRAM (QMI CS1) clock in Hz")
+    # R1 APS1604M linear bursts: 84 MHz limit across 512-byte pages.
+    # Also safe for R0 APS6404L. 378 MHz / 5 = 75.6 MHz.
+    set(PSRAM_MAX_FREQ_HZ 84000000 CACHE STRING "Highest PSRAM (QMI CS1) clock in Hz")
     # LEDs: the logical frame is 8 light-line + 6 backlight LEDs (R1). riga8lights.cpp sends
     # it to the R1 chain (GPIO 25, 14 LEDs) and the R0 chain (GPIO 20, 12 LEDs) in their orders.
     set(ENABLE_VU_METER 1 CACHE BOOL "Enable VU meter (NeoPixel leds)")

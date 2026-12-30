@@ -164,8 +164,14 @@ int32_t __no_inline_not_in_flash_func(SetupPsram)(int psramCS)
     const int max_select = (125 * 1000000) / clock_period_fs; // 125 = 8000ns / 64
     const int min_deselect = (18 * 1000000 + (clock_period_fs - 1)) / clock_period_fs - (divisor + 1) / 2;
 
+#if RIGA8_BRANDING
+    // RP2350 has no 512-byte break. Split both R1 (512) and R0 (1024) pages.
+    const int page_break = QMI_M1_TIMING_PAGEBREAK_VALUE_256;
+#else
+    const int page_break = QMI_M1_TIMING_PAGEBREAK_VALUE_1024;
+#endif
     qmi_hw->m[1].timing = 1 << QMI_M1_TIMING_COOLDOWN_LSB |
-                          QMI_M1_TIMING_PAGEBREAK_VALUE_1024 << QMI_M1_TIMING_PAGEBREAK_LSB |
+                          page_break << QMI_M1_TIMING_PAGEBREAK_LSB |
                           max_select << QMI_M1_TIMING_MAX_SELECT_LSB |
                           min_deselect << QMI_M1_TIMING_MIN_DESELECT_LSB |
                           rxdelay << QMI_M1_TIMING_RXDELAY_LSB |
@@ -222,6 +228,41 @@ int32_t __no_inline_not_in_flash_func(SetupPsram)(int psramCS)
         printf("PSRAM test failed, readback = 0x%08x\n", readback);
         return 0;
     }
+#if RIGA8_BRANDING
+    // Before lwmem owns the chip, exercise both ends through the uncached
+    // alias. Write both regions before reading either to catch aliasing.
+    const uint32_t words = _psram_size / sizeof(uint32_t);
+    for (unsigned pass = 0; pass < 2; ++pass)
+    {
+        const uint32_t seed = pass ? 0x55555555u : 0xaaaaaaaau;
+        for (unsigned phase = 0; phase < 2; ++phase)
+        {
+            for (unsigned end = 0; end < 2; ++end)
+            {
+                const uint32_t start = end ? words - 1024 : 0;
+                for (uint32_t i = start; i < start + 1024; ++i)
+                {
+                    const uint32_t expected = seed ^ (i * 0x9e3779b9u);
+                    if (!phase)
+                        psram_nocache[i] = expected;
+                    else
+                    {
+                        const uint32_t actual = psram_nocache[i];
+                        if (actual != expected)
+                        {
+                            printf("PSRAM failed at byte %u: expected %08x got %08x\n",
+                                   (unsigned)(4*i), (unsigned)expected, (unsigned)actual);
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    printf("PSRAM check OK: %u KiB, %u kHz, QMI M1 timing %08x\n",
+           (unsigned)_psram_size / 1024, (unsigned)(clock_hz / divisor / 1000),
+           (unsigned)qmi_hw->m[1].timing);
+#endif
     return _psram_size;
 }
 #endif // PICO_RP2350

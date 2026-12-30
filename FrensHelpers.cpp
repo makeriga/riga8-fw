@@ -1263,13 +1263,13 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                sram_arena >> 10, sram_inuse >> 10, sram_free >> 10, sram_keep >> 10);
     }
 
-    void *flashromtoPsram(char *selectdRom, bool swapbytes, uint32_t &crc, int crcOffset)
+    static __attribute__((noinline)) void *loadRomOnce(const char *selectdRom, bool swapbytes, uint32_t &crc, int crcOffset, bool &retry)
     {
 #if PICO_RP2350 && (PSRAM_CS_PIN >= 0)
         // Get filesize of rom
         FIL fil;
         FRESULT fr;
-        size_t tmpSize;
+
         bool ok = false;
         printf("Reading current game from %s and starting emulator\n", selectdRom);
         if (swapbytes)
@@ -1285,10 +1285,11 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         fr = f_open(&fil, selectdRom, FA_READ);
         if (fr != FR_OK)
         {
+            printf("ROM open failed: FatFs=%d path=%s\n", fr, selectdRom);
+            retry = fr == FR_DISK_ERR || fr == FR_NOT_READY || fr == FR_INT_ERR || fr == FR_TIMEOUT;
             snprintf(ErrorMessage, 40, "Cannot open %s:%d\n", selectdRom, fr);
             printf("%s\n", ErrorMessage);
             R8_ERROR(MSG_ROM_READ);
-            selectdRom[0] = 0;
             return nullptr;
         }
         FSIZE_t filesize = f_size(&fil);
@@ -1300,7 +1301,6 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             printf("%s\n", ErrorMessage);
             R8_ERROR(MSG_ROM_READ);
             f_close(&fil);
-            selectdRom[0] = 0;
             return nullptr;
         }
 #endif
@@ -1334,7 +1334,6 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                 printf("%s\n", ErrorMessage);
                 R8_ERROR(MSG_TOO_BIG);
                 f_close(&fil);
-                selectdRom[0] = 0;
                 return nullptr;
             }
             if (availMem > margin && filesize > (availMem - margin))
@@ -1356,7 +1355,6 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                     // already implies we're tight). Bail and let the
                     // caller report no rom loaded.
                     f_close(&fil);
-                    selectdRom[0] = 0;
                     return nullptr;
                 }
                 UINT br = 0;
@@ -1390,7 +1388,6 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
             snprintf(ErrorMessage, 40, "Cannot allocate %llu bytes in PSRAM\n", filesize);
             printf("%s\n", ErrorMessage);
             R8_ERROR(MSG_NO_MEMORY);
-            selectdRom[0] = 0;
             f_close(&fil);
             return nullptr;
         }
@@ -1400,12 +1397,18 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                (unsigned long long)filesize,
                (unsigned long long)(filesize / 1024));
         // write contents of file into pMem
-        size_t r;
+        UINT r = 0;
         fr = f_read(&fil, pMem, filesize, &r);
+        f_close(&fil);
+        if (fr != FR_OK || r != filesize)
+        {
+            printf("ROM read failed: FatFs=%d bytes=%u/%llu path=%s\n",
+                   fr, r, (unsigned long long)filesize, selectdRom);
+            retry = true;
+        }
         if (fr != FR_OK)
         {
             snprintf(ErrorMessage, 40, "Cannot read %s:%d\n", selectdRom, fr);
-            selectdRom[0] = 0;
             printf("%s\n", ErrorMessage);
             R8_ERROR(MSG_ROM_READ);
             Frens::f_free(pMem);
@@ -1414,10 +1417,9 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         {
             if (r != filesize)
             {
-                snprintf(ErrorMessage, 40, "Read %d bytes, expected %d bytes\n", r, filesize);
+                snprintf(ErrorMessage, 40, "Read %u bytes, expected %u bytes\n", r, (unsigned)filesize);
                 printf("%s\n", ErrorMessage);
                 R8_ERROR(MSG_ROM_READ);
-                selectdRom[0] = 0;
                 Frens::f_free(pMem);
             }
             else
@@ -1451,9 +1453,7 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
                 ok = true;
                 printf("Read %d bytes from %s into PSRAM at %p\n", r, selectdRom, pMem);
 
-                selectdRom[0] = 0; //
             }
-            f_close(&fil);
         }
         if (ok)
         {
@@ -1471,10 +1471,28 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
 #else
         // PSRAM not enabled, return nullptr
         printf("PSRAM not enabled, cannot flash rom to PSRAM\n");
-        selectdRom[0] = 0;
         return nullptr;
 #endif
     }
+    void *flashromtoPsram(char *selectdRom, bool swapbytes, uint32_t &crc, int crcOffset)
+    {
+        bool retry = false;
+        void *rom = loadRomOnce(selectdRom, swapbytes, crc, crcOffset, retry);
+#if RIGA8_BRANDING
+        // The first attempt has closed the file and freed any partial ROM.
+        // Remount outside its stack frame, keeping the original path intact.
+        if (retry && Frens::remountSDCard())
+        {
+            printf("ROM retry after SD remount: %s\n", selectdRom);
+            ErrorMessage[0] = 0;
+            rom = loadRomOnce(selectdRom, swapbytes, crc, crcOffset, retry);
+            printf("ROM retry %s\n", rom ? "succeeded" : "failed");
+        }
+#endif
+        selectdRom[0] = 0;
+        return rom;
+    }
+
     bool isRomAlreadyInFlash(const char *fullPath, bool swapbytes, uint32_t *sizeOut)
     {
         if (isPsramEnabled() || !fullPath || fullPath[0] == 0)
@@ -2021,19 +2039,14 @@ const char *storage_get_flash_manufacturer_name(uint8_t manufacturerId)
         nespad_begin(1, CPUFreqKHz, NES_PIN_CLK_1, NES_PIN_DATA_1, NES_PIN_LAT_1, NES_PIO_1);
 #endif
 #if defined(RIGA8_BOARD)
-        // The controller ports' CLK and LATCH: full drive, fast edges. The pad's 74HC165 clocks on
-        // CLK's rising edge and its input has no hysteresis (74HC: about 0.3 us/V at most at 3.3 V);
-        // through the board's 1 k, the cable and an ESD diode at each end the edge is already that
-        // slow, and its own output switching on that edge over the cable's ground can clock it
-        // twice (buttons read as their neighbours). Until 24 Dec this was 2 mA with slow edges for
-        // EMC, behind 1 k series resistors; those are 100 R since the R1 rework (riga-8
-        // 01-main-board/eco-r2.md), which leaves this drive and the cables to the EMC pre-scan.
+        // R1 with 100 ohm series resistors and 1.2 m cables: use the
+        // BOTH4S drive profile on both ports. PIO timing stays at 48 us/bit.
         {
             const uint portPins[] = {NES_PIN_CLK, NES_PIN_LAT, NES_PIN_CLK_1, NES_PIN_LAT_1};
             for (uint pin : portPins)
             {
-                gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_12MA);
-                gpio_set_slew_rate(pin, GPIO_SLEW_RATE_FAST);
+                gpio_set_drive_strength(pin, GPIO_DRIVE_STRENGTH_4MA);
+                gpio_set_slew_rate(pin, GPIO_SLEW_RATE_SLOW);
             }
         }
 #endif
